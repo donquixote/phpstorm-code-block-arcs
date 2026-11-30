@@ -21,8 +21,9 @@ This plugin adds the Twig equivalent:
    if/elseif/else looks like an inverted "3". A branch curve is a half circle if it fits between the tag and the
    left limit, otherwise a vertical line at the limit with a quarter circle at each end. Available space = indentation
    + gutter up to its LEFT free painters area (left of the icon column); nested curves stay `NEST_STEP` right of the
-   curve of the parent *branch* they are in. Where the two tags of a branch start at different columns, the curve
-   starts at the leftmost one and a horizontal connector reaches the other. Curves end `TAG_GAP` before the first
+   curve of the parent *branch* they are in. All branches of a block start at the same x (user decision
+   2026-11-30): the leftmost of the block's tags; a tag further right (e.g. an `{% else %}` indented differently) gets
+   a longer horizontal connector instead of a curve shifted right. Curves end `TAG_GAP` before the first
    character of the tag line. Single-line blocks get a small half circle.
    Round dots, gap edge to edge: `DOT` 1.5px + `DOT_GAP` 2.5px; caret's branch `DOT_ACTIVE` 2.5px + `DOT_GAP_ACTIVE` 1.5px.
    A block is active when the caret is anywhere in its range. Colors (user tunes them in the color scheme):

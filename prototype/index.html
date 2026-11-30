@@ -924,10 +924,11 @@ function render() {
         continue;
       }
 
-      // per branch: one curve from each tag to the next, meeting at else/elseif (an inverted "3")
+      // per branch: one curve from each tag to the next, meeting at else/elseif (an inverted "3"); all branches start
+      // at the block's leftmost tag (like the plugin), a tag further right gets a longer connector
       const lefts = [];
+      const tx = Math.min(...targets);
       for (let k = 0; k + 1 < n; k++) {
-        const tx = Math.min(targets[k], targets[k + 1]);
         const sh = shape(tx, ys[k], ys[k + 1], limit);
         lefts.push(sh.left);
         strokeStyle(stateOfB(b, k));

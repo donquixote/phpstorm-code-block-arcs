@@ -919,9 +919,11 @@ final class TwigArcsHighlighter {
                 continue;
             }
 
+            // All branches of a block are aligned (user decision): their curves start at the leftmost tag of the
+            // block; a tag further right (e.g. an else indented differently) gets a longer connector.
+            float x = min(tx);
             lefts[i] = new float[b.branchCount()];
             for (int k = 0; k < b.branchCount(); k++) {
-                float x = Math.min(tx[k], tx[k + 1]);
                 Path2D path = new Path2D.Float();
                 path.moveTo(tx[k], ys[k]);
                 path.lineTo(x, ys[k]);
