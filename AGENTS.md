@@ -5,7 +5,7 @@ Context for coding agents continuing work on this project. Read this first, then
 Formerly "Twig Block Tree" (briefly "Twig Bowls", rejected as an inside joke). Naming: display name
 "Twig Arcs: Matching Tag & Branch Highlighting" (brand + search terms: matching tag, highlight); short name "Twig Arcs"
 (color settings page, README); plugin id `io.github.donquixote.twigarcs` (never
-change it once published); Java package the same; Gradle project / repo `twigarcs` (no dashes, matching the id).
+change it once published); Java package the same; Gradle project `twigarcs` (no dashes, matching the id); GitHub repo `donquixote/phpstorm-twig-arcs`.
 
 ## Purpose
 
@@ -119,7 +119,7 @@ Reference implementation in the platform that this mirrors:
 ## Status
 
 - Used daily by the user in PhpStorm 2026.1.4; preparing the first Marketplace release (0.1.0, MIT licence,
-  repo github.com/donquixote/twigarcs).
+  repo github.com/donquixote/phpstorm-twig-arcs).
 - `./gradlew verifyPlugin` (against PS 2026.1.4): compatible, no problems.
 - Untested block types: `macro`, `embed`, `apply`, `set ... endset`, `with`, `autoescape`, `verbatim`, Drupal
   `trans`. If one is missed, inspect its PSI (Tools → View PSI Structure, internal mode `-Didea.is.internal=true`)
