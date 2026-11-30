@@ -7,7 +7,6 @@ import com.intellij.openapi.application.ModalityState;
 import com.intellij.openapi.application.ReadAction;
 import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.editor.Editor;
-import com.intellij.openapi.editor.EditorFactory;
 import com.intellij.openapi.editor.LogicalPosition;
 import com.intellij.openapi.editor.colors.ColorKey;
 import com.intellij.openapi.editor.colors.TextAttributesKey;
@@ -21,7 +20,6 @@ import com.intellij.openapi.editor.markup.LineMarkerRendererEx;
 import com.intellij.openapi.editor.markup.MarkupModel;
 import com.intellij.openapi.editor.markup.RangeHighlighter;
 import com.intellij.openapi.project.Project;
-import com.intellij.openapi.util.Disposer;
 import com.intellij.openapi.util.Key;
 import com.intellij.openapi.util.TextRange;
 import com.intellij.psi.PsiDocumentManager;
@@ -220,23 +218,9 @@ final class TwigArcsHighlighter {
         final List<RangeHighlighter> backgrounds = new ArrayList<>();
         /** Highlighters that depend on the caret: matched tags, greyed branches. */
         final List<RangeHighlighter> caretHighlighters = new ArrayList<>();
-        @Nullable Disposable widthReservation;
-        int reservedWidth = -1;
     }
 
     private TwigArcsHighlighter() {
-    }
-
-    /** After a settings change: re-apply everything in all Twig editors. */
-    static void refreshAll() {
-        for (Editor editor : EditorFactory.getInstance().getAllEditors()) {
-            State state = editor.getUserData(STATE_KEY);
-            Disposable parent = TwigArcsEditorListener.disposable(editor);
-            if (state != null && parent != null) {
-                state.applied = null;
-                schedule(editor, parent);
-            }
-        }
     }
 
     static void schedule(@NotNull Editor editor, @NotNull Disposable parent) {
@@ -686,7 +670,6 @@ final class TwigArcsHighlighter {
             disposeAll(state.backgrounds);
             state.applied = null;
             state.states = Map.of();
-            reserveWidth(editor, state, parent, 0);
             repaint(editor);
             return;
         }
@@ -701,7 +684,6 @@ final class TwigArcsHighlighter {
             addAll(markup, state.backgrounds, model.prints(), TwigArcsColors.PRINT_BACKGROUND, BACKGROUND_LAYER, length);
             addAll(markup, state.backgrounds, model.comments(), TwigArcsColors.COMMENT_BACKGROUND, BACKGROUND_LAYER, length);
             state.applied = model;
-            reserveWidth(editor, state, parent, model.blocks().isEmpty() ? 0 : PAD_LEFT + model.maxDepth() * NEST_STEP + 2);
         }
         state.states = result.states();
 
@@ -769,40 +751,6 @@ final class TwigArcsHighlighter {
         h.setGreedyToLeft(true);
         h.setGreedyToRight(true);
         return h;
-    }
-
-    /** Widens the gutter's left free painters area, so nested curves have room before the icon column. */
-    /** Set when the internal gutter API is missing or changed in this IDE version: fall back to the default width. */
-    private static volatile boolean reserveUnavailable;
-
-    /**
-     * Widens the gutter's left free area (setting "Widen the gutter", on by default). This is an internal platform API,
-     * so any linkage error turns it off for the session instead of breaking the plugin.
-     */
-    private static void reserveWidth(Editor editor, State state, Disposable parent, int width) {
-        if (reserveUnavailable || !TwigArcsSettings.getInstance().isWidenGutter()) {
-            width = 0;
-        }
-        if (width == state.reservedWidth || !(editor instanceof EditorEx ex)) {
-            return;
-        }
-        if (state.widthReservation != null) {
-            Disposer.dispose(state.widthReservation);
-            state.widthReservation = null;
-        }
-        state.reservedWidth = width;
-        if (width > 0) {
-            Disposable reservation = Disposer.newDisposable(parent, "TwigArcs gutter width");
-            try {
-                ex.getGutterComponentEx().reserveLeftFreePaintersAreaWidth(reservation, width);
-            } catch (LinkageError e) {
-                reserveUnavailable = true;
-                state.reservedWidth = 0;
-                Disposer.dispose(reservation);
-                return;
-            }
-            state.widthReservation = reservation;
-        }
     }
 
     private static void repaint(Editor editor) {
@@ -877,7 +825,7 @@ final class TwigArcsHighlighter {
         }
         EditorGutterComponentEx gutter = ex.getGutterComponentEx();
         int gutterWidth = gutter.getWidth();
-        int areaX = state.leftAreaX >= 0 ? state.leftAreaX : gutter.getIconAreaOffset() - JBUIScale.scale(Math.max(0, state.reservedWidth));
+        int areaX = state.leftAreaX >= 0 ? state.leftAreaX : gutter.getIconAreaOffset();
         float rootLimit = areaX - gutterWidth + JBUIScale.scale((float) PAD_LEFT);
         float nestStep = JBUIScale.scale((float) NEST_STEP);
 

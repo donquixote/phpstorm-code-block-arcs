@@ -4,7 +4,7 @@ Context for coding agents continuing work on this project. Read this first, then
 
 Formerly "Twig Block Tree" (briefly "Twig Bowls", rejected as an inside joke). Naming: display name
 "Twig Arcs: Matching Tag & Branch Highlighting" (brand + search terms: matching tag, highlight); short name "Twig Arcs"
-(settings page, README); plugin id `io.github.donquixote.twigarcs` (never
+(color settings page, README); plugin id `io.github.donquixote.twigarcs` (never
 change it once published); Java package the same; Gradle project / repo `twigarcs` (no dashes, matching the id).
 
 ## Purpose
@@ -48,9 +48,7 @@ This plugin adds the Twig equivalent:
    negation only if X is a single operand (Twig: `not a and b` = `(not a) and b`, kept opaque).
 6. A **color settings page** (Editor → Color Scheme → Twig Arcs) for all of the above: clearing an attribute in
    the color scheme turns that effect off.
-7. A **settings page** (Settings → Editor → Twig Arcs, `TwigArcsConfigurable` + `TwigArcsSettings`, stored in
-   `twigarcs.xml`) with one option: "Widen the gutter to fit nested arcs" (default on). It guards the only internal
-   API call; a `LinkageError` from it turns it off for the session (default gutter width).
+No settings page (its only option, widening the gutter, was removed with the internal API it needed).
 
 The look was designed in `prototype/index.html` (see below); the plugin implements one fixed configuration of it.
 
@@ -87,8 +85,10 @@ The look was designed in `prototype/index.html` (see below); the plugin implemen
   edge, which touches the text area's x = 0). Three whole-document greedy highlighters per editor: a
   `CustomHighlighterRenderer` paints the curves in the text area; a `LineMarkerRendererEx` at `Position.CUSTOM` gets the
   full gutter width and paints the same paths translated by the gutter width; an `AreaProbe` at `Position.LEFT` paints
-  nothing but makes the left free painters area appear and reports its x (the left limit). The area is widened with
-  `reserveLeftFreePaintersAreaWidth` to fit nesting. Each branch (with its connectors) is one `Path2D` stroked with a
+  nothing but makes the left free painters area appear and reports its x (the left limit). The area keeps its default
+  width (user decision 2026-11-30): widening it needed the internal + experimental
+  `EditorGutterComponentEx.reserveLeftFreePaintersAreaWidth` and only helps with nested blocks at the same column, so
+  there the curves get squeezed. Don't use internal APIs. Each branch (with its connectors) is one `Path2D` stroked with a
   round-dot `BasicStroke` (near-zero dashes + round caps). Curves are recomputed per paint (y depends on folding and
   soft wraps); only connector x positions are cached (`Layout`, per model + space width).
 - Layers: range highlighters below `HighlighterLayer.SYNTAX` rank *under* the lexer's syntax attributes
@@ -120,10 +120,7 @@ Reference implementation in the platform that this mirrors:
 
 - Used daily by the user in PhpStorm 2026.1.4; preparing the first Marketplace release (0.1.0, MIT licence,
   repo github.com/donquixote/twigarcs).
-- `./gradlew verifyPlugin` (against PS 2026.1.4): compatible, but fails on one internal + experimental API:
-  `EditorGutterComponentEx.reserveLeftFreePaintersAreaWidth` (widens the left gutter area for nested curves).
-  It is now behind a setting with a LinkageError fallback; the user is evaluating the difference. Decide before
-  publishing: keep it (and lower the verifier failure level) or drop it.
+- `./gradlew verifyPlugin` (against PS 2026.1.4): compatible, no problems.
 - Untested block types: `macro`, `embed`, `apply`, `set ... endset`, `with`, `autoescape`, `verbatim`, Drupal
   `trans`. If one is missed, inspect its PSI (Tools → View PSI Structure, internal mode `-Didea.is.internal=true`)
   and adjust `toBlock()` / `isTag()`.

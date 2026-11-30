@@ -35,8 +35,6 @@
 
     <extensions defaultExtensionNs="com.intellij">
         <editorFactoryListener implementation="io.github.donquixote.twigarcs.TwigArcsEditorListener"/>
-        <applicationConfigurable parentId="editor" id="io.github.donquixote.twigarcs"
-                                 instance="io.github.donquixote.twigarcs.TwigArcsConfigurable" displayName="Twig Arcs"/>
         <colorSettingsPage implementation="io.github.donquixote.twigarcs.TwigArcsColorSettingsPage"/>
         <additionalTextAttributes scheme="Default" file="colorSchemes/TwigArcsDefault.xml"/>
         <additionalTextAttributes scheme="Darcula" file="colorSchemes/TwigArcsDarcula.xml"/>
