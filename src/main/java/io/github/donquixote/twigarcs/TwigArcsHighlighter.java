@@ -64,7 +64,6 @@ import java.util.Map;
  *
  * <p>Blocks without the caret: blue. Blocks with the caret: the caret's branch green (thicker dots), the other
  * branches red, their content greyed out. Matching tags are highlighted when the caret is on a tag.
- * {@code {% %}}, {@code {{ }}} and {@code {# #}} get configurable backgrounds.
  *
  * <p>Painting: the curves are computed in editor content coordinates. A {@link CustomHighlighterRenderer} paints them
  * in the text area; a {@link LineMarkerRendererEx} at {@code Position.CUSTOM} paints the same paths shifted by the gutter
@@ -88,11 +87,6 @@ final class TwigArcsHighlighter {
     private static final int LAYER = HighlighterLayer.SELECTION - 1;
     /** Greying of excluded branches must beat syntax colors. */
     private static final int EXCLUDED_TEXT_LAYER = HighlighterLayer.ADDITIONAL_SYNTAX;
-    /**
-     * Backgrounds of Twig constructs. Must be at least SYNTAX: highlighters below that layer rank under the syntax
-     * highlighter's own attributes (IterationState), so a background from the Twig/template color settings would win.
-     */
-    private static final int BACKGROUND_LAYER = HighlighterLayer.SYNTAX;
 
     /* Geometry in px (unscaled). */
     /** Space between the gutter's free area start and the outermost curves. */
@@ -152,12 +146,8 @@ final class TwigArcsHighlighter {
     private record SetTag(int offset, String name) {
     }
 
-    /**
-     * {@code blocks} in pre-order: a parent always comes before its children.
-     * {@code statements}, {@code prints}, {@code comments}: ranges of all {% %}, {{ }} and {# #} in the file.
-     */
-    private record Model(long stamp, List<Block> blocks, Map<TextRange, Block> byRange, int maxDepth,
-                         List<TextRange> statements, List<TextRange> prints, List<TextRange> comments, List<SetTag> sets) {
+    /** {@code blocks} in pre-order: a parent always comes before its children. */
+    private record Model(long stamp, List<Block> blocks, Map<TextRange, Block> byRange, int maxDepth, List<SetTag> sets) {
     }
 
     /**
@@ -215,7 +205,6 @@ final class TwigArcsHighlighter {
         @Nullable RangeHighlighter textPainter;
         @Nullable RangeHighlighter gutterPainter;
         @Nullable RangeHighlighter areaProbe;
-        final List<RangeHighlighter> backgrounds = new ArrayList<>();
         /** Highlighters that depend on the caret: matched tags, greyed branches. */
         final List<RangeHighlighter> caretHighlighters = new ArrayList<>();
     }
@@ -439,49 +428,38 @@ final class TwigArcsHighlighter {
 
     private static Model buildModel(PsiFile twig, Document document, long stamp) {
         List<Block> blocks = new ArrayList<>();
-        List<TextRange> statements = new ArrayList<>();
-        List<TextRange> prints = new ArrayList<>();
-        List<TextRange> comments = new ArrayList<>();
         List<SetTag> sets = new ArrayList<>();
-        walk(twig, -1, -1, 0, document, blocks, statements, prints, comments, sets);
+        walk(twig, -1, -1, 0, document, blocks, sets);
         Map<TextRange, Block> byRange = new HashMap<>();
         int maxDepth = 0;
         for (Block b : blocks) {
             byRange.put(b.range(), b);
             maxDepth = Math.max(maxDepth, b.depth());
         }
-        return new Model(stamp, blocks, byRange, maxDepth, statements, prints, comments, sets);
+        return new Model(stamp, blocks, byRange, maxDepth, sets);
     }
 
     private static final java.util.regex.Pattern SET_NAME = java.util.regex.Pattern.compile("^\\{%-?\\s*set\\s+(\\w+)");
 
     private static void walk(PsiElement parent, int parentIndex, int loopIndex, int depth, Document doc, List<Block> blocks,
-                             List<TextRange> statements, List<TextRange> prints, List<TextRange> comments, List<SetTag> sets) {
+                             List<SetTag> sets) {
         for (PsiElement c = parent.getFirstChild(); c != null; c = c.getNextSibling()) {
             if (c.getFirstChild() == null) {
                 continue; // leaf
             }
-            IElementType type = c.getNode().getElementType();
-            if (type == TwigElementTypes.PRINT_BLOCK) {
-                prints.add(c.getTextRange());
-            } else if (type == TwigElementTypes.COMMENT_BLOCK) {
-                comments.add(c.getTextRange());
-            } else if (isTag(c)) {
-                statements.add(c.getTextRange());
-                if (type == TwigElementTypes.SET_TAG) {
-                    java.util.regex.Matcher m = SET_NAME.matcher(c.getText());
-                    if (m.find()) {
-                        sets.add(new SetTag(c.getTextRange().getStartOffset(), m.group(1)));
-                    }
+            if (c.getNode().getElementType() == TwigElementTypes.SET_TAG && isTag(c)) {
+                java.util.regex.Matcher m = SET_NAME.matcher(c.getText());
+                if (m.find()) {
+                    sets.add(new SetTag(c.getTextRange().getStartOffset(), m.group(1)));
                 }
             }
             Block block = toBlock(c, parentIndex, loopIndex, depth, doc);
             if (block != null) {
                 blocks.add(block);
                 int index = blocks.size() - 1;
-                walk(c, index, block.kind() == Kind.FOR ? index : loopIndex, depth + 1, doc, blocks, statements, prints, comments, sets);
+                walk(c, index, block.kind() == Kind.FOR ? index : loopIndex, depth + 1, doc, blocks, sets);
             } else {
-                walk(c, parentIndex, loopIndex, depth, doc, blocks, statements, prints, comments, sets);
+                walk(c, parentIndex, loopIndex, depth, doc, blocks, sets);
             }
         }
     }
@@ -667,7 +645,6 @@ final class TwigArcsHighlighter {
         }
         disposeAll(state.caretHighlighters);
         if (result == null) {
-            disposeAll(state.backgrounds);
             state.applied = null;
             state.states = Map.of();
             repaint(editor);
@@ -677,14 +654,7 @@ final class TwigArcsHighlighter {
         MarkupModel markup = editor.getMarkupModel();
         ensurePainters(editor, state, markup);
 
-        if (state.applied != result.model()) {
-            Model model = result.model();
-            disposeAll(state.backgrounds);
-            addAll(markup, state.backgrounds, model.statements(), TwigArcsColors.STATEMENT_BACKGROUND, BACKGROUND_LAYER, length);
-            addAll(markup, state.backgrounds, model.prints(), TwigArcsColors.PRINT_BACKGROUND, BACKGROUND_LAYER, length);
-            addAll(markup, state.backgrounds, model.comments(), TwigArcsColors.COMMENT_BACKGROUND, BACKGROUND_LAYER, length);
-            state.applied = model;
-        }
+        state.applied = result.model();
         state.states = result.states();
 
         Block matched = result.matched();

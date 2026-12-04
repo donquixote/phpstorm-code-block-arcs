@@ -237,10 +237,7 @@ const CONTROLS = [
     ['greyExcluded', 'Grey out excluded branches', 'check'],
     ['matchedTags', 'Highlight matching tags', 'check'],
     ['matchedRange', 'Matching highlight covers', 'select', ['{% name', 'whole tag', 'name only']],
-    ['bgStatements', 'Background on {% %} statements', 'check'],
-    ['bgPrints', 'Background on {{ }} prints', 'check'],
-    ['bgComments', 'Background on {# #} comments', 'check'],
-    ['tagBgRounded', 'Rounded background', 'check'],
+    ['tagBgRounded', 'Rounded backgrounds', 'check'],
   ]],
   ['Condition inference', [
     ['infer', 'Decide other blocks with the same condition', 'check'],
@@ -261,11 +258,17 @@ const CONTROLS = [
     ['c.def', 'Block without caret', 'color'],
     ['c.act', 'Branch with caret', 'color'],
     ['c.exc', 'Excluded branches', 'color'],
+    ['c.matched', 'Matching tags', 'color'],
+    ['c.cond', 'Matching conditions', 'color'],
+  ]],
+  // Not part of this plugin: simulates having the separate Twig Tag Backgrounds plugin installed too.
+  ['Twig Tag Backgrounds (separate plugin)', [
+    ['bgStatements', 'Background on {% %} statements', 'check'],
+    ['bgPrints', 'Background on {{ }} prints', 'check'],
+    ['bgComments', 'Background on {# #} comments', 'check'],
     ['c.tagBg', '{% %} background', 'color'],
     ['c.printBg', '{{ }} background', 'color'],
     ['c.commentBg', '{# #} background', 'color'],
-    ['c.matched', 'Matching tags', 'color'],
-    ['c.cond', 'Matching conditions', 'color'],
   ]],
 ];
 

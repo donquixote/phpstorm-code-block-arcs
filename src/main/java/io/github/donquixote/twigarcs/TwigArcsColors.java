@@ -9,7 +9,7 @@ import java.awt.Color;
 
 /**
  * Color keys, editable in Settings | Editor | Color Scheme | Twig Arcs.
- * Background defaults for the Default and Darcula schemes are in {@code colorSchemes/*.xml}.
+ * Defaults for the Default and Darcula schemes are in {@code colorSchemes/*.xml}.
  */
 public final class TwigArcsColors {
 
@@ -40,18 +40,6 @@ public final class TwigArcsColors {
     /** Condition text that decided another block, and the decided condition. Pale yellow background by default. */
     public static final TextAttributesKey MATCHED_CONDITION =
             TextAttributesKey.createTextAttributesKey("TWIG_ARCS_MATCHED_CONDITION");
-
-    /** Every {% ... %}. Pale background by default. */
-    public static final TextAttributesKey STATEMENT_BACKGROUND =
-            TextAttributesKey.createTextAttributesKey("TWIG_ARCS_STATEMENT_BACKGROUND");
-
-    /** Every {{ ... }}. No background by default. */
-    public static final TextAttributesKey PRINT_BACKGROUND =
-            TextAttributesKey.createTextAttributesKey("TWIG_ARCS_PRINT_BACKGROUND");
-
-    /** Every {# ... #}. No background by default. */
-    public static final TextAttributesKey COMMENT_BACKGROUND =
-            TextAttributesKey.createTextAttributesKey("TWIG_ARCS_COMMENT_BACKGROUND");
 
     private TwigArcsColors() {
     }

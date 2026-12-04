@@ -19,8 +19,6 @@
           <code>{% set %}</code> and loop iterations.</li>
       <li><b>Matching tag highlighting:</b> with the caret on a Twig tag, all tags of the same block are
           highlighted, e.g. <code>{% if %}</code> with its <code>{% else %}</code> and <code>{% endif %}</code>.</li>
-      <li><b>Tag backgrounds:</b> a pale background on <code>{% %}</code> tags sets Twig logic apart from markup;
-          optional for <code>{{ }}</code> and <code>{# #}</code>.</li>
     </ul>
     <p>All colors can be changed or turned off in <i>Settings | Editor | Color Scheme | Twig Arcs</i>.
     Folding is not touched.</p>

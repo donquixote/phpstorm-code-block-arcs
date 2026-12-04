@@ -24,8 +24,6 @@ its other branches are excluded (red). The template is [docs/showcase.html.twig]
   unknown whether the code gets there (e.g. inside another, undecided `if`). The condition texts that decided it are
   highlighted. Respects `not`, `{% set %}` and loop iterations.
 - **Matching tag highlighting:** with the caret on a Twig tag, all tags of the same block are highlighted.
-- **Tag backgrounds:** a pale background on `{% %}` tags sets Twig logic apart from markup; optional for `{{ }}`
-  and `{# #}`.
 
 Folding is not touched.
 
@@ -45,7 +43,6 @@ Settings → Editor → Color Scheme → **Twig Arcs**:
   branch taken if reached (green, alternating with the blue).
 - *Tags*: matching tags, the condition that decided another block.
 - *Text in branches the caret is not in*: the greyed-out style.
-- *Backgrounds*: `{% %}`, `{{ }}`, `{# #}`.
 
 Clearing a color turns that effect off.
 

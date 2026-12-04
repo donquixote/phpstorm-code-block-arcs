@@ -27,11 +27,11 @@ public final class TwigArcsColorSettingsPage implements ColorSettingsPage {
     @Override
     public @NotNull String getDemoText() {
         return """
-                <comment>{# Greeting #}</comment>
+                {# Greeting #}
                 <match>{% if user %}</match>
-                  Hello <print>{{ user.name }}</print>!
+                  Hello {{ user.name }}!
                 <match>{% else %}</match>
-                <excluded>  Please <stmt>{% include 'login.html.twig' %}</stmt></excluded>
+                <excluded>  Please {% include 'login.html.twig' %}</excluded>
                 <match>{% endif %}</match>
                 {% if <cond>user</cond> %}
                   Logged in
@@ -46,9 +46,6 @@ public final class TwigArcsColorSettingsPage implements ColorSettingsPage {
         return Map.of(
                 "match", TwigArcsColors.MATCHED_TAG,
                 "excluded", TwigArcsColors.EXCLUDED_TEXT,
-                "stmt", TwigArcsColors.STATEMENT_BACKGROUND,
-                "print", TwigArcsColors.PRINT_BACKGROUND,
-                "comment", TwigArcsColors.COMMENT_BACKGROUND,
                 "cond", TwigArcsColors.MATCHED_CONDITION);
     }
 
@@ -58,9 +55,6 @@ public final class TwigArcsColorSettingsPage implements ColorSettingsPage {
                 new AttributesDescriptor("Tags//Matching tags of the block under the caret", TwigArcsColors.MATCHED_TAG),
                 new AttributesDescriptor("Tags//Condition that decided another block", TwigArcsColors.MATCHED_CONDITION),
                 new AttributesDescriptor("Text in branches the caret is not in", TwigArcsColors.EXCLUDED_TEXT),
-                new AttributesDescriptor("Backgrounds//{% %} statements", TwigArcsColors.STATEMENT_BACKGROUND),
-                new AttributesDescriptor("Backgrounds//{{ }} prints", TwigArcsColors.PRINT_BACKGROUND),
-                new AttributesDescriptor("Backgrounds//{# #} comments", TwigArcsColors.COMMENT_BACKGROUND),
         };
     }
 

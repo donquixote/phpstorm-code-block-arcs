@@ -7,6 +7,22 @@ Formerly "Twig Block Tree" (briefly "Twig Bowls", rejected as an inside joke). N
 (color settings page, README); plugin id `io.github.donquixote.twigarcs` (never
 change it once published); Java package the same; Gradle project `twigarcs` (no dashes, matching the id); GitHub repo `donquixote/phpstorm-twig-arcs`.
 
+## Planned: split into Twig Tag Backgrounds + Code Block Arcs (decided 2026-11-30)
+
+Twig Arcs will not be released. Its arcs, branch states, matching tags and condition inference move into the sibling
+plugin **Code Block Arcs** (locally `code-arcs/`, see the "Twig: decided split" section of its AGENTS.md for the
+reasons); its `{% %}` / `{{ }}` / `{# #}` backgrounds became a separate small plugin. One session per step, in order:
+
+1. **Extract "Twig Tag Backgrounds"** (done 2026-12-01): this plugin also used to put backgrounds on `{% %}`,
+   `{{ }}` and `{# #}`; that moved to the separate plugin Twig Tag Backgrounds (own directory and repo) and was
+   removed here.
+2. **Port Twig into Code Block Arcs** (session in `code-arcs/`, its open question 1): Twig adapter from this
+   plugin's block detection. Then the user uninstalls Twig Arcs and uses Code Block Arcs + Twig Tag Backgrounds.
+3. **Move Code Block Arcs into this repo** (its open question 4): tag this state `twig-arcs-final`, replace the repo
+   contents with `code-arcs/` in one commit (remove `/code-arcs/` from `.git/info/exclude`), rename the GitHub repo to
+   `phpstorm-code-block-arcs`. The engine history belongs there (Code Block Arcs' engine is a copy of
+   `TwigArcsHighlighter`). Twig Tag Backgrounds gets its own new repo.
+
 ## Purpose
 
 In PhpStorm, Twig templates give no visual cue for which code sits inside a `{% if %}`, `{% for %}`,
@@ -32,9 +48,7 @@ This plugin adds the Twig equivalent:
    (falls back to `NOT_USED_ELEMENT_ATTRIBUTES`).
 3. **Matching tags**: when the caret is on a Twig tag, the **whole** tags of the same block are highlighted
    (`MATCHED_TAG`, falls back to `MATCHED_BRACE_ATTRIBUTES`).
-4. **Backgrounds**: `STATEMENT_BACKGROUND` on every `{% %}` (pale by default, via `colorSchemes/*.xml` for
-   Default/Darcula), `PRINT_BACKGROUND` on `{{ }}` and `COMMENT_BACKGROUND` on `{# #}` (none by default).
-5. **Condition inference**: the caret's branch in an `if` block gives facts (earlier conditions false, own condition
+4. **Condition inference**: the caret's branch in an `if` block gives facts (earlier conditions false, own condition
    true). Other `if` blocks with the same condition are decided branch by branch: known true → `INFERRED` ("taken if
    reached": dots alternate between `INFERRED` color/`DOT_ACTIVE` and `DEFAULT` color/`DOT`), rest and known-false →
    excluded (red, greyed); unknown → stop. Excluded stays valid under an undecided parent; inferred only means "taken
@@ -46,7 +60,7 @@ This plugin adds the Twig equivalent:
    branch are unreachable (all red). Matching condition texts get `MATCHED_CONDITION` (pale yellow by default).
    Conditions: text between tag name and `%}`, whitespace-normalized, outer parentheses removed; `not X` is a
    negation only if X is a single operand (Twig: `not a and b` = `(not a) and b`, kept opaque).
-6. A **color settings page** (Editor → Color Scheme → Twig Arcs) for all of the above: clearing an attribute in
+5. A **color settings page** (Editor → Color Scheme → Twig Arcs) for all of the above: clearing an attribute in
    the color scheme turns that effect off.
 No settings page (its only option, widening the gutter, was removed with the internal API it needed).
 
@@ -91,10 +105,7 @@ The look was designed in `prototype/index.html` (see below); the plugin implemen
   there the curves get squeezed. Don't use internal APIs. Each branch (with its connectors) is one `Path2D` stroked with a
   round-dot `BasicStroke` (near-zero dashes + round caps). Curves are recomputed per paint (y depends on folding and
   soft wraps); only connector x positions are cached (`Layout`, per model + space width).
-- Layers: range highlighters below `HighlighterLayer.SYNTAX` rank *under* the lexer's syntax attributes
-  (`IterationState`), so the tag backgrounds use layer `SYNTAX`; otherwise a background from the Twig/template
-  color settings hides them.
-- Caching: block model (pre-order list with parent indices, depth, tag lines, plus all statement/print/comment ranges)
+- Caching: block model (pre-order list with parent indices, depth, tag lines, `{% set %}` tags)
   per document modification stamp (background).
   Caret moves only update `State.activeBranches`, the matched-tag / greyed-text highlighters, and repaint.
 - Design history (rejected): background tinting; folding regions; gutter bars next to the HTML tag tree bar
@@ -139,9 +150,10 @@ Reference implementation in the platform that this mirrors:
 - `src/main/java/io/github/donquixote/twigarcs/TwigArcsColors.java`: color keys.
 - `src/main/java/io/github/donquixote/twigarcs/TwigArcsColorSettingsPage.java`: color settings page.
 - `src/main/resources/META-INF/plugin.xml`: registration; depends on `com.jetbrains.twig`.
-- `src/main/resources/colorSchemes/TwigArcs{Default,Darcula}.xml`: default {% %} background per scheme.
+- `src/main/resources/colorSchemes/TwigArcs{Default,Darcula}.xml`: default matched-condition background per scheme.
 - `src/main/resources/META-INF/pluginIcon.svg`: Marketplace / plugin list icon (40×40).
 - `LICENSE`: MIT.
 - `prototype/index.html`: standalone browser mockup (canvas) of the editor + gutter for trying visual designs
   cheaply before porting them to the plugin. Has live settings and exports them as JSON. Its parser mimics the
-  plugin's block rules with regexes. Not part of the plugin build.
+  plugin's block rules with regexes. Not part of the plugin build. Its "Twig Tag Backgrounds (separate plugin)"
+  section simulates having that plugin installed too.
