@@ -2,10 +2,12 @@
 
 Context for coding agents continuing work on this project. Read this first, then `README.md`.
 
-This repository (`github.com/donquixote/phpstorm-twig-arcs`, to be renamed `phpstorm-code-block-arcs`; locally
-`~/projects/phpstorm/plugins/twig-block-tree`) used to hold **Twig Arcs**, the Twig-only predecessor (never released).
-Code Block Arcs was developed in an untracked subdirectory `code-arcs/` and replaced Twig Arcs here on 2026-12-04; the
-last Twig Arcs state is tagged `TWIG_ARCS_FINAL`. Everything needed to continue is in this file; the Twig Arcs
+Repo `github.com/donquixote/phpstorm-code-block-arcs` (git remote `origin`), Marketplace
+`plugins.jetbrains.com/plugin/36837-code-block-arcs`; locally `~/projects/phpstorm/plugins/twig-block-tree`. This git
+history used to hold **Twig Arcs**, the Twig-only predecessor (never released; repo
+`github.com/donquixote/phpstorm-twig-arcs`, git remote `twig-arcs`, left at its state before the split). Code Block
+Arcs was developed in an untracked subdirectory `code-arcs/` and replaced Twig Arcs here on 2026-12-04; the last Twig
+Arcs state is tagged `TWIG_ARCS_FINAL`. Everything needed to continue is in this file; the Twig Arcs
 AGENTS.md (`git show TWIG_ARCS_FINAL:AGENTS.md`) has more design history of the shared painting engine and the Twig
 PSI shape.
 
@@ -30,9 +32,9 @@ pass there.
    Then mention Twig in the plugin.xml description, README and change notes (search term "Twig"; the description
    no longer points to "Twig Arcs").
 2. **Icon** before the first release: still a copy of Twig Arcs' (placeholder).
-3. **GitHub**: push `main` and the tag `TWIG_ARCS_FINAL`, then rename the GitHub repo `phpstorm-twig-arcs` →
-   `phpstorm-code-block-arcs` (GitHub redirects the old URL). This repo continues Twig Arcs' history because the
-   engine was copied from `TwigArcsHighlighter`.
+3. **GitHub**: push the tag `TWIG_ARCS_FINAL` (`main` is pushed to the new repo `phpstorm-code-block-arcs`, which
+   continues Twig Arcs' history because the engine was copied from `TwigArcsHighlighter`). Decide what happens to the
+   old repo `phpstorm-twig-arcs` (created as a new repo instead of renaming it).
 
 In a fresh yolobox: `sudo apt-get install -y openjdk-21-jdk-headless` (no JDK in the image; run `sudo apt-get update`
 first if the package is not found; Node is there for prototype checks).
@@ -211,7 +213,7 @@ but no keyword stuffing), short name "Code Block Arcs" (settings page, color pag
 Plugin id `io.github.donquixote.codeblockarcs` (never change it once published), Java package the same, Gradle project
 `codeblockarcs`, settings file `codeblockarcs.xml`, color keys `CODE_BLOCK_ARCS_*`, extension point
 `io.github.donquixote.codeblockarcs.language`. GitHub repo `donquixote/phpstorm-code-block-arcs` ("phpstorm": the
-user's IDE and PHP is the only language so far). Formerly "Code Arcs" / `codearcs` (working name, never published).
+user's IDE and PHP is the only language so far). Marketplace page `plugins.jetbrains.com/plugin/36837-code-block-arcs`. Formerly "Code Arcs" / `codearcs` (working name, never published).
 Rejected: "Code Arcs" (should say "block"), Branch Arcs, Scallop, Cusp, Arced, cup/bowl/shell words (Twig Bowls was
 rejected before; "shell" means a terminal), Menorah (religious / national symbol), Candelabra. Repo names with
 "jetbrains" (company name) or "intellij" were considered; the Marketplace name must not contain "IntelliJ" / "JetBrains"
