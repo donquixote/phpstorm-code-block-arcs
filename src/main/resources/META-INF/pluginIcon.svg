@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">
-  <!-- Twig Arcs: two branch arcs (inverted "3") left of three tag lines -->
+  <!-- Placeholder, same as Twig Arcs: two branch arcs (inverted "3") left of three tag lines -->
   <g fill="none" stroke-linecap="round">
     <path d="M23 6 A10 6.5 0 0 0 23 19" stroke="#2DA44E" stroke-width="3.2" stroke-dasharray="0 5.24"/>
     <path d="M23 21 A10 6.5 0 0 0 23 34" stroke="#E5484D" stroke-width="2.4" stroke-dasharray="0 5.24"/>

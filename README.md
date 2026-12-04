@@ -1,66 +1,57 @@
 _Note: This is totally vibe-coded (Claude), and will continue to be. Use at your own risk._
 
-# Twig Arcs: Matching Tag & Branch Highlighting
+# Code Block Arcs
 
-A PhpStorm plugin that shows the structure of Twig templates: which tags belong together, and which branch of an
-`{% if %}` / `{% elseif %}` / `{% else %}` the code under the caret is in. Made for long Twig templates, such as
-Drupal and Symfony themes. PhpStorm's own tag tree highlighting only follows HTML; this is the Twig equivalent.
+A plugin for PhpStorm (and other JetBrains IDEs with the PHP plugin) that shows the block structure of
+code as dotted arcs left of the code, and which branch of an `if` / `elseif` / `else` the code under the caret is in.
+Currently for PHP, including templates with the alternative syntax (`<?php if ($a): ?> ... <?php endif; ?>`).
 
-![Twig Arcs in PhpStorm: dotted arcs per branch, the caret's branch in green, excluded branches in red and greyed out](docs/screenshot.png)
-
-The caret is on the inner `{% if product.stock > 10 %}` (line 20): its tags are highlighted, its `else` is excluded.
-The first block has the same condition, so in the same loop iteration its `if` branch is certainly taken (green) and
-its other branches are excluded (red). The template is [docs/showcase.html.twig](docs/showcase.html.twig).
+Twig support is planned. For backgrounds on Twig's `{% %}`, `{{ }}` and `{# #}` tags, see
+[Twig Tag Backgrounds](https://plugins.jetbrains.com/plugin/36828-twig-tag-backgrounds).
 
 ## Features
 
-- **Arcs for every block:** dotted curves connect the tags of each `if`, `for`, `block`, `macro`, `embed`, ...
-  One arc per branch, so if/elseif/else reads like an inverted "3". The arcs use the indentation and the gutter,
-  and nest.
-- **Branch highlighting:** put the caret in a branch and it turns green; the other branches of the same block turn
-  red and their content is greyed out.
+- **Arcs for every block:** if/elseif/else (also `else if`), switch cases, try/catch/finally, for/foreach/while/do,
+  functions, methods and closures. One arc per branch, so if/elseif/else reads like an inverted "3". The arcs use
+  the indentation and the gutter, and nest. Single-line blocks get no arc.
+- **Branch highlighting:** put the caret in a branch and it turns green; the branches that cannot run together with
+  it turn red and their content is greyed out. Switch cases that fall through (no `break`/`return`/...) into or from
+  the caret's case are not excluded; neither are the parts of try/catch/finally.
+  Comment lines directly above a block or branch (no blank line in between) count as part of it: the caret in a
+  function's doc comment makes the function active, a comment above `} else {` belongs to the `else` branch.
 - **Same condition elsewhere:** other `if` blocks with the same condition are decided too. Branches that cannot run
   together with the caret's line turn red; branches that are taken turn green, or alternate green/blue if it is
   unknown whether the code gets there (e.g. inside another, undecided `if`). The condition texts that decided it are
-  highlighted. Respects `not`, `{% set %}` and loop iterations.
-- **Matching tag highlighting:** with the caret on a Twig tag, all tags of the same block are highlighted.
+  highlighted. Respects `!`, assignments of the condition's variables in between, loops and functions.
+- **Matching keywords:** with the caret on the header or end of a block (e.g. anywhere in `if (...) {`, or on `}`),
+  all its keywords and braces are highlighted: `if`, `{`, `}`, `elseif`, `{`, `}`, `else`, `{`, `}` (alternative
+  syntax: `if`, `:`, `else`, `:`, `endif`). Useful when the `{` sits at the end of a long line.
+
+- **Joints:** where a branch ends on another line than the next starts (Drupal-style `}` / `else`), a small
+  counter arc joins the two arcs. Switch case groups and match arms can be joined the same way (setting).
+- **Several cases, one group:** stacked or falling-through `case`s (and match arms with conditions on several lines)
+  get one opening arc each and a shared closing arc.
+- **Attributes** above functions and classes get their own arc, joined to the declaration's (setting).
 
 Folding is not touched.
 
-## Install
+## Settings
 
-From JetBrains Marketplace: Settings → Plugins → Marketplace → search for "Twig Arcs".
-
-Or from a zip: Settings → Plugins → ⚙ → *Install Plugin from Disk…* → choose the zip → restart.
-
-Requires PhpStorm 2026.1 or newer (or another JetBrains IDE with the Twig plugin).
-
-## Colors
-
-Settings → Editor → Color Scheme → **Twig Arcs**:
-
-- *Curves*: block without the caret (blue), branch with the caret (green), excluded branches (red),
-  branch taken if reached (green, alternating with the blue).
-- *Tags*: matching tags, the condition that decided another block.
-- *Text in branches the caret is not in*: the greyed-out style.
-
-Clearing a color turns that effect off.
+- Settings → Editor → **Code Block Arcs**: switch languages on/off; for PHP: switch cases / match arms each on their own or
+  connected like if / else, attributes (own arc / part of the declaration's arc / not part).
+- Settings → Editor → Color Scheme → **Code Block Arcs**: curve colors (block without the caret, branch with the caret,
+  excluded branches, branch taken if reached), matching keywords, the condition that decided another block, and the
+  greyed-out text style. Clearing a color turns that effect off.
 
 ## Build
 
-Requirements: Linux/macOS/Windows with internet access. A JDK 21 is downloaded automatically if none is found.
+Requirements: JDK 21 (or let Gradle download one), internet access.
 
 ```sh
-./gradlew buildPlugin    # → build/distributions/twigarcs-<version>.zip
+./gradlew test           # PHP block detection + engine (states, inference, matching)
+./gradlew buildPlugin    # → build/distributions/codeblockarcs-<version>.zip
 ./gradlew runIde         # try it in a separate sandbox PhpStorm
 ./gradlew verifyPlugin   # check compatibility against real IDE builds
 ```
 
-The first run downloads Gradle and PhpStorm (~1 GB, needed to compile against), so it takes a while.
-
-`prototype/index.html` is a standalone browser mockup that was used to design the look; open it in a browser.
-It is not part of the plugin.
-
-## License
-
-MIT, see [LICENSE](LICENSE).
+Install the zip: Settings → Plugins → ⚙ → *Install Plugin from Disk…*.

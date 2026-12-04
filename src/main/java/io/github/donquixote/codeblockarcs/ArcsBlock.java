@@ -1,0 +1,97 @@
+package io.github.donquixote.codeblockarcs;
+
+import com.intellij.openapi.util.TextRange;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
+
+/**
+ * A block as reported by a language adapter: a construct with one or more branches, e.g. if/elseif/else, a loop, a
+ * function body. Language-neutral; the engine computes nesting from the ranges.
+ *
+ * @param range        the whole construct; must contain all tags. Used for nesting (containment) and "caret inside".
+ * @param kind         what the block means for condition inference, see {@link Kind}.
+ * @param tags         delimiters in document order: the header of each branch, then the end. {@code n} branches have
+ *                     {@code n + 1} tags. The content of branch {@code k} is the text between tag {@code k} and tag
+ *                     {@code k + 1}; it is what gets greyed out when the branch is excluded.
+ *                     E.g. {@code if ($a) {} / {@code } elseif ($b) {} / {@code } else {} / {@code }}.
+ *                     The caret anywhere in a tag (or right after it) highlights the block's {@code highlights}.
+ * @param anchors      per tag, the offset whose line the curve attaches to (usually the keyword: in Drupal style
+ *                     {@code }\nelse {} the tag starts at the brace, but the curve should meet the {@code else} line).
+ * @param fallsThrough null if the branches exclude each other (if/elseif/else). Otherwise, per branch, whether it may
+ *                     continue into the next one (switch cases without break, try into catch/finally): branches
+ *                     connected this way to the caret's branch are not excluded.
+ * @param alsoActive   null, or per branch: the index of another branch that certainly ran too when this one runs
+ *                     (shown active along with the caret's branch), or -1. E.g. catch / finally → the try.
+ * @param alwaysRuns   null, or per branch: whether it runs whenever the block is reached (finally). Shown active
+ *                     when the caret is in the block, or after it while the block is certainly reached.
+ * @param conditions   for {@link Kind#CONDITIONAL}: per branch, its condition, or null for the final else.
+ *                     Null for other kinds.
+ * @param highlights   what to highlight as "matching" when the caret is on one of the tags, e.g. the keywords and
+ *                     braces (Twig: the whole tags). Empty: no matching highlight for this block.
+ * @param endAnchors   null (= {@code anchors}), or per tag the offset whose line the previous branch's curve ends
+ *                     on: the {@code }} before an {@code else} on the next line, the {@code break;} before the next
+ *                     {@code case}, the comma after a match arm. Where it is on another line than the anchor, the two
+ *                     curves are joined by a counter arc.
+ * @param labels       null, or per branch the ranges of its case labels / match conditions; a branch with labels on
+ *                     several lines gets one opening arc per line (parallel opening arcs) and one closing arc.
+ * @param caseGroups   whether the branches are switch case groups / match arms (their joints are a setting).
+ */
+public record ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull List<TextRange> tags,
+                        int @NotNull [] anchors, boolean @Nullable [] fallsThrough, int @Nullable [] alsoActive,
+                        boolean @Nullable [] alwaysRuns,
+                        @Nullable List<@Nullable ArcsCondition> conditions, @NotNull List<TextRange> highlights,
+                        int @Nullable [] endAnchors, @Nullable List<List<TextRange>> labels, boolean caseGroups) {
+
+    /** Role in condition inference. */
+    public enum Kind {
+        /** if/elseif/else: has {@link #conditions}; its branches can be decided by facts from the caret's blocks. */
+        CONDITIONAL,
+        /** A loop: facts from outside don't apply inside (another iteration), and vice versa. */
+        LOOP,
+        /** Own variables (function, macro): facts don't cross it. */
+        SCOPE,
+        /** Anything else (try, switch, ...): transparent for facts, but makes "certainly reached" uncertain. */
+        OTHER
+    }
+
+    /** Without end anchors, labels and case groups. */
+    public ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull List<TextRange> tags,
+                     int @NotNull [] anchors, boolean @Nullable [] fallsThrough, int @Nullable [] alsoActive,
+                     boolean @Nullable [] alwaysRuns,
+                     @Nullable List<@Nullable ArcsCondition> conditions, @NotNull List<TextRange> highlights) {
+        this(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights, null, null, false);
+    }
+
+    public ArcsBlock {
+        if (endAnchors != null && endAnchors.length != tags.size()) {
+            throw new IllegalArgumentException("one end anchor per tag");
+        }
+        if (labels != null && labels.size() != tags.size() - 1) {
+            throw new IllegalArgumentException("one label list per branch");
+        }
+        if (anchors.length != tags.size()) {
+            throw new IllegalArgumentException("one anchor per tag");
+        }
+        if (fallsThrough != null && fallsThrough.length != tags.size() - 1) {
+            throw new IllegalArgumentException("one fallsThrough flag per branch");
+        }
+        if (alsoActive != null && alsoActive.length != tags.size() - 1) {
+            throw new IllegalArgumentException("one alsoActive index per branch");
+        }
+        if (alwaysRuns != null && alwaysRuns.length != tags.size() - 1) {
+            throw new IllegalArgumentException("one alwaysRuns flag per branch");
+        }
+        if ((kind == Kind.CONDITIONAL) != (conditions != null)) {
+            throw new IllegalArgumentException("conditions exactly for CONDITIONAL blocks");
+        }
+        if (conditions != null && conditions.size() != tags.size() - 1) {
+            throw new IllegalArgumentException("one condition per branch");
+        }
+    }
+
+    public int branchCount() {
+        return tags.size() - 1;
+    }
+}

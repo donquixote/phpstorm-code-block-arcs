@@ -1,159 +1,356 @@
-# AGENTS.md: Twig Arcs (PhpStorm plugin)
+# AGENTS.md: Code Block Arcs (JetBrains plugin, PHP first)
 
 Context for coding agents continuing work on this project. Read this first, then `README.md`.
 
-Formerly "Twig Block Tree" (briefly "Twig Bowls", rejected as an inside joke). Naming: display name
-"Twig Arcs: Matching Tag & Branch Highlighting" (brand + search terms: matching tag, highlight); short name "Twig Arcs"
-(color settings page, README); plugin id `io.github.donquixote.twigarcs` (never
-change it once published); Java package the same; Gradle project `twigarcs` (no dashes, matching the id); GitHub repo `donquixote/phpstorm-twig-arcs`.
+This repository (`github.com/donquixote/phpstorm-twig-arcs`, to be renamed `phpstorm-code-block-arcs`; locally
+`~/projects/phpstorm/plugins/twig-block-tree`) used to hold **Twig Arcs**, the Twig-only predecessor (never released).
+Code Block Arcs was developed in an untracked subdirectory `code-arcs/` and replaced Twig Arcs here on 2026-12-04; the
+last Twig Arcs state is tagged `TWIG_ARCS_FINAL`. Everything needed to continue is in this file; the Twig Arcs
+AGENTS.md (`git show TWIG_ARCS_FINAL:AGENTS.md`) has more design history of the shared painting engine and the Twig
+PSI shape.
 
-## Planned: split into Twig Tag Backgrounds + Code Block Arcs (decided 2026-11-30)
+## Open questions (next session)
 
-Twig Arcs will not be released. Its arcs, branch states, matching tags and condition inference move into the sibling
-plugin **Code Block Arcs** (locally `code-arcs/`, see the "Twig: decided split" section of its AGENTS.md for the
-reasons); its `{% %}` / `{{ }}` / `{# #}` backgrounds became a separate small plugin. One session per step, in order:
+Decided so far: see the sections below (joints, parallel opening arcs, attributes, line style, caret areas, try/catch).
+Still open, in suggested order:
 
-1. **Extract "Twig Tag Backgrounds"** (done 2026-12-01): this plugin also used to put backgrounds on `{% %}`,
-   `{{ }}` and `{# #}`; that moved to the separate plugin Twig Tag Backgrounds (own directory and repo) and was
-   removed here.
-2. **Port Twig into Code Block Arcs** (session in `code-arcs/`, its open question 1): Twig adapter from this
-   plugin's block detection. Then the user uninstalls Twig Arcs and uses Code Block Arcs + Twig Tag Backgrounds.
-3. **Move Code Block Arcs into this repo** (its open question 4): tag this state `twig-arcs-final`, replace the repo
-   contents with `code-arcs/` in one commit (remove `/code-arcs/` from `.git/info/exclude`), rename the GitHub repo to
-   `phpstorm-code-block-arcs`. The engine history belongs there (Code Block Arcs' engine is a copy of
-   `TwigArcsHighlighter`). Twig Tag Backgrounds gets its own new repo.
+Done (2026-11-30): tried in the real IDE (looks good; settings dialog reworked; branch arcs of a block aligned);
+gutter widening dropped (see "Gutter width" under Architecture); name, id, repo and the short display name decided
+(see "Naming"); Twig decided (see "Twig: decided split").
+Done (2026-12-01): the Twig `{% %}` / `{{ }}` / `{# #}` backgrounds were extracted into the separate plugin Twig Tag
+Backgrounds (see "Twig: decided split"); nothing to do here except not adding backgrounds.
+Done (2026-12-04): this code replaced Twig Arcs in the Twig Arcs repo (see the top); build, tests and `verifyPlugin`
+pass there.
+
+1. **Twig adapter** (decided 2026-11-30, see "Twig: decided split"): port Twig Arcs' block detection into a Twig
+   adapter here (`twig/`, optional `<depends>com.jetbrains.twig</depends>` + `codeblockarcs-twig.xml`), with tests
+   ported from the Twig Arcs behaviour. The Twig Arcs code is at tag `TWIG_ARCS_FINAL`
+   (`src/main/java/io/github/donquixote/twigarcs/TwigArcsHighlighter.java`): read it with `git show`, or check the tag
+   out next to this one with `git worktree add ../twig-arcs-final TWIG_ARCS_FINAL`.
+   Then mention Twig in the plugin.xml description, README and change notes (search term "Twig"; the description
+   no longer points to "Twig Arcs").
+2. **Icon** before the first release: still a copy of Twig Arcs' (placeholder).
+3. **GitHub**: push `main` and the tag `TWIG_ARCS_FINAL`, then rename the GitHub repo `phpstorm-twig-arcs` →
+   `phpstorm-code-block-arcs` (GitHub redirects the old URL). This repo continues Twig Arcs' history because the
+   engine was copied from `TwigArcsHighlighter`.
+
+In a fresh yolobox: `sudo apt-get install -y openjdk-21-jdk-headless` (no JDK in the image; run `sudo apt-get update`
+first if the package is not found; Node is there for prototype checks).
 
 ## Purpose
 
-In PhpStorm, Twig templates give no visual cue for which code sits inside a `{% if %}`, `{% for %}`,
-`{% block %}` etc. The color scheme options under Editor → Color Scheme → Twig only style tokens, not regions.
-PhpStorm's own HTML **tag tree highlighting** (colored gutter edge + tinted tag names for the tags around the caret)
-only follows the HTML hierarchy, never the Twig hierarchy. Matching-tag highlighting (`{% if %}` ↔ `{% endif %}`)
-also does not exist for Twig (confirmed by the user).
+The same visualization as Twig Arcs, for other languages, starting with PHP:
 
-This plugin adds the Twig equivalent:
+1. **Curves**: every block gets dotted curves left of its tags (the lines where branches start/end), **one curve per
+   branch**, so if/elseif/else looks like an inverted "3". A branch curve is a half circle if it fits between the tag
+   and the left limit, otherwise a vertical line at the limit with a quarter circle at each end. Available space =
+   indentation + gutter up to its LEFT free painters area; nested curves stay `NEST_STEP` right of the curve of the
+   parent *branch* they are in. All branches of a block start at the same x (user decision 2026-11-30): the leftmost
+   of the block's tag / end / opening lines; a tag further right (e.g. one `case` indented more) gets a longer
+   horizontal connector instead of an arc shifted right. Round dots: `DOT` 1.5px + `DOT_GAP` 2.5px; caret's
+   branch `DOT_ACTIVE` 2.5px + `DOT_GAP_ACTIVE` 1.5px. Colors: `DEFAULT` blue = blocks without the caret,
+   `ACTIVE` green = caret's branch, `OPPOSITE` red = excluded branches.
+2. **Greyed text**: content of excluded branches gets `EXCLUDED_TEXT` (falls back to `NOT_USED_ELEMENT_ATTRIBUTES`).
+   Blocks inside an excluded branch are unreachable: all red.
+   **try/catch/finally** (user decisions): nothing is excluded. Caret in `try`: catches blue (default). Caret in a
+   `catch`: that catch *and the try* are green, other catches blue. Caret in `finally`: the try green too (the user
+   only specified catch; finally follows the same logic, "the try certainly ran"). **`finally` is green whenever the
+   try is known to run**: caret in try / any catch / finally, or caret *after* the block when `certainlyReached`
+   holds for it (its own branch is the caret's, or all enclosing blocks up to that one are certainly taken ifs; so a
+   try inside a loop or an undecided if before the caret stays blue; caret before the try: blue, an early return could
+   skip it). After the block the try turns green as well (user decision; also after a try/catch without finally),
+   via `alwaysRuns` = [try, …, finally]. The user allowed this simplification of "finally is active if the parent
+   branch is active and the try will be reached".
+   Generic: `ArcsBlock.alsoActive` (per branch, another branch shown active too), `ArcsBlock.alwaysRuns` (per branch,
+   runs whenever the block is reached). `certainlyReached` only counts the
+   caret's own branch, not an also-active one (an exception may have left the try early).
+3. **Matching keywords**: with the caret in a tag (or right after it), the block's `highlights` get `MATCHED_TAG`
+   (falls back to `MATCHED_BRACE_ATTRIBUTES`). Innermost block = the one with the shortest tag containing the caret.
+   PHP: keywords + braces / colons + end keyword (`if { } elseif { } else { }`), not the conditions. The user asked
+   for this: the IDE's brace matching only pairs one brace, and in Drupal style the `{` is at the end of a long line.
+4. **Condition inference** (ported from Twig Arcs, for every language): the caret's branch in a CONDITIONAL block
+   gives facts (earlier conditions false, own condition true). Other CONDITIONAL blocks with the same condition key
+   are decided branch by branch: known true → `INFERRED` ("taken if reached": dots alternate between `INFERRED`
+   color/`DOT_ACTIVE` and `DEFAULT` color/`DOT`), rest and known-false → excluded; unknown → stop. It becomes `ACTIVE`
+   (*certainly taken*) when every enclosing block up to the first one containing the caret is a CONDITIONAL whose
+   branch around it is certainly taken, and that caret block's branch around it is the caret's branch. Facts only
+   apply between blocks with the same `scope` (nearest enclosing LOOP or SCOPE block) and not across an
+   `ArcsAssignment` of a variable of the condition. Blocks with `fallsThrough` (switch, try) neither give nor take
+   facts. Matching condition texts get `MATCHED_CONDITION` (pale yellow default via `colorSchemes/*.xml`).
 
-1. **Curves** (whole file): every Twig block gets dotted curves left of its tags, **one curve per branch**, so
-   if/elseif/else looks like an inverted "3". A branch curve is a half circle if it fits between the tag and the
-   left limit, otherwise a vertical line at the limit with a quarter circle at each end. Available space = indentation
-   + gutter up to its LEFT free painters area (left of the icon column); nested curves stay `NEST_STEP` right of the
-   curve of the parent *branch* they are in. All branches of a block start at the same x (user decision
-   2026-11-30): the leftmost of the block's tags; a tag further right (e.g. an `{% else %}` indented differently) gets
-   a longer horizontal connector instead of a curve shifted right. Curves end `TAG_GAP` before the first
-   character of the tag line. Single-line blocks get a small half circle.
-   Round dots, gap edge to edge: `DOT` 1.5px + `DOT_GAP` 2.5px; caret's branch `DOT_ACTIVE` 2.5px + `DOT_GAP_ACTIVE` 1.5px.
-   A block is active when the caret is anywhere in its range. Colors (user tunes them in the color scheme):
-   `DEFAULT` blue = blocks without the caret, `ACTIVE` green = caret's branch, `OPPOSITE` red = excluded branches.
-2. **Greyed text**: content of excluded branches of active blocks gets `EXCLUDED_TEXT`
-   (falls back to `NOT_USED_ELEMENT_ATTRIBUTES`).
-3. **Matching tags**: when the caret is on a Twig tag, the **whole** tags of the same block are highlighted
-   (`MATCHED_TAG`, falls back to `MATCHED_BRACE_ATTRIBUTES`).
-4. **Condition inference**: the caret's branch in an `if` block gives facts (earlier conditions false, own condition
-   true). Other `if` blocks with the same condition are decided branch by branch: known true → `INFERRED` ("taken if
-   reached": dots alternate between `INFERRED` color/`DOT_ACTIVE` and `DEFAULT` color/`DOT`), rest and known-false →
-   excluded (red, greyed); unknown → stop. Excluded stays valid under an undecided parent; inferred only means "taken
-   if reached". It becomes `ACTIVE` (*certainly taken*, drawn like the caret's branch) when every enclosing block up
-   to the first one containing the caret is an `if` whose branch around it is certainly taken, and that caret block's
-   branch around it is the caret's branch (`certainlyReached()`); undecided ifs and for/block/macro without the caret
-   make it uncertain. Only within the same
-   `for` loop (`Block.loop`); not across a `{% set var %}` of a variable in the condition. Blocks inside an excluded
-   branch are unreachable (all red). Matching condition texts get `MATCHED_CONDITION` (pale yellow by default).
-   Conditions: text between tag name and `%}`, whitespace-normalized, outer parentheses removed; `not X` is a
-   negation only if X is a single operand (Twig: `not a and b` = `(not a) and b`, kept opaque).
-5. A **color settings page** (Editor → Color Scheme → Twig Arcs) for all of the above: clearing an attribute in
-   the color scheme turns that effect off.
-No settings page (its only option, widening the gutter, was removed with the internal API it needed).
+5. **Caret-sensitive areas** (user rules): a tag preceded only by indentation counts from the start of its line
+   (caret in the indentation before `if`, `} else {`, `case`, `}`, `public static function`, `final class`: on that
+   tag / in that branch / in the block; for declarations the tag starts at the first modifier on the keyword's line,
+   `PhpBlocks.declarationStart`, so `public` etc. count; anything else before it on the line, e.g. an attribute
+   `#[Pure] public function` or `$f = static function`, is not part of the tag, so the caret there is not on the
+   declaration (user decision); attributes / doc comments on lines above don't count either); the
+   end tag counts to the end of its line (caret after the final `}` or after a group's `break;` on that line: still
+   inside). Where the previous part ends on one line and the next starts on another (`}` / `else`, `break;` /
+   `case`, `,` / next arm), the next branch starts at its keyword line, so the caret after the `}` or `break;` is in
+   the part that ends there. Lines in between belong to **no** part (user: a blank line after a case's `break;` is
+   not part of the case): the caret there is not inside the block, like after its final `}` (no states, no matching
+   highlight; the enclosing switch stays active). **Except comment lines directly above a keyword line** (no blank
+   line between; user decision): they belong to the part below (`else` branch, case group, arm), and comment lines
+   directly above a block's first line (`if`, a function's doc comment, ...) belong to the block. Comments are not
+   "on" a tag (no matching highlight); a tag over several lines is matched only on its first and last line. Engine:
+   `Block` `caretRange` / `tagAreas` / `bounds` / `gaps`, `holds()`, `branchAt()` uses `bounds`, `leadLine()` with the
+   adapter's comment ranges (`ArcsStructure.comments`). Prototype: `caretAreas()`, `holds()`.
 
-The look was designed in `prototype/index.html` (see below); the plugin implements one fixed configuration of it.
+## Decisions (from the planning discussion with the user)
 
-## Design decisions (and rejected alternatives)
-
-- **Not background highlighting** of block contents. The user preferred the gutter edge, like HTML's tag tree.
-- **No folding-based approach.** Twig tags already fold, but adding/relying on fold regions was rejected:
-  HTML and Twig fold regions share one folding model that requires proper nesting, and templates often interleave them
-  (e.g. `{% if %}<div class="a">{% else %}<div class="b">{% endif %}`), so regions would get dropped.
-  The plugin must not touch folding.
-- **Caret-driven, own listeners** (not a daemon highlighting pass): an `EditorFactoryListener` attaches caret +
-  document listeners to Twig editors; work is done with `ReadAction.nonBlocking(...).withDocumentsCommitted(...)
-  .coalesceBy(...).finishOnUiThread(...)`. Highlighters live in the editor's own `MarkupModel` and are tracked in editor user data.
-- **Block detection**, from the Twig plugin's parser (`com.jetbrains.twig.parser.TwigBlockStatements` in twig.jar):
-  ```
-  IF_STATEMENT: IF_TAG, content, ELSEIF_STATEMENT(ELSEIF_TAG, content), ELSE_STATEMENT(ELSE_TAG, content), ENDIF_TAG
-  FOR_STATEMENT: FOR_TAG, content, ELSE_STATEMENT(ELSE_TAG, content), ENDFOR_TAG
-  other statements: opening tag, content, end tag
-  ```
-  So else/elseif tags are **not** direct children of the if. Moreover, `ELSEIF_STATEMENT` only ends at the end tag
-  (its "ends before" list names statement types, which never match a tag), so in `if/elseif/elseif/else` the
-  following elseif/else statements are **nested inside** the first ELSEIF_STATEMENT. `collectBlockTags()` descends
-  into branch statements; the matched-tag lookup climbs past all of them. Content statements (e.g. `{% include %}`) can be direct
-  children of a block. A *tag* is a composite element whose first token is `TwigTokenTypes.STATEMENT_BLOCK_START`.
-  A *block* = element whose first child is a tag (opener) + the first tags of its ELSE/ELSEIF_STATEMENT children +
-  its structural end tag (`TwigTag.isStructural() && getTagName().startsWith("end")`); needs ≥ 2 tags.
-  Structural tags in twig.jar: if/else/elseif, block, for, filter, autoescape, macro, spaceless, embed, sandbox,
-  verbatim, raw, set, with (+ end tags); non-structural: extends, import, include, do, flush. Unknown tags (Drupal
-  `trans`, `apply`, ...) get the generic `TwigElementTypes.TAG` type; whether they form blocks is untested.
-  Matched-tag highlighting: caret tag's parent (or grandparent for else/elseif) must be a block containing that tag.
-- The Twig PSI tree is obtained with `file.getViewProvider().getPsi(TwigLanguage.INSTANCE)`. For caret offsets inside
-  HTML content, `findElementAt` returns an outer-language leaf whose parents are the enclosing Twig statements.
-- Painting: curves are computed in editor content coordinates (negative x = in the gutter, measured from its right
-  edge, which touches the text area's x = 0). Three whole-document greedy highlighters per editor: a
-  `CustomHighlighterRenderer` paints the curves in the text area; a `LineMarkerRendererEx` at `Position.CUSTOM` gets the
-  full gutter width and paints the same paths translated by the gutter width; an `AreaProbe` at `Position.LEFT` paints
-  nothing but makes the left free painters area appear and reports its x (the left limit). The area keeps its default
-  width (user decision 2026-11-30): widening it needed the internal + experimental
-  `EditorGutterComponentEx.reserveLeftFreePaintersAreaWidth` and only helps with nested blocks at the same column, so
-  there the curves get squeezed. Don't use internal APIs. Each branch (with its connectors) is one `Path2D` stroked with a
-  round-dot `BasicStroke` (near-zero dashes + round caps). Curves are recomputed per paint (y depends on folding and
-  soft wraps); only connector x positions are cached (`Layout`, per model + space width).
-- Caching: block model (pre-order list with parent indices, depth, tag lines, `{% set %}` tags)
-  per document modification stamp (background).
-  Caret moves only update `State.activeBranches`, the matched-tag / greyed-text highlighters, and repaint.
-- Design history (rejected): background tinting; folding regions; gutter bars next to the HTML tag tree bar
-  (distracting); gutter columns per nesting depth in the LEFT free painters area with per-level colors,
-  checkerboard, halos (too disconnected from the code); a guide line directly below `{%`; straight brackets left of
-  the tags; directional halos/chevrons/area fill on connectors (prototype only); dotted/dashed 1px lines (too
-  faint); blue/orange/violet (too similar). Current: per-branch dotted curves.
-- Colors: `ColorKey`s with `JBColor` light/dark defaults.
-  Matched-tag `TextAttributesKey` falls back to `CodeInsightColors.MATCHED_BRACE_ATTRIBUTES`.
+- **One multi-language plugin** (not one plugin per language): the painting engine, colors and settings are shared;
+  only block detection is per language. Language support is loaded through optional dependencies
+  (`<depends optional="true" config-file="codeblockarcs-<lang>.xml">`), so the plugin installs in any IDE that has at
+  least one supported language. Hence a generic name and id (the plugin id can never change once published).
+- **Twig: handled here** (decided 2026-11-30, see "Twig: decided split"; first plan was a separate Twig Arcs
+  plugin). Twig's extra problem is the parallel HTML tag tree. PHP templates have
+  the same interleaving (`<?php if ($x): ?><div class="a"><?php else: ?><div class="b"><?php endif; ?>`), which is
+  fine here because only the PHP PSI is used.
+- **Matching keywords: yes**, for all parts of a block including `{` and `}` (first planned as "not needed because
+  of brace matching"; the user then asked for it, see feature 3). The adapter decides what to highlight.
+- **Condition inference: yes, for every language** (user decision). Generic in the engine; adapters supply
+  conditions (`ArcsCondition`: normalized key, negation, range, variables read), block kinds (`ArcsBlock.Kind`) and
+  variable writes (`ArcsAssignment`). Known PHP limits: writes through references (`preg_match(..., $m)`), side
+  effects of calls in conditions (`$this->isOk()` assumed stable unless `$this->... =` in between).
+- **Settings**: everything global except an **on/off toggle per language**. Stored as a map language id → enabled
+  (missing = enabled), so new languages or later per-language options don't change the stored format. Colors are
+  shared by all languages (one color page). If per-language colors are ever wanted: add keys that fall back to the
+  shared ones. Language-specific options (if any) go under that language's toggle, no general per-language system.
+- No folding-based approach, no background tinting (see Twig Arcs history). The plugin must not touch folding.
 - Written in **Java** (not Kotlin) to avoid Kotlin compiler / platform metadata version mismatches.
 
-Reference implementation in the platform that this mirrors:
-`intellij-community/xml/impl/src/com/intellij/codeInsight/daemon/impl/tagTreeHighlighting/XmlTagTreeHighlightingPass.java`.
+## Twig: decided split (2026-11-30)
+
+- **Code Block Arcs handles Twig** like PHP: arcs, branch states, greying, matching tags (Twig: `highlights` = whole
+  tags), condition inference (`not` handling as in Twig Arcs' `condition()`, LOOP = `for`, SCOPE = `macro`,
+  assignments = `{% set %}`, variables = word tokens of the condition). Twig gets its on/off switch on the settings
+  page like PHP. Technically a Twig adapter fits: Twig Arcs also uses only the Twig PSI and ignores the HTML tree.
+  To port: Twig Arcs' block detection (`walk` / `toBlock` / `collectBlockTags`, see its AGENTS.md at tag
+  `TWIG_ARCS_FINAL` for the Twig PSI shape: else/elseif statements nested, structural tags, ...).
+- **The `{% %}` / `{{ }}` / `{# #}` backgrounds** are not part of Code Block Arcs. They become a separate small
+  plugin **"Twig Tag Backgrounds"** (id `io.github.donquixote.twigtagbackgrounds`, repo
+  `github.com/donquixote/phpstorm-twig-tag-backgrounds`, Marketplace
+  `plugins.jetbrains.com/plugin/36828-twig-tag-backgrounds`): only a color page, no settings page, **no dependency** on Code Block Arcs; its description recommends Code Block Arcs for the
+  structure visualization in Twig templates. The name "Twig Arcs" (never published) is retired.
+- Why (user): people search Marketplace for "Twig" (the plugin's origin: Twig templates had no visual structure);
+  each plugin's settings / color page should match its name (a Twig Arcs whose own settings were only backgrounds,
+  with the arc settings in Code Block Arcs, was confusing).
+- Rejected: (1) Twig Arcs depending on Code Block Arcs as an adapter: plugin dependencies have **no version
+  constraints** in plugin.xml and update independently, so Twig Arcs 1.1 + Code Block Arcs 1.3 could break
+  (`ArcsBlock` is a record: any new field changes its constructor); would need a frozen public API. (2) Two standalone
+  plugins each bundling the engine: duplicate settings / color pages. (3) An empty "switch" or search-landing Twig
+  plugin: Marketplace requires that a plugin "implements features which are related to its major functionality" and
+  forbids metadata "trying to manipulate search results" (approval guidelines v1.3; empty pack plugins not covered
+  explicitly).
+- Only one plugin may draw arcs in Twig files: Twig Arcs must not be installed next to a Twig-capable Code Block
+  Arcs (the user uninstalls Twig Arcs when switching).
+
+## Joints (decided 2026-11-29, in the plugin)
+
+Where a branch ends on another line than the next starts (`}` / `else` in Drupal style, `break;` / `case`, `,` /
+next arm, attributes / declaration), the curves are joined by a **counter arc, full 180°** (user decision): a
+right-bulging half circle from the end line to the start line (radius at most half a line; longer gaps get a
+vertical middle), placed so its dots keep **2px** (`COUNTER_GAP`) from the code. The curves on both sides turn
+horizontal at the counter arc's x, so the `if` arc's closing quarter and the `else` arc's opening quarter are
+smaller than their other ends (`outlineXY`). **Color: blue unless both neighbours have the same state.** Engine:
+per tag `anchors` (start line of the next branch) and `ArcsBlock.endAnchors` (end line of the previous one),
+`Block.endLines`, `curves()` builds outlines from `Piece`s (left-side arcs / vertical lines) and `counterPath()`.
+**Switch case groups / match arms**: setting "Join switch case groups and match arms with counter arcs", default
+off = separate arcs (`ArcsBlock.caseGroups`, `CodeBlockArcsSettings.caseJoints`). Options compared in the prototype and
+rejected: small left-bulging arc, counter arc with cut arcs (tangent circle, `counterCircle`), separate arcs, the
+old "arc runs on to the `else` line".
+
+## Line style for function / method / class arcs (decided, in the plugin)
+
+The user wondered about an alternative curve line style for functions/methods (they are many and long, so their
+arcs dominate). User preference: **a thinner / fainter solid line** in the same color (not dots, not thin dots).
+The prototype's "Function / method / class arcs → Line style" has the same default (thin solid) plus the
+alternatives tried: thin dots, dots (same), dashes, sparse dots, faint dots.
+Width vs opacity: the user doesn't mind which. For other users it matters: a sub-pixel width (0.5px) only looks faint
+at 100% scaling; at 200% it is a crisp full-color device pixel, at 150% in between, and it renders unevenly along
+curves. Perceived weight is about the same either way (user: below acuity, width × contrast is what counts); the technical
+argument decided it. **Plugin (2026-11-29): SCOPE blocks (functions, methods, closures, classes) are drawn as a solid
+line, 1px (1.5px with the caret inside), the branch's color at 60% opacity** (`SCOPE_LINE`, `SCOPE_LINE_ACTIVE`,
+`SCOPE_ALPHA`, `Curve.thin` in `CodeBlockArcsHighlighter`). Fixed, not configurable (user decision).
+
+## Attributes (decided 2026-11-29, in the plugin)
+
+Setting "Attributes above functions and classes" (`CodeBlockArcsSettings.attributes`): **own arc, joined to the
+declaration's arc (default)**: the attribute groups on the lines above get a first branch from the first to the last
+of them (a small half circle for one line), joined by a counter arc to the declaration (`fallsThrough` [true, false],
+`alwaysRuns` [true, true]: both parts green whenever the caret is in the declaration); **part of the declaration's
+arc** (its tag starts at the first attribute); **not part of the arc**. An attribute on the declaration's own line
+(`#[Pure] public function`) is never part of it. `PhpBlocks.declarationBlock` (functions and classes),
+`PhpAttributesList` children before the keyword on earlier lines. The prototype has the same three modes.
+
+## Parallel opening arcs (decided 2026-11-29, in the plugin)
+
+A case group with several cases (stacked labels or cases that fall through into it) or an arm with conditions on
+several lines gets one opening arc per case / condition line and one shared closing arc (user idea). The group's
+curve is quarter + vertical + quarter (`outlineMulti`), radius at most one line and leaving room below the last
+opening; each further opening is a quarter circle from its tag into the vertical part (fixed point in
+`multiCurves`). If the last condition is on the closing line (`'draft',` / `'review' => 'grey',`), the closing arc
+ends half a line lower; the radii are then tiny (~4.5px): kept (user decision).
+**States of the parts** (user rule, e.g. `case A: do_a(); case B: do_b(); case C: do_c(); break;`): segment j of the
+shared curve runs from where opening j joins to where opening j+1 joins (the last one includes the closing arc).
+Caret on case label j: opening j active, the other openings red; segments from j on active, before j red. Caret in
+the content after opening j (e.g. `do_b()`): openings up to j undecided (blue: unknown how we got in), but if j is
+the first opening, it is active (only one way in); later openings red; segments from j on active, before j blue.
+Match arms the same (on a condition = on a label; in the result = content after the last opening). Every case label /
+condition also triggers the matching highlight. Engine: `ArcsBlock.labels` (per branch the label ranges),
+`Block.openLines` / `openEnds` / `labelAreas`, `Detail` (states, computed in `details()`), `multiCurves()`.
+Prototype: `b.detail`, `strokeBranch`, `tag.opens`, sample function `steps()`.
+
+## Naming (decided 2026-11-30)
+
+Display name **"Code Block Arcs"** (user decision; a subtitle "Code Block Arcs: Matching Keyword & Branch
+Highlighting" was chosen first and dropped: Marketplace approval guidelines v1.3, 1.2: the name "must be limited to
+30 characters" and "must not contain the word Plugin or IntelliJ, or include JetBrains or the name of any JetBrains
+product"; best practices: no feature descriptions in the name, tags are search filters, description with SEO keywords
+but no keyword stuffing), short name "Code Block Arcs" (settings page, color page, README).
+Plugin id `io.github.donquixote.codeblockarcs` (never change it once published), Java package the same, Gradle project
+`codeblockarcs`, settings file `codeblockarcs.xml`, color keys `CODE_BLOCK_ARCS_*`, extension point
+`io.github.donquixote.codeblockarcs.language`. GitHub repo `donquixote/phpstorm-code-block-arcs` ("phpstorm": the
+user's IDE and PHP is the only language so far). Formerly "Code Arcs" / `codearcs` (working name, never published).
+Rejected: "Code Arcs" (should say "block"), Branch Arcs, Scallop, Cusp, Arced, cup/bowl/shell words (Twig Bowls was
+rejected before; "shell" means a terminal), Menorah (religious / national symbol), Candelabra. Repo names with
+"jetbrains" (company name) or "intellij" were considered; the Marketplace name must not contain "IntelliJ" / "JetBrains"
+/ "Plugin". The plugin icon is still a copy of Twig Arcs' icon (placeholder).
+
+## Architecture
+
+- `ArcsLanguage` (extension point `io.github.donquixote.codeblockarcs.language`, dynamic): per-language adapter.
+  `id()` (settings key, never change), `displayName()`, `isApplicable(VirtualFile)` (UI thread, cheap, no PSI),
+  `root(PsiFile)` (the language's PSI tree from the view provider), `blocks(root)` (read action, background).
+- `ArcsLanguage.structure(root)` returns `ArcsStructure` (blocks + assignments + comment ranges).
+- `ArcsBlock` (record from adapters): `range` (whole construct, used for nesting by containment and "caret inside"),
+  `kind` (CONDITIONAL with `conditions` per branch, null = final else / LOOP / SCOPE / OTHER), `highlights`
+  (matching keywords), `alsoActive` (null, or per branch another branch that certainly ran too, -1 = none), `alwaysRuns` (null, or per
+  branch: runs whenever the block is reached, i.e. finally),
+  `tags` (header of each branch + end; branch k content = between tag k and k+1 = what gets greyed), `anchors`
+  (per tag, the offset whose line the curve meets, e.g. the `else` keyword when the tag starts at the `}` on the line
+  above), `fallsThrough` (null = branches exclude each other; else per branch whether it may continue into the next
+  one: branches connected to the caret's branch this way are not excluded), `endAnchors` (per tag the line where
+  the previous branch's curve ends, for joints), `labels` (per branch its case labels / conditions, for parallel
+  opening arcs), `caseGroups` (switch case groups / match arms: joints only with the setting).
+- `CodeBlockArcsHighlighter`: language-neutral engine, copied from Twig Arcs' `TwigArcsHighlighter` (painting and
+  inference unchanged; Twig PSI and tag backgrounds removed; conditions/scopes/assignments come from the adapter).
+  Builds the model (adapter blocks sorted start asc / end desc, parents by containment, pre-order, scope index),
+  branch states per caret, matched block, greying, painting. Caching per document modification stamp.
+  `describe(...)` is a test hook printing states / matched / conditions / part states for a caret offset;
+  `describeCurves(...)` builds the curves in a real test editor (style + top/bottom in line heights), so the drawing
+  geometry is covered by tests too.
+- `CodeBlockArcsEditorListener`: attaches caret + document listeners to editors of files any adapter handles (enabled or
+  not, so toggling works without reopening); work via `ReadAction.nonBlocking(...).withDocumentsCommitted(...)
+  .coalesceBy(...).finishOnUiThread(...)`.
+- Painting (same as Twig Arcs): curves in editor content coordinates (negative x = gutter). Three whole-document
+  greedy highlighters per editor: `CustomHighlighterRenderer` (text area), `LineMarkerRendererEx` at `Position.CUSTOM`
+  (gutter, translated by gutter width), `AreaProbe` at `Position.LEFT` (paints nothing, makes the left free painters
+  area appear and reports its x). Dots placed along each `Path2D` by `paintDots` (SCOPE blocks: thin solid line).
+  Curves recomputed per paint; only connector x positions cached per line (`Layout.lineX`).
+- Gutter width: the default (user decision 2026-11-30). Widening the left free painters area for deep nesting
+  needed `EditorGutterComponentEx.reserveLeftFreePaintersAreaWidth` (internal + experimental API, the only
+  `verifyPlugin` problem); it only helps with nested blocks at the same column (unindented code, templates with
+  `<?php` at column 0), so it was removed with its setting: there the arcs get squeezed. Don't use internal APIs.
+- `CodeBlockArcsSettings` / `CodeBlockArcsConfigurable` (Settings → Editor → Code Block Arcs; layout rules from the user: choices
+  as radio buttons each with a line on what it does, checkboxes only for self-explanatory on/off like a language,
+  language-specific options under that language's heading), `CodeBlockArcsColors` /
+  `CodeBlockArcsColorSettingsPage` (Editor → Color Scheme → Code Block Arcs).
+
+## PHP adapter (`php/PhpBlocks.java`)
+
+Kinds: `If` CONDITIONAL, loops LOOP, `Function` and `PhpClass` SCOPE, try/switch/match OTHER. Conditions: `getCondition()` with
+`ParenthesizedExpression` and `!` (`UnaryExpression` with `opNOT`) unwrapped; key = leaf tokens joined by spaces
+(so whitespace differences don't matter); variables = names of `Variable`s in it. A CONDITIONAL with a missing
+condition (broken code) becomes OTHER. Assignments: `Variable.isWriteAccess()`, `AssignmentExpression` /
+`MultiassignmentExpression` targets, `++`/`--`, `unset()`, each recorded as its base variable (`$a->b = ` → `a`).
+Highlights: `}` closing the previous branch, the keywords (`else` + `if` for `else if`), `{` or `:`, the last `}` or
+`endif`; switch: `switch`, `{`, every `case`/`default`, the groups' terminating keywords (`break`, `return`, ...), `}`;
+match: `match`, `{`, every `=>`, `}` (the outer and the inner block of a switch / match highlight the same set).
+
+Blocks: `If` (+ `ElseIf`, `Else`; `else if` = an `Else` whose statement is an `If` without braces/colon, flattened
+into one chain; the nested `If` gives no block of its own), `For`/`ForeachStatement`/`While`, `DoWhile`, `Try`
+(+ `Catch`, `Finally`; all `fallsThrough` = true, nothing excluded; `alsoActive` = the try for every catch and
+the finally; `alwaysRuns` = the finally), `PhpSwitch` and `PhpMatchExpression`: two blocks each (user design, 2026-11-29): an outer one-branch
+block from the header (`switch (...) {` / `match (...) {`) to `}`, and an inner exclusive block (`fallsThrough` null)
+with one branch per **case group** / **arm**. A case group starts at its first `case` and ends at the break / continue
+/ return / throw / exit that is the case's last *direct* statement (not inside an if); a case that may fall through
+belongs to the next group (so fall-through needs no special state handling any more). Group tags: first `case`
+through its colon; later groups from the previous group's terminating statement through the colon of their first
+case; end tag = the last group's terminating statement (or last statement). A match arm starts at its first
+condition and ends at the comma after it, or a virtual (empty) comma at its end; arm tags: previous arm's comma
+through `=>`. So the last arm's arc typically ends one line before the closing `}`. One-line arms are branches on a
+single line: the engine draws a small half circle for them (like a single-line block). `PhpDefaultMatchArm` is a
+`PhpMatchArm`; arms are collected from `getMatchArms()` + `getDefaultMatchArm()`, deduplicated, sorted.
+`PhpClass` (class / interface / trait / enum, not anonymous): only when the file has more than one, or the class is
+in a braced `namespace Foo { }` (user rule; one class per file is the norm and its arc would add nothing). Tags
+keyword through `{`, `}`. Namespaces themselves get no arc. `Function` (functions, methods, closures; abstract
+methods have no body → none).
+Skipped: a single class outside a braced namespace, anonymous classes, namespaces, declare, unbraced bodies (`if ($a) foo();`),
+single-line blocks (anchors of first and last tag on one line), incomplete code.
+
+Tags: braced syntax: from the `}` closing the previous branch (or the keyword) through the `{`; end tag = last `}`.
+Alternative syntax: keyword through `:`, end tag `endif` through `;`. A `<?php` before / `?>` after on the same
+line is included. Any RuntimeException for one construct is swallowed (no arc for it, not none for the file).
+
+PHP PSI facts (verified by `PhpBlocksTest`, PS 2026.1.4): braces are the first/last children of a `GroupStatement`
+body (`ControlStatement.getStatement()`, `Else.getStatement()`; for functions a `GroupStatement` child); the
+alternative syntax `:` is a direct child of `If`/`ElseIf`/`Else`/loop; `endif`/`endforeach`/... is a direct child of
+the construct (`PhpTokenTypes.ALT_SYNTAX_END_KEYWORDS`); a switch's `{`/`}` are direct children of `PhpSwitch`; a
+case's `:` is a direct child of `PhpCase`. `PhpThrow` is deprecated (throw is an expression, `PhpThrowExpression`).
+Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi-src.jar` (in the Gradle cache under
+`~/.gradle/caches/<gradle>/transforms/*/transformed/extracted/`). For an unknown shape, run
+`./gradlew test -Dcodeblockarcs.dumpPsi=true` with a sample in `PhpBlocksTest` to print the PSI tree.
 
 ## Target environment
 
-- PhpStorm **2026.1.4** (build PS-261.26222.71), Linux (Fedora 44, KDE, Wayland toolkit), new UI enabled.
-- Also installed: Symfony Support plugin, PHP Annotations, Drupal plugins (Drupal Twig templates are a main use case).
+- PhpStorm **2026.1.4** (build PS-261.26222.71), Linux (Fedora, KDE, Wayland), new UI. Drupal is a main use case
+  (Drupal coding standard: `}` and `else {` on separate lines, handled via anchors).
 - Build: Gradle 9.9.2 wrapper, IntelliJ Platform Gradle Plugin 2.20.1 (settings plugin), Java toolchain 21,
-  `phpstorm("2026.1.4")`, `bundledPlugin("com.jetbrains.twig")`, `sinceBuild = 261`, no `untilBuild`.
+  `phpstorm("2026.1.4")`, `bundledPlugin("com.jetbrains.php")`, `testFramework(Platform)` + JUnit 4,
+  `sinceBuild = 261`, no `untilBuild`.
+- yolobox: the image had no JDK; `sudo apt-get install -y openjdk-21-jdk-headless` made Gradle work. The PhpStorm
+  download is cached in `~/.gradle` (shared with Twig Arcs).
 
 ## Status
 
-- Used daily by the user in PhpStorm 2026.1.4; preparing the first Marketplace release (0.1.0, MIT licence,
-  repo github.com/donquixote/phpstorm-twig-arcs).
-- `./gradlew verifyPlugin` (against PS 2026.1.4): compatible, no problems.
-- Untested block types: `macro`, `embed`, `apply`, `set ... endset`, `with`, `autoescape`, `verbatim`, Drupal
-  `trans`. If one is missed, inspect its PSI (Tools → View PSI Structure, internal mode `-Didea.is.internal=true`)
-  and adjust `toBlock()` / `isTag()`.
+- Set up 2026-11-29, everything above implemented the same day. `./gradlew test` passes (57 tests:
+  `PhpBlocksTest` 23 for tags/highlights/conditions/assignments, switch/match/classes/attributes;
+  `CodeBlockArcsHighlighterTest` 34 for branch states, inference, try/catch, caret areas, comments, part states, and the
+  curve geometry via `describeCurves`), `buildPlugin` works, `verifyPlugin`: compatible, no problems.
+- **Remaining open questions**: see "Open questions (next session)" at the top.
+- Tried in the real IDE by the user 2026-11-30: looks good (not every case checked).
+- In git since 2026-12-04: replaced Twig Arcs in its repo (see the top).
 
-## Possible future features (discussed, not implemented)
+## Possible future work
 
-- Option to always show bars for the whole file (not just around the caret).
-- Faint tint of the tags of all enclosing levels (like the HTML tag tree does).
-- Settings toggle / max levels / opacity, like the HTML tag tree options.
-- Keyboard action to jump between matching tags.
+- More languages (JS/TS, Python, Java, ...): new adapter + `codeblockarcs-<lang>.xml` + optional `<depends>`. Indentation
+  languages (Python) have no end tag: the end anchor would be the last line of the block.
+- Smarter inference: `isset`/`empty` equivalences, `===`/`!==` of the same operands, `&&`/`||` parts. Keep it
+  opaque-equality until there's a real need.
+- Ideas from Twig Arcs: keyboard action to jump between matching tags / keywords.
 
 ## Files
 
-- `src/main/java/io/github/donquixote/twigarcs/TwigArcsEditorListener.java`: attaches listeners to Twig editors.
-- `src/main/java/io/github/donquixote/twigarcs/TwigArcsHighlighter.java`: PSI analysis + painting (main logic).
-- `src/main/java/io/github/donquixote/twigarcs/TwigArcsColors.java`: color keys.
-- `src/main/java/io/github/donquixote/twigarcs/TwigArcsColorSettingsPage.java`: color settings page.
-- `src/main/resources/META-INF/plugin.xml`: registration; depends on `com.jetbrains.twig`.
-- `src/main/resources/colorSchemes/TwigArcs{Default,Darcula}.xml`: default matched-condition background per scheme.
-- `src/main/resources/META-INF/pluginIcon.svg`: Marketplace / plugin list icon (40×40).
+- `src/main/java/io/github/donquixote/codeblockarcs/`: `ArcsLanguage`, `ArcsStructure`, `ArcsBlock`, `ArcsCondition`,
+  `ArcsAssignment`, `CodeBlockArcsHighlighter`,
+  `CodeBlockArcsEditorListener`, `CodeBlockArcsColors`, `CodeBlockArcsColorSettingsPage`, `CodeBlockArcsSettings`,
+  `CodeBlockArcsConfigurable`.
+- `src/main/java/io/github/donquixote/codeblockarcs/php/`: `PhpArcsLanguage` (adapter), `PhpBlocks` (PSI → blocks).
+- `src/main/resources/META-INF/plugin.xml` (extension point, optional PHP dependency), `codeblockarcs-php.xml`
+  (PHP adapter registration), `pluginIcon.svg` (placeholder).
+- `src/main/resources/colorSchemes/CodeBlockArcs{Default,Darcula}.xml`: default `MATCHED_CONDITION` background.
+- `src/test/java/io/github/donquixote/codeblockarcs/php/PhpBlocksTest.java`: expected tags, highlights, conditions,
+  assignments per sample. `src/test/java/io/github/donquixote/codeblockarcs/CodeBlockArcsHighlighterTest.java`: engine
+  behaviour with `<caret>` samples.
+- `prototype/index.html` (defaults follow the decisions above; settings stored under `codeBlockArcsPrototype2`):
+  standalone browser mockup (canvas) of editor + gutter for trying visual variants before
+  porting them (live settings, exported as JSON; edited sample and settings kept in localStorage). A select above the
+  text box picks a sample (`SAMPLES`: main sample, overlapping arcs with good / poor code style, blocks that always
+  run; edits kept per sample). Its tokenizer +
+  brace matcher mimics `PhpBlocks` for braced syntax only (no alternative syntax; switch / match as outer + inner
+  blocks, classes with the same rule as the plugin) and the engine's states
+  / inference / matching. Settings "Joint" compare the `}`/`else` variants. Adapted from Twig Arcs' prototype
+  (which also holds the rejected Twig-era variants: gutter columns, directional connectors, ...). Not part of the
+  build. Quick parser check without a browser: stub `document`/`localStorage` and run the script with Node.
 - `LICENSE`: MIT.
-- `prototype/index.html`: standalone browser mockup (canvas) of the editor + gutter for trying visual designs
-  cheaply before porting them to the plugin. Has live settings and exports them as JSON. Its parser mimics the
-  plugin's block rules with regexes. Not part of the plugin build. Its "Twig Tag Backgrounds (separate plugin)"
-  section simulates having that plugin installed too.

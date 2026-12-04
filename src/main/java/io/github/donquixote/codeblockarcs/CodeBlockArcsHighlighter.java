@@ -1,0 +1,1506 @@
+package io.github.donquixote.codeblockarcs;
+
+import com.intellij.openapi.Disposable;
+import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.application.ModalityState;
+import com.intellij.openapi.application.ReadAction;
+import com.intellij.openapi.editor.Document;
+import com.intellij.openapi.editor.Editor;
+import com.intellij.openapi.editor.EditorFactory;
+import com.intellij.openapi.editor.LogicalPosition;
+import com.intellij.openapi.editor.colors.ColorKey;
+import com.intellij.openapi.editor.colors.TextAttributesKey;
+import com.intellij.openapi.editor.ex.EditorEx;
+import com.intellij.openapi.editor.ex.EditorGutterComponentEx;
+import com.intellij.openapi.editor.ex.util.EditorUtil;
+import com.intellij.openapi.editor.markup.CustomHighlighterRenderer;
+import com.intellij.openapi.editor.markup.HighlighterLayer;
+import com.intellij.openapi.editor.markup.HighlighterTargetArea;
+import com.intellij.openapi.editor.markup.LineMarkerRendererEx;
+import com.intellij.openapi.editor.markup.MarkupModel;
+import com.intellij.openapi.editor.markup.RangeHighlighter;
+import com.intellij.openapi.project.Project;
+import com.intellij.openapi.util.Disposer;
+import com.intellij.openapi.util.Key;
+import com.intellij.openapi.util.TextRange;
+import com.intellij.openapi.vfs.VirtualFile;
+import com.intellij.psi.PsiDocumentManager;
+import com.intellij.psi.PsiFile;
+import com.intellij.util.concurrency.AppExecutorUtil;
+import com.intellij.ui.scale.JBUIScale;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.Rectangle;
+import java.awt.RenderingHints;
+import java.awt.geom.Arc2D;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.PathIterator;
+import java.awt.geom.Path2D;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Language-neutral engine: shows the blocks reported by an {@link ArcsLanguage} as dotted curves left of their tags,
+ * one curve per branch:
+ * <pre>
+ *  ╭ if ($a) {
+ *  │   ...
+ *  ╰╮} else {     (an inverted "3" for if/else)
+ *  ╭╯  ...
+ *  ╰ }
+ * </pre>
+ * A branch curve is a half circle if it fits between the tag and the left limit, otherwise a vertical line with a
+ * quarter circle at each end. The available space is the indentation plus the gutter up to its free area left of the
+ * icons; nested curves stay a step right of the curve of the branch they are in.
+ *
+ * <p>Blocks without the caret: blue. Blocks with the caret: the caret's branch green (thicker dots), the branches
+ * that cannot run together with it red, their content greyed out. The caret's conditions decide other conditional
+ * blocks with the same condition (see {@link #branchStates}). With the caret on a tag, the block's keywords/braces
+ * (as reported by the adapter) are highlighted.
+ *
+ * <p>Painting: the curves are computed in editor content coordinates. A {@link CustomHighlighterRenderer} paints them
+ * in the text area; a {@link LineMarkerRendererEx} at {@code Position.CUSTOM} paints the same paths shifted by the gutter
+ * width, so negative x lands in the gutter (whose right edge touches the text area's x = 0).
+ *
+ * <p>Copied from Twig Arcs' {@code TwigArcsHighlighter}: painting and inference unchanged, Twig PSI and tag
+ * backgrounds removed, conditions / scopes / assignments now come from the language adapter.
+ */
+final class CodeBlockArcsHighlighter {
+
+    private static final Key<State> STATE_KEY = Key.create("io.github.donquixote.codeblockarcs.state");
+
+    private static final int LAYER = HighlighterLayer.SELECTION - 1;
+    /** Greying of excluded branches must beat syntax colors. */
+    private static final int EXCLUDED_TEXT_LAYER = HighlighterLayer.ADDITIONAL_SYNTAX;
+
+    /* Geometry in px (unscaled). */
+    /** Space between the gutter's free area start and the outermost curves. */
+    private static final int PAD_LEFT = 1;
+    /** Minimum distance between a curve and the curves nested in it. */
+    private static final int NEST_STEP = 3;
+    /** Space between the curve/connector end and the tag. */
+    private static final int TAG_GAP = 2;
+    /** Dot size and space between dots (edge to edge): blocks without the caret and other branches. */
+    private static final float DOT = 1.5f;
+    private static final float DOT_GAP = 2.5f;
+    /** Dot size and space between dots: the caret's branch. */
+    private static final float DOT_ACTIVE = 2.5f;
+    private static final float DOT_GAP_ACTIVE = 1.5f;
+    /*
+     * Functions, methods, classes (SCOPE blocks): a thin, faint solid line in the same colors, so the many long
+     * function arcs don't dominate the control structures (user decision). 1px + opacity rather than a sub-pixel
+     * width: looks the same at every screen scaling.
+     */
+    private static final float SCOPE_LINE = 1f;
+    private static final float SCOPE_LINE_ACTIVE = 1.5f;
+    private static final float SCOPE_ALPHA = 0.6f;
+    /** Space between a counter arc's dots and the code (user decision: 2px). */
+    private static final float COUNTER_GAP = 2f;
+
+    /**
+     * A block (see {@link ArcsBlock}) placed in the tree. {@code tagLines}: lines of the tags' anchors.
+     * {@code parent}: index of the enclosing block, or -1. {@code scope}: index of the nearest enclosing LOOP or
+     * SCOPE block, or -1 (facts only apply between blocks with the same scope).
+     *
+     * <p>Caret-sensitive areas (user rules): a tag preceded only by indentation counts from the start of its line;
+     * the end tag counts to the end of its line ({@code caretRange}: where the caret is "inside" the block;
+     * {@code tagAreas}: where it is "on" a tag). {@code bounds}: where each branch starts for the caret. Where the
+     * previous part ends on one line and the next starts on another ({@code }} / {@code else}, {@code break;} /
+     * {@code case}, {@code ,} / next arm), the next branch starts at its keyword line, so the caret after the
+     * {@code }} or {@code break;} is still in the part that ends there. The lines in between (blank lines, comments)
+     * belong to no part ({@code gaps}): there, the caret is not inside the block, like after its final {@code }}.
+     * Except comment lines directly above a tag (no blank line in between; user rule): they belong to the part below
+     * (above {@code else} / {@code case} / an arm: that branch; above the first tag, e.g. {@code if}: the block).
+     *
+     * <p>{@code endLines}: per tag, the line where the previous branch's curve ends ({@code tagLines}: where the next
+     * one starts); different lines get a counter arc between them. {@code openLines} / {@code openEnds}: per branch,
+     * null or (with labels on two or more lines) the lines of its parallel opening arcs and the end offset of the
+     * last label on each. {@code labelAreas}: all case labels / match conditions (from the line start if only
+     * indented): the caret on one also highlights the block's keywords.
+     */
+    private record Block(TextRange range, ArcsBlock.Kind kind, int parent, int depth, int scope, List<TextRange> tags,
+                         int[] tagLines, boolean @Nullable [] fallsThrough, int @Nullable [] alsoActive,
+                         boolean @Nullable [] alwaysRuns,
+                         @Nullable List<@Nullable ArcsCondition> conds,
+                         List<TextRange> highlights, TextRange caretRange, List<TextRange> tagAreas, int[] bounds,
+                         List<TextRange> gaps, int[] endLines, int @Nullable [] @Nullable [] openLines,
+                         int @Nullable [] @Nullable [] openEnds, boolean caseGroups, List<TextRange> labelAreas) {
+        int branchCount() {
+            return tags.size() - 1;
+        }
+
+        boolean isSingleLine() {
+            return tagLines[0] == tagLines[tagLines.length - 1];
+        }
+
+        /** Branch holding {@code offset}: the one whose start ({@code bounds}) is the last at or before it. */
+        int branchAt(int offset) {
+            int branch = 0;
+            for (int i = 0; i < bounds.length; i++) {
+                if (bounds[i] <= offset) {
+                    branch = i;
+                }
+            }
+            return Math.min(branch, branchCount() - 1);
+        }
+
+        /** Whether the caret at {@code offset} is inside the block (see {@code caretRange} and {@code gaps}). */
+        boolean holds(int offset) {
+            if (offset < caretRange.getStartOffset() || offset > caretRange.getEndOffset()) {
+                return false;
+            }
+            for (TextRange gap : gaps) {
+                if (gap.getStartOffset() <= offset && offset < gap.getEndOffset()) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /** Content of a branch: from the end of the tag that starts it to the start of the next tag. */
+        TextRange branchContent(int branch) {
+            int start = tags.get(branch).getEndOffset();
+            int end = tags.get(branch + 1).getStartOffset();
+            return new TextRange(start, Math.max(start, end));
+        }
+    }
+
+    /**
+     * {@code blocks} in pre-order: a parent always comes before its children. {@code assignments} sorted by offset.
+     */
+    private record Model(long stamp, ArcsLanguage language, List<Block> blocks, int maxDepth,
+                         List<ArcsAssignment> assignments) {
+    }
+
+    /**
+     * State of one branch. ACTIVE: the caret's branch, or certainly taken. EXCLUDED: cannot run together with the
+     * caret's line. INFERRED: taken if reached, decided by a block with the same condition.
+     */
+    private enum Branch { DEFAULT, ACTIVE, EXCLUDED, INFERRED }
+
+    /**
+     * Where connectors end (content coordinates): per line, {@code TAG_GAP} before its first character. Depends on the
+     * font; computed on demand per line (UI thread only).
+     */
+    private record Layout(Model model, int spaceWidth, int textStart, Map<Integer, Float> lineX) {
+        float tagX(Editor editor, int line) {
+            return lineX.computeIfAbsent(line, l -> {
+                Document doc = editor.getDocument();
+                int column = l < doc.getLineCount() ? Math.max(0, indentColumn(editor, doc, l)) : 0;
+                return textStart + column * spaceWidth - JBUIScale.scale((float) TAG_GAP);
+            });
+        }
+    }
+
+    /**
+     * {@code states}: branch states of every block that is not entirely DEFAULT. {@code matched}: block whose tag
+     * holds the caret. {@code conditions}: condition texts to highlight (the deciding one and the decided one).
+     */
+    private record Result(Model model, Map<Block, Branch[]> states, @Nullable Block matched, List<TextRange> conditions,
+                          Map<Block, Detail> details) {
+    }
+
+    /**
+     * States of the parts of the caret's branch {@code k} when it has parallel opening arcs: one per opening, and one
+     * per segment of the shared curve (segment j from where opening j joins to where opening j+1 joins; the last one
+     * includes the closing arc).
+     */
+    private record Detail(int k, Branch[] opens, Branch[] segs) {
+    }
+
+    private enum Style {
+        DEFAULT(CodeBlockArcsColors.DEFAULT, DOT, DOT_GAP, false),
+        ACTIVE(CodeBlockArcsColors.ACTIVE, DOT_ACTIVE, DOT_GAP_ACTIVE, false),
+        EXCLUDED(CodeBlockArcsColors.OPPOSITE, DOT, DOT_GAP, false),
+        /** Taken if reached: every other dot in the DEFAULT color and size (taken, but maybe never reached). */
+        INFERRED(CodeBlockArcsColors.INFERRED, DOT_ACTIVE, DOT_GAP_ACTIVE, true);
+
+        final ColorKey key;
+        final float dot;
+        final float gap;
+        final boolean alternating;
+
+        Style(ColorKey key, float dot, float gap, boolean alternating) {
+            this.key = key;
+            this.dot = dot;
+            this.gap = gap;
+            this.alternating = alternating;
+        }
+    }
+
+    /** One branch curve, connectors included, in content coordinates. */
+    private record Curve(Path2D path, Style style, float top, float bottom, boolean thin) {
+    }
+
+    /** Per-editor state. */
+    private static final class State {
+        /** Last model built (background cache, reused while the document is unchanged). */
+        volatile @Nullable Model cache;
+        /** Model being painted (UI thread only). */
+        @Nullable Model applied;
+        @Nullable Layout layout;
+        volatile Map<Block, Branch[]> states = Map.of();
+        volatile Map<Block, Detail> details = Map.of();
+        /** x of the gutter's left free painters area, in gutter coordinates; reported by {@link AreaProbe}. */
+        int leftAreaX = -1;
+
+        @Nullable RangeHighlighter textPainter;
+        @Nullable RangeHighlighter gutterPainter;
+        @Nullable RangeHighlighter areaProbe;
+        /** Highlighters that depend on the caret: matched tags, matched conditions, greyed branches. */
+        final List<RangeHighlighter> caretHighlighters = new ArrayList<>();
+    }
+
+    private CodeBlockArcsHighlighter() {
+    }
+
+    /** After a settings change: re-apply everything in all handled editors. */
+    static void refreshAll() {
+        for (Editor editor : EditorFactory.getInstance().getAllEditors()) {
+            State state = editor.getUserData(STATE_KEY);
+            Disposable parent = CodeBlockArcsEditorListener.disposable(editor);
+            if (state != null && parent != null) {
+                state.applied = null;
+                state.cache = null;
+                schedule(editor, parent);
+            }
+        }
+    }
+
+    static void schedule(@NotNull Editor editor, @NotNull Disposable parent) {
+        Project project = editor.getProject();
+        if (project == null || editor.isDisposed()) {
+            return;
+        }
+        State state = editor.getUserData(STATE_KEY);
+        if (state == null) {
+            state = new State();
+            editor.putUserData(STATE_KEY, state);
+        }
+        State s = state;
+        Document document = editor.getDocument();
+        int offset = editor.getCaretModel().getOffset();
+
+        ReadAction.nonBlocking(() -> compute(project, document, offset, s))
+                .withDocumentsCommitted(project)
+                .expireWith(parent)
+                .coalesceBy(editor, STATE_KEY)
+                .finishOnUiThread(ModalityState.stateForComponent(editor.getComponent()), result -> apply(editor, s, result, parent))
+                .submit(AppExecutorUtil.getAppExecutorService());
+    }
+
+    // ---------------------------------------------------------------- compute (read action, background)
+
+    private static @Nullable Result compute(Project project, Document document, int caretOffset, State state) {
+        PsiFile file = PsiDocumentManager.getInstance(project).getPsiFile(document);
+        VirtualFile vf = file == null ? null : file.getVirtualFile();
+        ArcsLanguage language = vf == null ? null : ArcsLanguage.forFile(vf);
+        PsiFile root = language == null ? null : language.root(file);
+        if (root == null) {
+            return null;
+        }
+
+        long stamp = document.getModificationStamp();
+        Model model = state.cache;
+        if (model == null || model.stamp() != stamp || model.language() != language) {
+            model = buildModel(language, root, document, stamp);
+            state.cache = model;
+        }
+        int offset = Math.min(caretOffset, document.getTextLength());
+        List<TextRange> conditions = new ArrayList<>();
+        Map<Block, Branch[]> states = branchStates(model, offset, conditions);
+        return new Result(model, states, matchedBlock(model, offset), conditions, details(model, document, offset));
+    }
+
+    /**
+     * Parts of the caret's case group / arm with parallel opening arcs (user rules, e.g. {@code case A: a();
+     * case B: b(); case C: c(); break;}). Caret on the label of opening j: opening j active, the other openings
+     * excluded; segments from j on active, before j excluded. Caret in the content after opening j: openings up to j
+     * undecided (DEFAULT: unknown how we got in; only one possible: active), later ones excluded; segments from j on
+     * active, before j undecided.
+     */
+    private static Map<Block, Detail> details(Model model, Document doc, int offset) {
+        Map<Block, Detail> out = new HashMap<>();
+        int caretLine = doc.getLineNumber(Math.min(offset, doc.getTextLength()));
+        for (Block b : model.blocks()) {
+            if (!b.caseGroups() || b.openLines() == null || !b.holds(offset)) {
+                continue;
+            }
+            int k = b.branchAt(offset);
+            int[] lines = b.openLines()[k];
+            if (lines == null) {
+                continue;
+            }
+            int m = lines.length;
+            Branch[] opens = new Branch[m];
+            Branch[] segs = new Branch[m];
+            int onLabel = -1;
+            for (int j = 0; j < m; j++) {
+                if (lines[j] == caretLine && offset <= b.openEnds()[k][j]) {
+                    onLabel = j;
+                }
+            }
+            if (onLabel >= 0) {
+                for (int j = 0; j < m; j++) {
+                    opens[j] = j == onLabel ? Branch.ACTIVE : Branch.EXCLUDED;
+                    segs[j] = j >= onLabel ? Branch.ACTIVE : Branch.EXCLUDED;
+                }
+            } else {
+                int last = 0;
+                for (int j = 0; j < m; j++) {
+                    if (doc.getLineStartOffset(lines[j]) <= offset) {
+                        last = j;
+                    }
+                }
+                for (int j = 0; j < m; j++) {
+                    opens[j] = j > last ? Branch.EXCLUDED : last == 0 ? Branch.ACTIVE : Branch.DEFAULT;
+                    segs[j] = j >= last ? Branch.ACTIVE : Branch.DEFAULT;
+                }
+            }
+            out.put(b, new Detail(k, opens, segs));
+        }
+        return out;
+    }
+
+    /**
+     * The block one of whose tags holds the caret (or ends right before it), the innermost if several: the one with the
+     * shortest such tag. Only blocks that have something to highlight.
+     */
+    private static @Nullable Block matchedBlock(Model model, int offset) {
+        Block best = null;
+        int bestLength = Integer.MAX_VALUE;
+        for (Block b : model.blocks()) {
+            if (b.highlights().isEmpty() || !b.holds(offset)) {
+                continue;
+            }
+            for (List<TextRange> areas : List.of(b.tagAreas(), b.labelAreas())) {
+                for (TextRange tag : areas) {
+                    if (tag.getStartOffset() <= offset && offset <= tag.getEndOffset() && tag.getLength() < bestLength) {
+                        best = b;
+                        bestLength = tag.getLength();
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
+    /**
+     * Branch states: blocks around the caret get ACTIVE/EXCLUDED (or DEFAULT where a branch may fall through into or
+     * from the caret's one). Their conditions become facts (earlier conditions false, the caret's one true), which
+     * decide other conditional blocks with the same condition, branch by branch: known true = INFERRED (taken if
+     * reached) and the rest EXCLUDED, known false = EXCLUDED, unknown = stop. EXCLUDED stays valid under an undecided
+     * parent; INFERRED only means "taken if the code gets there". Facts only apply within the same scope (nearest
+     * enclosing loop / function) and not across an assignment of a variable in the condition. Blocks inside an
+     * EXCLUDED branch are unreachable: all EXCLUDED. Finally, INFERRED becomes ACTIVE (certainly taken) where the
+     * block always runs together with the caret's line, see {@link #certainlyReached}.
+     */
+    private static Map<Block, Branch[]> branchStates(Model model, int offset, List<TextRange> conditions) {
+        List<Block> blocks = model.blocks();
+        Map<Block, Branch[]> states = new HashMap<>();
+        record Fact(ArcsCondition cond, boolean value, Block source) {
+        }
+        List<Fact> facts = new ArrayList<>();
+
+        for (Block b : blocks) {
+            if (!b.holds(offset)) {
+                continue;
+            }
+            int active = b.branchAt(offset);
+            boolean[] through = b.fallsThrough();
+            int lo = active;
+            int hi = active;
+            if (through != null) {
+                while (lo > 0 && through[lo - 1]) {
+                    lo--;
+                }
+                while (hi < b.branchCount() - 1 && through[hi]) {
+                    hi++;
+                }
+            }
+            Branch[] st = new Branch[b.branchCount()];
+            for (int i = 0; i < st.length; i++) {
+                st[i] = i == active ? Branch.ACTIVE : i >= lo && i <= hi ? Branch.DEFAULT : Branch.EXCLUDED;
+            }
+            if (b.alsoActive() != null && b.alsoActive()[active] >= 0) {
+                st[b.alsoActive()[active]] = Branch.ACTIVE; // e.g. the try, when the caret is in a catch
+            }
+            states.put(b, st);
+            if (b.conds() != null && through == null) {
+                for (int i = 0; i <= active; i++) {
+                    ArcsCondition c = b.conds().get(i);
+                    if (c != null) {
+                        facts.add(new Fact(c, (i == active) != c.negated(), b));
+                    }
+                }
+            }
+        }
+
+        if (!facts.isEmpty()) {
+            for (Block b : blocks) {
+                if (b.conds() == null || b.fallsThrough() != null || states.containsKey(b)) {
+                    continue;
+                }
+                Branch[] st = new Branch[b.branchCount()];
+                Arrays.fill(st, Branch.DEFAULT);
+                boolean decided = false;
+                for (int i = 0; i < st.length; i++) {
+                    ArcsCondition c = b.conds().get(i);
+                    Boolean value = null;
+                    if (c == null) {
+                        value = true; // else: taken when all earlier branches are ruled out
+                    } else {
+                        for (Fact f : facts) {
+                            if (f.cond().key().equals(c.key())
+                                    && f.source().scope() == b.scope()
+                                    && !assignedBetween(model, c, f.source().range().getStartOffset(), b.range().getStartOffset())) {
+                                value = f.value() != c.negated();
+                                conditions.add(f.cond().range());
+                                conditions.add(c.range());
+                                break;
+                            }
+                        }
+                    }
+                    if (value == null) {
+                        break;
+                    }
+                    decided = true;
+                    if (value) {
+                        st[i] = Branch.INFERRED;
+                        for (int j = i + 1; j < st.length; j++) {
+                            st[j] = Branch.EXCLUDED;
+                        }
+                        break;
+                    }
+                    st[i] = Branch.EXCLUDED;
+                }
+                if (decided) {
+                    states.put(b, st);
+                }
+            }
+        }
+
+        // Unreachable: inside an EXCLUDED branch of the parent (pre-order: parents are final before children).
+        for (Block b : blocks) {
+            if (b.parent() < 0) {
+                continue;
+            }
+            Block p = blocks.get(b.parent());
+            Branch[] ps = states.get(p);
+            if (ps != null && ps[p.branchAt(b.range().getStartOffset())] == Branch.EXCLUDED) {
+                Branch[] st = new Branch[b.branchCount()];
+                Arrays.fill(st, Branch.EXCLUDED);
+                states.put(b, st);
+            }
+        }
+
+        // Certainly taken (pre-order: parents are upgraded before their children are checked).
+        for (Block b : blocks) {
+            Branch[] st = states.get(b);
+            if (st == null) {
+                continue;
+            }
+            for (int i = 0; i < st.length; i++) {
+                if (st[i] == Branch.INFERRED && certainlyReached(blocks, states, b, offset)) {
+                    st[i] = Branch.ACTIVE;
+                }
+            }
+        }
+
+        // Branches that always run (finally): active with the caret in the block, or with the caret after a block
+        // that was certainly reached on the way (then its try ran, so its finally did). Pre-order: parents first.
+        for (Block b : blocks) {
+            boolean[] always = b.alwaysRuns();
+            if (always == null) {
+                continue;
+            }
+            boolean inside = b.holds(offset);
+            if (!inside && !(b.caretRange().getEndOffset() < offset && certainlyReached(blocks, states, b, offset))) {
+                continue;
+            }
+            Branch[] st = states.get(b);
+            if (st == null) {
+                st = new Branch[b.branchCount()];
+                Arrays.fill(st, Branch.DEFAULT);
+                states.put(b, st);
+            }
+            for (int i = 0; i < st.length; i++) {
+                if (always[i] && st[i] != Branch.EXCLUDED) {
+                    st[i] = Branch.ACTIVE;
+                }
+            }
+        }
+        return states;
+    }
+
+    /**
+     * Whether the code always reaches {@code b} when it reaches the caret's line: going up, every enclosing block
+     * is a conditional whose branch around it is ACTIVE (certainly taken), up to the top level or to the first block
+     * that contains the caret, whose branch around it must be the caret's branch. An undecided conditional, or any
+     * other block without the caret (a loop may run zero times, a function may never be called) makes it uncertain.
+     */
+    private static boolean certainlyReached(List<Block> blocks, Map<Block, Branch[]> states, Block b, int offset) {
+        for (Block c = b; c.parent() >= 0; ) {
+            Block p = blocks.get(c.parent());
+            Branch[] ps = states.get(p);
+            boolean taken = ps != null && ps[p.branchAt(c.range().getStartOffset())] == Branch.ACTIVE;
+            if (p.holds(offset)) {
+                // the caret's own branch: an "also active" one (try, when the caret is in a catch) may have stopped early
+                return taken && p.branchAt(c.range().getStartOffset()) == p.branchAt(offset);
+            }
+            if (p.kind() != ArcsBlock.Kind.CONDITIONAL || !taken) {
+                return false;
+            }
+            c = p;
+        }
+        return true;
+    }
+
+    /** Whether a variable read by {@code condition} is assigned strictly between the two offsets. */
+    private static boolean assignedBetween(Model model, ArcsCondition condition, int a, int b) {
+        int from = Math.min(a, b);
+        int to = Math.max(a, b);
+        for (ArcsAssignment assignment : model.assignments()) {
+            if (assignment.offset() >= to) {
+                break;
+            }
+            if (assignment.offset() > from && condition.variables().contains(assignment.variable())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The first of the comment lines directly above {@code line} (no blank line in between), or {@code line} if there
+     * are none. A comment line: its first non-whitespace character is inside a comment.
+     */
+    private static int leadLine(Document doc, CharSequence text, List<TextRange> comments, int line) {
+        int l = line;
+        while (l > 0 && isCommentLine(doc, text, comments, l - 1)) {
+            l--;
+        }
+        return l;
+    }
+
+    private static boolean isCommentLine(Document doc, CharSequence text, List<TextRange> comments, int line) {
+        int i = doc.getLineStartOffset(line);
+        int end = doc.getLineEndOffset(line);
+        while (i < end && Character.isWhitespace(text.charAt(i))) {
+            i++;
+        }
+        if (i == end) {
+            return false; // blank
+        }
+        for (TextRange c : comments) {
+            if (c.getStartOffset() > i) {
+                break;
+            }
+            if (i < c.getEndOffset()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The start of {@code offset}'s line if only whitespace precedes it there, else {@code offset}. */
+    private static int lineStartIfIndented(CharSequence text, Document doc, int offset) {
+        int lineStart = doc.getLineStartOffset(doc.getLineNumber(offset));
+        for (int i = lineStart; i < offset; i++) {
+            if (!Character.isWhitespace(text.charAt(i))) {
+                return offset;
+            }
+        }
+        return lineStart;
+    }
+
+    /** Places the adapter's blocks in a tree by range containment and sorts them in pre-order. */
+    private static Model buildModel(ArcsLanguage language, PsiFile root, Document doc, long stamp) {
+        ArcsStructure structure = language.structure(root);
+        List<ArcsBlock> raw = new ArrayList<>(structure.blocks());
+        raw.removeIf(b -> b.tags().size() < 2);
+        // Pre-order: outer before inner = start ascending, end descending.
+        raw.sort(Comparator.<ArcsBlock>comparingInt(b -> b.range().getStartOffset())
+                .thenComparing(b -> -b.range().getEndOffset()));
+        int length = doc.getTextLength();
+        CharSequence text = doc.getCharsSequence();
+        List<TextRange> comments = new ArrayList<>(structure.comments());
+        comments.sort(Comparator.comparingInt(TextRange::getStartOffset));
+        List<Block> blocks = new ArrayList<>();
+        Deque<Integer> open = new ArrayDeque<>(); // indices of the blocks enclosing the current one
+        int maxDepth = 0;
+        for (ArcsBlock b : raw) {
+            while (!open.isEmpty() && !blocks.get(open.peek()).range().contains(b.range())) {
+                open.pop();
+            }
+            int parent = open.isEmpty() ? -1 : open.peek();
+            int depth = open.size();
+            int scope = -1;
+            for (int p = parent; p >= 0; p = blocks.get(p).parent()) {
+                ArcsBlock.Kind kind = blocks.get(p).kind();
+                if (kind == ArcsBlock.Kind.LOOP || kind == ArcsBlock.Kind.SCOPE) {
+                    scope = p;
+                    break;
+                }
+            }
+            int[] tagLines = new int[b.anchors().length];
+            for (int i = 0; i < tagLines.length; i++) {
+                tagLines[i] = doc.getLineNumber(Math.max(0, Math.min(b.anchors()[i], length)));
+            }
+            // caret-sensitive areas, see Block
+            int n = b.tags().size();
+            int[] bounds = new int[n];
+            List<TextRange> areas = new ArrayList<>(n);
+            List<TextRange> matchAreas = new ArrayList<>(n); // areas, but a tag over several lines only on its first
+            List<TextRange> gaps = new ArrayList<>();         // and last line (not the comments / blank lines between)
+            for (int i = 0; i < n; i++) {
+                TextRange tag = b.tags().get(i);
+                int s = Math.max(0, Math.min(tag.getStartOffset(), length));
+                int e = Math.max(s, Math.min(tag.getEndOffset(), length));
+                int anchor = Math.max(0, Math.min(b.anchors()[i], length));
+                bounds[i] = lineStartIfIndented(text, doc, doc.getLineNumber(anchor) == doc.getLineNumber(s) ? s : anchor);
+                // lines strictly between the end of the previous part (tag start line) and the next keyword line: no
+                // part, except comment lines directly above the keyword line, which belong to the next part
+                int endLine = doc.getLineNumber(s);
+                int startLine = doc.getLineNumber(anchor);
+                if (i > 0 && i < n - 1 && startLine - endLine >= 2) {
+                    int lead = Math.max(endLine + 1, leadLine(doc, text, comments, startLine));
+                    if (lead < startLine) {
+                        bounds[i] = doc.getLineStartOffset(lead);
+                    }
+                    if (lead > endLine + 1) {
+                        gaps.add(new TextRange(doc.getLineStartOffset(endLine + 1), doc.getLineStartOffset(lead)));
+                    }
+                }
+                if (i == n - 1) {
+                    e = doc.getLineEndOffset(doc.getLineNumber(e));
+                }
+                areas.add(new TextRange(lineStartIfIndented(text, doc, s), e));
+                if (startLine > endLine) {
+                    matchAreas.add(new TextRange(lineStartIfIndented(text, doc, s), Math.max(s, doc.getLineEndOffset(endLine))));
+                    int k = lineStartIfIndented(text, doc, Math.min(anchor, e));
+                    matchAreas.add(new TextRange(Math.min(k, e), e));
+                } else {
+                    matchAreas.add(areas.get(i));
+                }
+            }
+            // comment lines directly above the first tag belong to the block too
+            int firstLine = doc.getLineNumber(areas.get(0).getStartOffset());
+            int lead = leadLine(doc, text, comments, firstLine);
+            int caretStart = lead < firstLine ? doc.getLineStartOffset(lead) : areas.get(0).getStartOffset();
+            TextRange caretRange = new TextRange(caretStart,
+                    Math.max(areas.get(n - 1).getEndOffset(), Math.min(b.range().getEndOffset(), length)));
+            int[] endLines = new int[n];
+            for (int i = 0; i < n; i++) {
+                int[] ends = b.endAnchors() != null ? b.endAnchors() : b.anchors();
+                endLines[i] = doc.getLineNumber(Math.max(0, Math.min(ends[i], length)));
+            }
+            // parallel opening arcs: per branch, the distinct lines of its labels (only with two or more)
+            int[][] openLines = null;
+            int[][] openEnds = null;
+            List<TextRange> labelAreas = new ArrayList<>();
+            if (b.labels() != null) {
+                for (List<TextRange> branchLabels : b.labels()) {
+                    for (TextRange label : branchLabels) {
+                        int s = Math.max(0, Math.min(label.getStartOffset(), length));
+                        labelAreas.add(new TextRange(lineStartIfIndented(text, doc, s), Math.max(s, Math.min(label.getEndOffset(), length))));
+                    }
+                }
+                openLines = new int[n - 1][];
+                openEnds = new int[n - 1][];
+                for (int k = 0; k < n - 1; k++) {
+                    List<Integer> ls = new ArrayList<>();
+                    List<Integer> es = new ArrayList<>();
+                    for (TextRange label : b.labels().get(k)) {
+                        int line = doc.getLineNumber(Math.max(0, Math.min(label.getStartOffset(), length)));
+                        if (!ls.isEmpty() && ls.get(ls.size() - 1) == line) {
+                            es.set(es.size() - 1, Math.max(es.get(es.size() - 1), label.getEndOffset()));
+                        } else {
+                            ls.add(line);
+                            es.add(label.getEndOffset());
+                        }
+                    }
+                    if (ls.size() >= 2) {
+                        openLines[k] = ls.stream().mapToInt(Integer::intValue).toArray();
+                        openEnds[k] = es.stream().mapToInt(Integer::intValue).toArray();
+                    }
+                }
+            }
+            blocks.add(new Block(b.range(), b.kind(), parent, depth, scope, b.tags(), tagLines, b.fallsThrough(),
+                    b.alsoActive(), b.alwaysRuns(), b.conditions(), b.highlights(), caretRange, matchAreas, bounds, gaps,
+                    endLines, openLines, openEnds, b.caseGroups(), labelAreas));
+            open.push(blocks.size() - 1);
+            maxDepth = Math.max(maxDepth, depth);
+        }
+        List<ArcsAssignment> assignments = new ArrayList<>(structure.assignments());
+        assignments.sort(Comparator.comparingInt(ArcsAssignment::offset));
+        return new Model(stamp, language, blocks, maxDepth, assignments);
+    }
+
+    /**
+     * For tests: what the caret at {@code offset} produces, one line per block with branch states (in pre-order,
+     * "line: STATE STATE ..." with 1-based line of the first tag; blocks without states are "line: -"), then
+     * "matched: ..." (texts of the highlights) and "conditions: ..." (texts). Read action.
+     */
+    static String describe(ArcsLanguage language, PsiFile root, Document document, int offset) {
+        Model model = buildModel(language, root, document, document.getModificationStamp());
+        List<TextRange> conditions = new ArrayList<>();
+        Map<Block, Branch[]> states = branchStates(model, offset, conditions);
+        CharSequence text = document.getCharsSequence();
+        StringBuilder out = new StringBuilder();
+        for (Block b : model.blocks()) {
+            Branch[] st = states.get(b);
+            out.append(b.tagLines()[0] + 1).append(':');
+            if (st == null) {
+                out.append(" -");
+            } else {
+                for (Branch branch : st) {
+                    out.append(' ').append(branch);
+                }
+            }
+            out.append('\n');
+        }
+        Block matched = matchedBlock(model, offset);
+        out.append("matched:");
+        if (matched != null) {
+            for (TextRange r : matched.highlights()) {
+                out.append(' ').append(r.subSequence(text));
+            }
+        }
+        out.append("\nconditions:");
+        for (TextRange r : conditions) {
+            out.append(" [").append(r.subSequence(text)).append(']');
+        }
+        for (Map.Entry<Block, Detail> e : details(model, document, offset).entrySet()) {
+            out.append("\ndetail ").append(e.getKey().tagLines()[0] + 1).append(": opens");
+            for (Branch br : e.getValue().opens()) {
+                out.append(' ').append(br);
+            }
+            out.append(" | segs");
+            for (Branch br : e.getValue().segs()) {
+                out.append(' ').append(br);
+            }
+        }
+        return out.toString();
+    }
+
+    /**
+     * For tests: builds the curves for the caret at {@code offset} in a real (test) editor, as painting would, and
+     * describes them: one line per curve, "STYLE top-bottom" in line heights from the top. Read action, UI thread.
+     */
+    static String describeCurves(ArcsLanguage language, PsiFile root, Editor editor, int offset) {
+        StringBuilder out = new StringBuilder();
+        float lh = editor.getLineHeight();
+        for (Curve c : testCurves(language, root, editor, offset)) {
+            out.append(c.style()).append(String.format(java.util.Locale.ROOT, " %.2f-%.2f%n", c.top() / lh, c.bottom() / lh));
+        }
+        return out.toString().trim();
+    }
+
+    /** Test hook: the leftmost x of each curve (content coordinates), in the order of {@link #describeCurves}. */
+    static List<Float> describeCurveLefts(ArcsLanguage language, PsiFile root, Editor editor, int offset) {
+        List<Float> out = new ArrayList<>();
+        for (Curve c : testCurves(language, root, editor, offset)) {
+            out.add((float) c.path().getBounds2D().getMinX());
+        }
+        return out;
+    }
+
+    private static List<Curve> testCurves(ArcsLanguage language, PsiFile root, Editor editor, int offset) {
+        Document document = editor.getDocument();
+        State state = new State();
+        Model model = buildModel(language, root, document, document.getModificationStamp());
+        state.applied = model;
+        state.states = branchStates(model, offset, new ArrayList<>());
+        state.details = details(model, document, offset);
+        return curves(editor, state);
+    }
+
+    // ---------------------------------------------------------------- apply (UI thread)
+
+    private static void apply(@NotNull Editor editor, @NotNull State state, @Nullable Result result,
+                              @NotNull Disposable parent) {
+        if (editor.isDisposed()) {
+            return;
+        }
+        disposeAll(state.caretHighlighters);
+        if (result == null) {
+            state.applied = null;
+            state.states = Map.of();
+            state.details = Map.of();
+            repaint(editor);
+            return;
+        }
+        int length = editor.getDocument().getTextLength();
+        MarkupModel markup = editor.getMarkupModel();
+        ensurePainters(editor, state, markup);
+
+        state.applied = result.model();
+        state.states = result.states();
+        state.details = result.details();
+
+        Block matched = result.matched();
+        if (matched != null) {
+            addAll(markup, state.caretHighlighters, matched.highlights(), CodeBlockArcsColors.MATCHED_TAG, LAYER, length);
+        }
+        addAll(markup, state.caretHighlighters, result.conditions(), CodeBlockArcsColors.MATCHED_CONDITION, LAYER, length);
+
+        // Grey out excluded branches (not again inside a branch that is already greyed).
+        List<Block> blocks = result.model().blocks();
+        List<TextRange> excluded = new ArrayList<>();
+        for (Map.Entry<Block, Branch[]> e : result.states().entrySet()) {
+            Block block = e.getKey();
+            if (block.parent() >= 0) {
+                Block p = blocks.get(block.parent());
+                Branch[] ps = result.states().get(p);
+                if (ps != null && ps[p.branchAt(block.range().getStartOffset())] == Branch.EXCLUDED) {
+                    continue;
+                }
+            }
+            Branch[] st = e.getValue();
+            for (int branch = 0; branch < st.length; branch++) {
+                if (st[branch] == Branch.EXCLUDED) {
+                    excluded.add(block.branchContent(branch));
+                }
+            }
+        }
+        addAll(markup, state.caretHighlighters, excluded, CodeBlockArcsColors.EXCLUDED_TEXT, EXCLUDED_TEXT_LAYER, length);
+
+        repaint(editor);
+    }
+
+    private static void addAll(MarkupModel markup, List<RangeHighlighter> out, List<TextRange> ranges,
+                               TextAttributesKey key, int layer, int length) {
+        for (TextRange range : ranges) {
+            TextRange r = clamp(range, length);
+            if (!r.isEmpty()) {
+                out.add(markup.addRangeHighlighter(key, r.getStartOffset(), r.getEndOffset(), layer, HighlighterTargetArea.EXACT_RANGE));
+            }
+        }
+    }
+
+    /** Whole-document highlighters that paint the curves (text area, gutter) and locate the gutter's free area. */
+    private static void ensurePainters(Editor editor, State state, MarkupModel markup) {
+        if (state.textPainter == null || !state.textPainter.isValid()) {
+            RangeHighlighter h = wholeDocument(editor, markup, HighlighterTargetArea.EXACT_RANGE);
+            h.setCustomRenderer(new TextPainter(state));
+            state.textPainter = h;
+        }
+        if (state.gutterPainter == null || !state.gutterPainter.isValid()) {
+            RangeHighlighter h = wholeDocument(editor, markup, HighlighterTargetArea.LINES_IN_RANGE);
+            h.setLineMarkerRenderer(new GutterPainter(state));
+            state.gutterPainter = h;
+        }
+        if (state.areaProbe == null || !state.areaProbe.isValid()) {
+            RangeHighlighter h = wholeDocument(editor, markup, HighlighterTargetArea.LINES_IN_RANGE);
+            h.setLineMarkerRenderer(new AreaProbe(state));
+            state.areaProbe = h;
+        }
+    }
+
+    private static RangeHighlighter wholeDocument(Editor editor, MarkupModel markup, HighlighterTargetArea area) {
+        RangeHighlighter h = markup.addRangeHighlighter(null, 0, editor.getDocument().getTextLength(), LAYER, area);
+        h.setGreedyToLeft(true);
+        h.setGreedyToRight(true);
+        return h;
+    }
+
+    private static void repaint(Editor editor) {
+        editor.getContentComponent().repaint();
+        if (editor instanceof EditorEx ex) {
+            ex.getGutterComponentEx().repaint();
+        }
+    }
+
+    private static void disposeAll(List<RangeHighlighter> highlighters) {
+        for (RangeHighlighter h : highlighters) {
+            if (h.isValid()) {
+                h.dispose();
+            }
+        }
+        highlighters.clear();
+    }
+
+    private static TextRange clamp(TextRange r, int length) {
+        int start = Math.min(r.getStartOffset(), length);
+        int end = Math.min(r.getEndOffset(), length);
+        return new TextRange(start, Math.max(start, end));
+    }
+
+    // ---------------------------------------------------------------- geometry (UI thread, at paint time)
+
+    private static @Nullable Layout layout(Editor editor, State state) {
+        Model model = state.applied;
+        if (model == null) {
+            return null;
+        }
+        int space = EditorUtil.getPlainSpaceWidth(editor);
+        Layout layout = state.layout;
+        if (layout != null && layout.model() == model && layout.spaceWidth() == space) {
+            return layout;
+        }
+        int textStart = editor.logicalPositionToXY(new LogicalPosition(0, 0)).x;
+        layout = new Layout(model, space, textStart, new HashMap<>());
+        state.layout = layout;
+        return layout;
+    }
+
+    /** Logical column of the first non-whitespace character on the line, or -1 for a blank line. */
+    private static int indentColumn(Editor editor, Document doc, int line) {
+        CharSequence text = doc.getCharsSequence();
+        int end = doc.getLineEndOffset(line);
+        for (int i = doc.getLineStartOffset(line); i < end; i++) {
+            if (!Character.isWhitespace(text.charAt(i))) {
+                return editor.offsetToLogicalPosition(i).column;
+            }
+        }
+        return -1;
+    }
+
+    /** All branch curves, in content coordinates (negative x = in the gutter). */
+    private static List<Curve> curves(Editor editor, State state) {
+        Layout layout = layout(editor, state);
+        if (layout == null || !(editor instanceof EditorEx ex)) {
+            return List.of();
+        }
+        EditorGutterComponentEx gutter = ex.getGutterComponentEx();
+        int gutterWidth = gutter.getWidth();
+        int areaX = state.leftAreaX >= 0 ? state.leftAreaX : gutter.getIconAreaOffset();
+        float rootLimit = areaX - gutterWidth + JBUIScale.scale((float) PAD_LEFT);
+        float nestStep = JBUIScale.scale((float) NEST_STEP);
+
+        Document doc = editor.getDocument();
+        int lineCount = doc.getLineCount();
+        int lineHeight = editor.getLineHeight();
+        Map<Block, Branch[]> states = state.states;
+        List<Block> blocks = layout.model().blocks();
+        float[][] lefts = new float[blocks.size()][];
+        List<Curve> curves = new ArrayList<>();
+
+        boolean caseJoints = CodeBlockArcsSettings.getInstance().isCaseJoints();
+        float q = lineHeight / 4f;
+        float counterGap = JBUIScale.scale(COUNTER_GAP) + JBUIScale.scale(DOT_ACTIVE) / 2;
+        float tagGap = JBUIScale.scale((float) TAG_GAP);
+        Map<Block, Detail> details = state.details;
+
+        for (int i = 0; i < blocks.size(); i++) {
+            Block b = blocks.get(i);
+            int[] lines = b.tagLines();
+            int[] ends = b.endLines();
+            if (lines[lines.length - 1] >= lineCount || ends[ends.length - 1] >= lineCount) {
+                lefts[i] = new float[]{rootLimit};
+                continue;
+            }
+            float limit = rootLimit;
+            if (b.parent() >= 0 && lefts[b.parent()] != null) {
+                Block p = blocks.get(b.parent());
+                float[] pl = lefts[b.parent()];
+                limit = pl[Math.min(p.branchAt(b.range().getStartOffset()), pl.length - 1)] + nestStep;
+            }
+            Branch[] st = states.get(b);
+            boolean thin = b.kind() == ArcsBlock.Kind.SCOPE;
+
+            if (b.isSingleLine()) {
+                float x = Float.MAX_VALUE;
+                for (int line : lines) {
+                    x = Math.min(x, layout.tagX(editor, line));
+                }
+                float y = lineY(editor, lines[0]);
+                Path2D path = new Path2D.Float();
+                path.moveTo(x, y - q);
+                lefts[i] = new float[]{appendCurve(path, x, y - q, y + q, limit)};
+                curves.add(new Curve(path, singleLineStyle(st), y - q, y + q, thin));
+                continue;
+            }
+
+            int nb = b.branchCount();
+            // Per branch: top and bottom y. A branch on one line gets a small half circle (a quarter line above and
+            // below the middle). With parallel opening arcs: close at least half a line below the last opening.
+            float[] y0 = new float[nb];
+            float[] y1 = new float[nb];
+            float[] lastOpen = new float[nb];
+            for (int k = 0; k < nb; k++) {
+                y0[k] = lineY(editor, lines[k]);
+                y1[k] = lineY(editor, ends[k + 1]);
+                if (y1[k] - y0[k] < 1) {
+                    y0[k] -= q;
+                    y1[k] += q;
+                }
+                int[] open = b.openLines() == null ? null : b.openLines()[k];
+                lastOpen[k] = open == null ? Float.NaN : lineY(editor, open[open.length - 1]);
+                if (open != null && y1[k] - lastOpen[k] < 2 * q) {
+                    y1[k] = lastOpen[k] + 2 * q;
+                }
+            }
+            // Joints (user decision: counter arc, full 180°): where a branch ends on another line than the next
+            // starts (} / else, break; / case, comma / arm), a right-bulging half circle (radius at most half a line,
+            // a vertical middle if longer) whose dots keep COUNTER_GAP from the code; the neighbouring curves turn
+            // horizontal at its x. Case groups / match arms only with the setting.
+            boolean joints = !b.caseGroups() || caseJoints;
+            float[] jointX = new float[nb + 1];
+            Arrays.fill(jointX, Float.NaN);
+            for (int k = 1; k < nb; k++) {
+                if (joints && y0[k] - y1[k - 1] > 1) {
+                    float r = Math.min((y0[k] - y1[k - 1]) / 2, lineHeight / 2f);
+                    float text = Math.min(layout.tagX(editor, ends[k]), layout.tagX(editor, lines[k])) + tagGap;
+                    jointX[k] = text - counterGap - r;
+                }
+            }
+
+            // All branches of a block are aligned (user decision): their curves start at the leftmost of the block's
+            // tag / end / opening lines; a more indented tag (e.g. one case indented further) gets a longer connector.
+            float blockX = Float.MAX_VALUE;
+            for (int k = 0; k < nb; k++) {
+                blockX = Math.min(blockX, Math.min(layout.tagX(editor, lines[k]), layout.tagX(editor, ends[k + 1])));
+                int[] open = b.openLines() == null ? null : b.openLines()[k];
+                if (open != null) {
+                    for (int line : open) {
+                        blockX = Math.min(blockX, layout.tagX(editor, line));
+                    }
+                }
+            }
+
+            lefts[i] = new float[nb];
+            for (int k = 0; k < nb; k++) {
+                float t0 = layout.tagX(editor, lines[k]);
+                float t1 = layout.tagX(editor, ends[k + 1]);
+                float tx = blockX;
+                boolean jt = !Float.isNaN(jointX[k]);
+                boolean jb = !Float.isNaN(jointX[k + 1]);
+                float xTop = jt ? jointX[k] : tx;
+                float xBot = jb ? jointX[k + 1] : tx;
+                if ((jt || jb) && y1[k] - y0[k] <= 2 * q + 0.5f) {
+                    xTop = xBot = Math.min(xTop, xBot); // one-line branch between joints: half circle
+                }
+                int[] open = b.openLines() == null ? null : b.openLines()[k];
+                Outline sh = open != null ? outlineMulti(xTop, y0[k], xBot, y1[k], lastOpen[k], limit, lineHeight)
+                        : (jt || jb) ? outlineXY(xTop, y0[k], xBot, y1[k], limit)
+                        : outline(tx, y0[k], y1[k], limit);
+                lefts[i][k] = sh.left();
+                Style base = st == null ? Style.DEFAULT : style(st[k]);
+                float[] topConn = jt ? null : new float[]{t0, xTop, y0[k]};
+                float[] botConn = jb ? null : new float[]{xBot, t1, y1[k]};
+                if (open == null) {
+                    Path2D path = new Path2D.Float();
+                    if (topConn != null) {
+                        path.moveTo(topConn[0], topConn[2]);
+                        path.lineTo(topConn[1], topConn[2]);
+                    }
+                    appendRange(path, sh.pieces(), y0[k], y1[k]);
+                    if (botConn != null) {
+                        path.lineTo(botConn[1], botConn[2]);
+                    }
+                    curves.add(new Curve(path, base, y0[k], y1[k], thin));
+                } else {
+                    Detail d = details.get(b);
+                    multiCurves(editor, layout, curves, sh.pieces(), open, y0[k], y1[k], topConn, botConn, base,
+                            d != null && d.k() == k ? d : null, thin);
+                }
+            }
+            for (int k = 1; k < nb; k++) {
+                if (!Float.isNaN(jointX[k])) {
+                    Style above = st == null ? Style.DEFAULT : style(st[k - 1]);
+                    Style below = st == null ? Style.DEFAULT : style(st[k]);
+                    // user decision: blue unless both neighbours have the same state
+                    Style style = above == below ? above : Style.DEFAULT;
+                    curves.add(new Curve(counterPath(jointX[k], y1[k - 1], y0[k], lineHeight / 2f), style, y1[k - 1], y0[k], thin));
+                }
+            }
+        }
+        return curves;
+    }
+
+    private static float lineY(Editor editor, int line) {
+        return editor.logicalPositionToXY(new LogicalPosition(line, 0)).y + editor.getLineHeight() / 2f;
+    }
+
+    /**
+     * Part of a curve outline: a quarter / half circle on the left side of its circle (center cx, cy, radius r) or a
+     * vertical line at x, covering y from a to b.
+     */
+    private record Piece(boolean vertical, float x, float cx, float cy, float r, float a, float b) {
+        static Piece arc(float cx, float cy, float r, float a, float b) {
+            return new Piece(false, Float.NaN, cx, cy, r, a, b);
+        }
+
+        static Piece line(float x, float a, float b) {
+            return new Piece(true, x, Float.NaN, Float.NaN, 0, a, b);
+        }
+
+        /** x at height y (y within a..b). */
+        float xAt(float y) {
+            return vertical ? x : cx - (float) Math.sqrt(Math.max(0, r * r - (y - cy) * (y - cy)));
+        }
+    }
+
+    /** A curve from top to bottom, bulging left; {@code left}: its leftmost x. */
+    private record Outline(float left, List<Piece> pieces) {
+    }
+
+    /** Half circle from (x, y0) to (x, y1) if it stays right of the limit, else quarter + vertical + quarter. */
+    private static Outline outline(float x, float y0, float y1, float limit) {
+        float r = (y1 - y0) / 2;
+        if (x - r >= limit) {
+            return new Outline(x - r, List.of(Piece.arc(x, (y0 + y1) / 2, r, y0, y1)));
+        }
+        float radius = Math.max(0, Math.min(r, x - limit));
+        if (radius < 0.5f) {
+            return new Outline(x, List.of(Piece.line(x, y0, y1)));
+        }
+        return new Outline(x - radius, List.of(Piece.arc(x, y0 + radius, radius, y0, y0 + radius),
+                Piece.line(x - radius, y0 + radius, y1 - radius), Piece.arc(x, y1 - radius, radius, y1 - radius, y1)));
+    }
+
+    /**
+     * A curve whose ends turn horizontal at different x (next to a counter arc): quarter circle of radius xTop - L,
+     * vertical line at L, quarter circle of radius xBot - L. L as far left as the radii fit the height, not left of
+     * the limit (if it does not fit at all: the limit gives way, not the shape).
+     */
+    private static Outline outlineXY(float xTop, float y0, float xBot, float y1, float limit) {
+        float left = Math.max(limit, (xTop + xBot - (y1 - y0)) / 2);
+        left = Math.min(left, Math.min(xTop, xBot) - 0.5f);
+        return quarters(xTop, y0, xBot, y1, left);
+    }
+
+    /**
+     * A branch with parallel opening arcs: quarter + vertical + quarter, so each further opening can join the
+     * vertical part with the same radius; the radius (at most a line) leaves room below the last opening.
+     */
+    private static Outline outlineMulti(float xTop, float y0, float xBot, float y1, float lastOpen, float limit, int lineHeight) {
+        float room = Math.max(1, (y1 - lastOpen) / 2);
+        float left = Math.max(limit, Math.max(xTop, xBot) - Math.min(lineHeight, room));
+        left = Math.min(left, Math.min(xTop, xBot) - 0.5f);
+        return quarters(xTop, y0, xBot, y1, left);
+    }
+
+    private static Outline quarters(float xTop, float y0, float xBot, float y1, float left) {
+        float ro = xTop - left;
+        float rc = xBot - left;
+        return new Outline(left, List.of(Piece.arc(xTop, y0 + ro, ro, y0, y0 + ro),
+                Piece.line(left, y0 + ro, y1 - rc), Piece.arc(xBot, y1 - rc, rc, y1 - rc, y1)));
+    }
+
+    /** Appends the part of the outline between ya and yb (continuing the path, or starting it). */
+    private static void appendRange(Path2D path, List<Piece> pieces, float ya, float yb) {
+        for (Piece p : pieces) {
+            float lo = Math.max(p.a(), ya);
+            float hi = Math.min(p.b(), yb);
+            if (hi <= lo) {
+                continue;
+            }
+            if (p.vertical()) {
+                if (path.getCurrentPoint() == null) {
+                    path.moveTo(p.x(), lo);
+                } else {
+                    path.lineTo(p.x(), lo);
+                }
+                path.lineTo(p.x(), hi);
+            } else if (p.r() > 0) {
+                // Arc2D angles: degrees counterclockwise from 3 o'clock; on the left side y = cy - r sin(angle)
+                double from = 180 - Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, (p.cy() - lo) / p.r()))));
+                double to = 180 - Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, (p.cy() - hi) / p.r()))));
+                path.append(new Arc2D.Float(p.cx() - p.r(), p.cy() - p.r(), 2 * p.r(), 2 * p.r(),
+                        (float) from, (float) (to - from), Arc2D.OPEN), true);
+            }
+        }
+    }
+
+    /** Right-bulging counter arc from (x, ya) down to (x, yb): half circle, or quarter + vertical + quarter. */
+    private static Path2D counterPath(float x, float ya, float yb, float maxRadius) {
+        float r = Math.min((yb - ya) / 2, maxRadius);
+        Path2D path = new Path2D.Float();
+        path.moveTo(x, ya);
+        path.append(new Arc2D.Float(x - r, ya, 2 * r, 2 * r, 90, -90, Arc2D.OPEN), true);
+        path.lineTo(x + r, yb - r);
+        path.append(new Arc2D.Float(x - r, yb - 2 * r, 2 * r, 2 * r, 0, -90, Arc2D.OPEN), true);
+        return path;
+    }
+
+    /**
+     * A branch with parallel opening arcs, in parts with their own states (see {@link Detail}): opening 0 (top
+     * connector + top quarter), segment j of the shared curve (from where opening j joins to where opening j+1
+     * joins; the last one down to the closing, with the bottom connector), and the further openings: quarter circles
+     * from their tag into the curve. Without detail, every part gets the branch's style.
+     */
+    private static void multiCurves(Editor editor, Layout layout, List<Curve> curves, List<Piece> pieces, int[] open,
+                                    float y0, float y1, float @Nullable [] topConn, float @Nullable [] botConn,
+                                    Style base, @Nullable Detail d, boolean thin) {
+        int m = open.length;
+        // further openings: where they join the curve (fixed point: radius = tag x - curve x at y + radius)
+        float[] joinY = new float[m];
+        float[][] arcs = new float[m][];
+        for (int j = 1; j < m; j++) {
+            float y = lineY(editor, open[j]);
+            float te = layout.tagX(editor, open[j]);
+            float r = 0;
+            boolean ok = true;
+            for (int it = 0; it < 30; it++) {
+                Float x = xAt(pieces, Math.min(y + r, y1));
+                if (x == null) {
+                    ok = false;
+                    break;
+                }
+                float next = te - x;
+                if (Math.abs(next - r) < 0.01f) {
+                    r = next;
+                    break;
+                }
+                r = next;
+            }
+            r = Math.min(r, y1 - y);
+            if (ok && r > 0.5f) {
+                arcs[j] = new float[]{te, y, r};
+                joinY[j] = y + r;
+            } else {
+                joinY[j] = Float.NaN;
+            }
+        }
+        Piece first = pieces.get(0);
+        float topEnd = Math.max(y0, Math.min(first.vertical() ? y0 : first.b(), y1));
+        Path2D p0 = new Path2D.Float();
+        if (topConn != null) {
+            p0.moveTo(topConn[0], topConn[2]);
+            p0.lineTo(topConn[1], topConn[2]);
+        }
+        appendRange(p0, pieces, y0, topEnd);
+        curves.add(new Curve(p0, d == null ? base : style(d.opens()[0]), y0, topEnd, thin));
+        float from = topEnd;
+        for (int j = 0; j < m; j++) {
+            float to = j + 1 < m ? (Float.isNaN(joinY[j + 1]) ? from : Math.max(from, joinY[j + 1])) : y1;
+            Path2D seg = new Path2D.Float();
+            appendRange(seg, pieces, from, to);
+            if (j == m - 1 && botConn != null) {
+                if (seg.getCurrentPoint() == null) {
+                    seg.moveTo(botConn[0], botConn[2]);
+                }
+                seg.lineTo(botConn[1], botConn[2]);
+            }
+            if (seg.getCurrentPoint() != null) {
+                curves.add(new Curve(seg, d == null ? base : style(d.segs()[j]), from, to, thin));
+            }
+            from = to;
+        }
+        for (int j = 1; j < m; j++) {
+            if (arcs[j] == null) {
+                continue;
+            }
+            float te = arcs[j][0];
+            float y = arcs[j][1];
+            float r = arcs[j][2];
+            Path2D path = new Path2D.Float();
+            path.moveTo(te, y);
+            path.append(new Arc2D.Float(te - r, y, 2 * r, 2 * r, 90, 90, Arc2D.OPEN), true);
+            curves.add(new Curve(path, d == null ? base : style(d.opens()[j]), y, y + r, thin));
+        }
+    }
+
+    private static @Nullable Float xAt(List<Piece> pieces, float y) {
+        for (Piece p : pieces) {
+            if (p.b() >= p.a() && y >= p.a() - 0.01f && y <= p.b() + 0.01f) {
+                return p.xAt(y);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Appends a curve from (x, y0) down to (x, y1), bulging left: a half circle if it stays right of {@code limit},
+     * otherwise a vertical line at the limit with a quarter circle at each end. Returns the leftmost x.
+     */
+    private static float appendCurve(Path2D path, float x, float y0, float y1, float limit) {
+        float r = (y1 - y0) / 2;
+        if (x - r >= limit) {
+            path.append(new Arc2D.Float(x - r, y0, 2 * r, 2 * r, 90, 180, Arc2D.OPEN), true);
+            return x - r;
+        }
+        float radius = Math.max(0, Math.min(r, x - limit));
+        if (radius < 0.5f) {
+            path.lineTo(x, y1);
+            return x;
+        }
+        path.append(new Arc2D.Float(x - radius, y0, 2 * radius, 2 * radius, 90, 90, Arc2D.OPEN), true);
+        path.lineTo(x - radius, y1 - radius);
+        path.append(new Arc2D.Float(x - radius, y1 - 2 * radius, 2 * radius, 2 * radius, 180, 90, Arc2D.OPEN), true);
+        return x - radius;
+    }
+
+    private static float min(float[] values) {
+        float m = Float.MAX_VALUE;
+        for (float v : values) {
+            m = Math.min(m, v);
+        }
+        return m;
+    }
+
+    private static Style style(Branch branch) {
+        return switch (branch) {
+            case DEFAULT -> Style.DEFAULT;
+            case ACTIVE -> Style.ACTIVE;
+            case EXCLUDED -> Style.EXCLUDED;
+            case INFERRED -> Style.INFERRED;
+        };
+    }
+
+    /** A single-line block has one curve for all its branches. */
+    private static Style singleLineStyle(Branch @Nullable [] st) {
+        if (st == null) {
+            return Style.DEFAULT;
+        }
+        boolean allExcluded = true;
+        for (Branch b : st) {
+            if (b == Branch.ACTIVE) {
+                return Style.ACTIVE;
+            }
+            if (b == Branch.INFERRED) {
+                return Style.INFERRED;
+            }
+            allExcluded &= b == Branch.EXCLUDED;
+        }
+        return allExcluded ? Style.EXCLUDED : Style.DEFAULT;
+    }
+
+    // ---------------------------------------------------------------- painting
+
+    /**
+     * Draws the curves in round dots (SCOPE blocks: a thin faint solid line); {@code dx} shifts content coordinates
+     * into the target component.
+     */
+    private static void paintCurves(Editor editor, State state, Graphics g, int dx) {
+        Rectangle clip = g.getClipBounds();
+        List<Curve> curves = curves(editor, state);
+        if (curves.isEmpty()) {
+            return;
+        }
+        Graphics2D g2 = (Graphics2D) g.create();
+        try {
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+            g2.translate(dx, 0);
+            for (Curve curve : curves) {
+                if (clip != null && (curve.bottom() < clip.y - 4 || curve.top() > clip.y + clip.height + 4)) {
+                    continue;
+                }
+                Style style = curve.style();
+                Color color = editor.getColorsScheme().getColor(style.key);
+                if (color == null) {
+                    continue;
+                }
+                if (curve.thin()) {
+                    boolean active = style == Style.ACTIVE || style == Style.INFERRED;
+                    g2.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(),
+                            Math.round(color.getAlpha() * SCOPE_ALPHA)));
+                    g2.setStroke(new BasicStroke(JBUIScale.scale(active ? SCOPE_LINE_ACTIVE : SCOPE_LINE),
+                            BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND));
+                    g2.draw(curve.path());
+                    continue;
+                }
+                float dot = JBUIScale.scale(style.dot);
+                float period = dot + JBUIScale.scale(style.gap);
+                Color altColor = style.alternating ? editor.getColorsScheme().getColor(Style.DEFAULT.key) : null;
+                paintDots(g2, curve.path(), period, dot, color, JBUIScale.scale(Style.DEFAULT.dot), altColor);
+            }
+        } finally {
+            g2.dispose();
+        }
+    }
+
+    /**
+     * Places round dots along the path, {@code period} apart, starting at its first point. The same path gives the
+     * same dots in the text area and in the gutter, so the two halves line up. With {@code altColor}, every other
+     * dot is drawn in that color and {@code altDot} size instead.
+     */
+    private static void paintDots(Graphics2D g, Path2D path, float period, float dot, Color color,
+                                  float altDot, @Nullable Color altColor) {
+        g.setColor(color);
+        int index = 0;
+        float[] c = new float[6];
+        float px = 0;
+        float py = 0;
+        float next = 0; // distance along the path to the next dot
+        for (PathIterator it = path.getPathIterator(null, 0.2); !it.isDone(); it.next()) {
+            int type = it.currentSegment(c);
+            if (type == PathIterator.SEG_MOVETO) {
+                px = c[0];
+                py = c[1];
+                continue;
+            }
+            if (type != PathIterator.SEG_LINETO) {
+                continue;
+            }
+            float sx = c[0] - px;
+            float sy = c[1] - py;
+            float length = (float) Math.hypot(sx, sy);
+            while (next <= length) {
+                float t = length == 0 ? 0 : next / length;
+                float x = px + sx * t;
+                float y = py + sy * t;
+                float d = dot;
+                if (altColor != null) {
+                    boolean alt = index++ % 2 == 1;
+                    g.setColor(alt ? altColor : color);
+                    d = alt ? altDot : dot;
+                }
+                g.fill(new Ellipse2D.Float(x - d / 2, y - d / 2, d, d));
+                next += period;
+            }
+            next -= length;
+            px = c[0];
+            py = c[1];
+        }
+    }
+
+    /** Paints the curves in the text area. */
+    private record TextPainter(State state) implements CustomHighlighterRenderer {
+        @Override
+        public void paint(@NotNull Editor editor, @NotNull RangeHighlighter highlighter, @NotNull Graphics g) {
+            paintCurves(editor, state, g, 0);
+        }
+    }
+
+    /** Paints the parts of the curves that lie left of the text area, in the gutter. */
+    private record GutterPainter(State state) implements LineMarkerRendererEx {
+        @Override
+        public @NotNull Position getPosition() {
+            return Position.CUSTOM;
+        }
+
+        @Override
+        public void paint(@NotNull Editor editor, @NotNull Graphics g, @NotNull Rectangle r) {
+            paintCurves(editor, state, g, r.x + r.width);
+        }
+    }
+
+    /**
+     * Paints nothing; makes the gutter show its left free painters area and reports where that area starts,
+     * which is the left limit for the curves.
+     */
+    private record AreaProbe(State state) implements LineMarkerRendererEx {
+        @Override
+        public @NotNull Position getPosition() {
+            return Position.LEFT;
+        }
+
+        @Override
+        public void paint(@NotNull Editor editor, @NotNull Graphics g, @NotNull Rectangle r) {
+            if (state.leftAreaX != r.x) {
+                state.leftAreaX = r.x;
+                ApplicationManager.getApplication().invokeLater(() -> {
+                    if (!editor.isDisposed()) {
+                        repaint(editor);
+                    }
+                });
+            }
+        }
+    }
+}

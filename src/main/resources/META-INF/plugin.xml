@@ -1,40 +1,46 @@
 <idea-plugin>
-    <id>io.github.donquixote.twigarcs</id>
-    <name>Twig Arcs: Matching Tag &amp; Branch Highlighting</name>
+    <!-- The id can never change once published. -->
+    <id>io.github.donquixote.codeblockarcs</id>
+    <name>Code Block Arcs</name>
     <vendor url="https://github.com/donquixote">donquixote</vendor>
 
     <description><![CDATA[
-    <p>Highlights matching Twig tags and the branches of <code>{% if %}</code> / <code>{% elseif %}</code> /
-    <code>{% else %}</code>, so you can see at a glance where a block starts and ends and which code belongs
-    together. Made for long Twig templates, such as Drupal and Symfony themes.</p>
+    <p>Shows the block structure of your code as dotted arcs left of the code, one arc per branch, and greys out the
+    branches that cannot run together with the line under the caret. Currently for PHP (including templates with
+    the alternative syntax <code>if (...): ... endif;</code>).</p>
     <ul>
-      <li><b>Arcs for every block:</b> dotted curves connect the tags of each <code>if</code>, <code>for</code>,
-          <code>block</code>, <code>macro</code>, <code>embed</code> ... One arc per branch, so
-          if/elseif/else reads like an inverted "3". The arcs use the indentation and the gutter, and nest.</li>
-      <li><b>Branch highlighting:</b> put the caret in a branch and it turns green; the other branches of the same
-          block turn red and their content is greyed out.</li>
-      <li><b>Same condition elsewhere:</b> other <code>if</code> blocks with the same condition are decided too:
-          branches that cannot run together with the caret's line turn red, branches that are taken become green
-          (alternating with blue if it is unknown whether the code gets there). Respects <code>not</code>,
-          <code>{% set %}</code> and loop iterations.</li>
-      <li><b>Matching tag highlighting:</b> with the caret on a Twig tag, all tags of the same block are
-          highlighted, e.g. <code>{% if %}</code> with its <code>{% else %}</code> and <code>{% endif %}</code>.</li>
+      <li><b>Arcs for every block:</b> if/elseif/else, switch cases, try/catch/finally, loops, functions. One arc per
+          branch, so if/elseif/else reads like an inverted "3". The arcs use the indentation and the gutter, and
+          nest.</li>
+      <li><b>Branch highlighting:</b> put the caret in a branch and it turns green; the branches that cannot run
+          together with it turn red and their content is greyed out. Other <code>if</code> blocks with the same
+          condition are decided too.</li>
+      <li><b>Matching keyword highlighting:</b> with the caret on a block's header or end, all its keywords and
+          braces are highlighted (<code>if</code>, <code>{</code>, <code>}</code>, <code>else</code>, ...), also when
+          the <code>{</code> sits at the end of a long line.</li>
     </ul>
-    <p>All colors can be changed or turned off in <i>Settings | Editor | Color Scheme | Twig Arcs</i>.
-    Folding is not touched.</p>
+    <p>Colors: <i>Settings | Editor | Color Scheme | Code Block Arcs</i>. Languages can be switched off in
+    <i>Settings | Editor | Code Block Arcs</i>. Folding is not touched.</p>
     ]]></description>
 
     <change-notes><![CDATA[
-    <p>0.1.0: first public release.</p>
+    <p>0.1.0: first version, PHP.</p>
     ]]></change-notes>
 
     <depends>com.intellij.modules.platform</depends>
-    <depends>com.jetbrains.twig</depends>
+    <depends optional="true" config-file="codeblockarcs-php.xml">com.jetbrains.php</depends>
+
+    <extensionPoints>
+        <extensionPoint qualifiedName="io.github.donquixote.codeblockarcs.language"
+                        interface="io.github.donquixote.codeblockarcs.ArcsLanguage" dynamic="true"/>
+    </extensionPoints>
 
     <extensions defaultExtensionNs="com.intellij">
-        <editorFactoryListener implementation="io.github.donquixote.twigarcs.TwigArcsEditorListener"/>
-        <colorSettingsPage implementation="io.github.donquixote.twigarcs.TwigArcsColorSettingsPage"/>
-        <additionalTextAttributes scheme="Default" file="colorSchemes/TwigArcsDefault.xml"/>
-        <additionalTextAttributes scheme="Darcula" file="colorSchemes/TwigArcsDarcula.xml"/>
+        <editorFactoryListener implementation="io.github.donquixote.codeblockarcs.CodeBlockArcsEditorListener"/>
+        <applicationConfigurable parentId="editor" id="io.github.donquixote.codeblockarcs"
+                                 instance="io.github.donquixote.codeblockarcs.CodeBlockArcsConfigurable" displayName="Code Block Arcs"/>
+        <colorSettingsPage implementation="io.github.donquixote.codeblockarcs.CodeBlockArcsColorSettingsPage"/>
+        <additionalTextAttributes scheme="Default" file="colorSchemes/CodeBlockArcsDefault.xml"/>
+        <additionalTextAttributes scheme="Darcula" file="colorSchemes/CodeBlockArcsDarcula.xml"/>
     </extensions>
 </idea-plugin>

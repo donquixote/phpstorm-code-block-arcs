@@ -1,0 +1,185 @@
+package io.github.donquixote.codeblockarcs;
+
+import com.intellij.ide.DataManager;
+import com.intellij.openapi.options.Configurable;
+import com.intellij.openapi.options.ex.Settings;
+import com.intellij.ui.TitledSeparator;
+import com.intellij.ui.components.ActionLink;
+import com.intellij.ui.components.JBCheckBox;
+import com.intellij.ui.components.JBLabel;
+import com.intellij.ui.components.JBRadioButton;
+import com.intellij.util.ui.FormBuilder;
+import com.intellij.util.ui.JBUI;
+import com.intellij.util.ui.UIUtil;
+import org.jetbrains.annotations.Nls;
+import org.jetbrains.annotations.NotNull;
+
+import javax.swing.ButtonGroup;
+import javax.swing.JComponent;
+import javax.swing.JPanel;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * Settings | Editor | Code Block Arcs. Layout rules (user): choices are radio buttons, each with a line on what it does; a
+ * checkbox only for a self-explanatory on/off (a language); options of one language under that language's heading.
+ */
+public final class CodeBlockArcsConfigurable implements Configurable {
+
+    /** Id of a color settings sub-page: the Color Scheme page's id + "." + the page's display name. */
+    private static final String COLOR_PAGE_ID = "reference.settingsdialog.IDE.editor.colors.Code Block Arcs";
+
+    private JBRadioButton casesSeparate;
+    private JBRadioButton casesJoined;
+    /** In the order of {@link #ATTRIBUTE_VALUES}. */
+    private JBRadioButton[] attributes;
+    private static final String[] ATTRIBUTE_VALUES = {
+            CodeBlockArcsSettings.ATTRIBUTES_SEPARATE, CodeBlockArcsSettings.ATTRIBUTES_INCLUDE, CodeBlockArcsSettings.ATTRIBUTES_EXCLUDE};
+    /** Language id -> checkbox. */
+    private final Map<String, JBCheckBox> languages = new LinkedHashMap<>();
+
+    @Override
+    public @Nls String getDisplayName() {
+        return "Code Block Arcs";
+    }
+
+    @Override
+    public @NotNull JComponent createComponent() {
+        FormBuilder form = FormBuilder.createFormBuilder();
+        form.addComponent(new TitledSeparator("Show Arcs In"));
+        languages.clear();
+        for (ArcsLanguage language : ArcsLanguage.EP.getExtensionList()) {
+            JBCheckBox box = new JBCheckBox(language.displayName());
+            languages.put(language.id(), box);
+            form.addComponent(box);
+        }
+        if (languages.isEmpty()) {
+            form.addComponent(comment("No supported language plugin is installed."));
+        }
+
+        if (languages.containsKey("php")) {
+            section(form, "PHP");
+            form.addComponent(new JBLabel("Switch cases and match arms:"));
+            casesSeparate = radio(form, "Each case on its own",
+                    "Every case group or match arm gets its own arc, not connected to the ones before and after it.");
+            casesJoined = radio(form, "Connected, like if / else",
+                    "Where one case ends and the next starts on another line (break; / case), a small arc connects "
+                            + "the two, like } and else on separate lines.");
+            group(casesSeparate, casesJoined);
+
+            form.addVerticalGap(JBUI.scale(8)).addComponent(new JBLabel("Attributes #[...] on the lines above functions and classes:"));
+            attributes = new JBRadioButton[]{
+                    radio(form, "Own arc, connected to the declaration's arc",
+                            "The attribute lines get an arc of their own, joined to the function's or class's arc "
+                                    + "like } and else. Both are active with the caret in either."),
+                    radio(form, "Part of the declaration's arc",
+                            "One arc that starts at the first attribute line."),
+                    radio(form, "Not part of the arc",
+                            "The arc starts at the line with the function or class keyword. The caret on an attribute "
+                                    + "line is not inside the declaration."),
+            };
+            group(attributes);
+        }
+
+        ActionLink colors = new ActionLink("Change the colors in Color Scheme | Code Block Arcs",
+                (java.awt.event.ActionListener) e -> openColorPage((JComponent) e.getSource()));
+        form.addVerticalGap(JBUI.scale(16))
+                .addComponent(colors)
+                .addComponentFillVertically(new JPanel(), 0);
+        return form.getPanel();
+    }
+
+    private static void openColorPage(JComponent source) {
+        Settings settings = Settings.KEY.getData(DataManager.getInstance().getDataContext(source));
+        if (settings == null) {
+            return;
+        }
+        Configurable page = settings.find(COLOR_PAGE_ID);
+        if (page == null) {
+            page = settings.find("reference.settingsdialog.IDE.editor.colors");
+        }
+        if (page != null) {
+            settings.select(page);
+        }
+    }
+
+    private static void section(FormBuilder form, String title) {
+        form.addVerticalGap(JBUI.scale(12)).addComponent(new TitledSeparator(title));
+    }
+
+    /** A radio button with an explanation below it. */
+    private static JBRadioButton radio(FormBuilder form, String label, String explanation) {
+        JBRadioButton button = new JBRadioButton(label);
+        form.addComponent(button, JBUI.scale(2)).addComponent(comment(explanation), 0);
+        return button;
+    }
+
+    private static void group(JBRadioButton... buttons) {
+        ButtonGroup group = new ButtonGroup();
+        for (JBRadioButton b : buttons) {
+            group.add(b);
+        }
+    }
+
+    private static JBLabel comment(String text) {
+        JBLabel label = new JBLabel("<html>" + text + "</html>");
+        label.setComponentStyle(UIUtil.ComponentStyle.SMALL);
+        label.setFontColor(UIUtil.FontColor.BRIGHTER);
+        label.setBorder(JBUI.Borders.emptyLeft(24));
+        label.setAllowAutoWrapping(true);
+        return label;
+    }
+
+    private String selectedAttributes() {
+        for (int i = 0; i < attributes.length; i++) {
+            if (attributes[i].isSelected()) {
+                return ATTRIBUTE_VALUES[i];
+            }
+        }
+        return CodeBlockArcsSettings.ATTRIBUTES_SEPARATE;
+    }
+
+    @Override
+    public boolean isModified() {
+        CodeBlockArcsSettings settings = CodeBlockArcsSettings.getInstance();
+        if (attributes != null && (casesJoined.isSelected() != settings.isCaseJoints()
+                || !selectedAttributes().equals(settings.getAttributes()))) {
+            return true;
+        }
+        for (Map.Entry<String, JBCheckBox> e : languages.entrySet()) {
+            if (e.getValue().isSelected() != settings.isEnabled(e.getKey())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public void apply() {
+        CodeBlockArcsSettings settings = CodeBlockArcsSettings.getInstance();
+        if (attributes != null) {
+            settings.setCaseJoints(casesJoined.isSelected());
+            settings.setAttributes(selectedAttributes());
+        }
+        languages.forEach((id, box) -> settings.setEnabled(id, box.isSelected()));
+        CodeBlockArcsHighlighter.refreshAll();
+    }
+
+    @Override
+    public void reset() {
+        CodeBlockArcsSettings settings = CodeBlockArcsSettings.getInstance();
+        if (attributes != null) {
+            (settings.isCaseJoints() ? casesJoined : casesSeparate).setSelected(true);
+            attributes[java.util.Arrays.asList(ATTRIBUTE_VALUES).indexOf(settings.getAttributes())].setSelected(true);
+        }
+        languages.forEach((id, box) -> box.setSelected(settings.isEnabled(id)));
+    }
+
+    @Override
+    public void disposeUIResources() {
+        casesSeparate = null;
+        casesJoined = null;
+        attributes = null;
+        languages.clear();
+    }
+}

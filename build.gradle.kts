@@ -1,4 +1,5 @@
 import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
+import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 
 plugins {
     id("java")
@@ -18,8 +19,13 @@ dependencies {
     intellijPlatform {
         // Compile against the PhpStorm version you run. The first build downloads it (~1 GB).
         phpstorm("2026.1.4")
-        bundledPlugin("com.jetbrains.twig")
+        // Optional dependency (see plugin.xml): the PHP support only loads when the PHP plugin is installed.
+        bundledPlugin("com.jetbrains.php")
+        testFramework(TestFrameworkType.Platform)
     }
+    testImplementation("junit:junit:4.13.2")
+    // The platform test framework still needs JUnit 4 + the opentest4j classes at runtime.
+    testRuntimeOnly("org.opentest4j:opentest4j:1.3.0")
 }
 
 intellijPlatform {
@@ -37,5 +43,14 @@ intellijPlatform {
         ides {
             create(IntelliJPlatformType.PhpStorm, "2026.1.4")
         }
+    }
+}
+
+tasks.test {
+    // ./gradlew test -Dcodeblockarcs.dumpPsi=true prints the PSI tree of each test sample.
+    systemProperty("codeblockarcs.dumpPsi", System.getProperty("codeblockarcs.dumpPsi") ?: "false")
+    testLogging {
+        showStandardStreams = true
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
 }

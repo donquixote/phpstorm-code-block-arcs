@@ -1,6 +1,6 @@
 import org.jetbrains.intellij.platform.gradle.extensions.intellijPlatform
 
-rootProject.name = "twigarcs"
+rootProject.name = "codeblockarcs"
 
 plugins {
     // Downloads a matching JDK automatically if none is installed.

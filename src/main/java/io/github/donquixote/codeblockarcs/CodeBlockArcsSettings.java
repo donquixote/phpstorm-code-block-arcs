@@ -1,0 +1,83 @@
+package io.github.donquixote.codeblockarcs;
+
+import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.components.PersistentStateComponent;
+import com.intellij.openapi.components.Service;
+import com.intellij.openapi.components.State;
+import com.intellij.openapi.components.Storage;
+import org.jetbrains.annotations.NotNull;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Application-wide settings (Settings | Editor | Code Block Arcs). Colors live in the color scheme instead.
+ * Everything is global except an on/off switch per language.
+ */
+@Service(Service.Level.APP)
+@State(name = "CodeBlockArcsSettings", storages = @Storage("codeblockarcs.xml"))
+public final class CodeBlockArcsSettings implements PersistentStateComponent<CodeBlockArcsSettings.Data> {
+
+    public static final class Data {
+        /**
+         * Per language ({@link ArcsLanguage#id()}): whether it is enabled. Missing = enabled. A map (not one field per
+         * language), so new languages and later per-language options don't change the stored format.
+         */
+        public Map<String, Boolean> languages = new HashMap<>();
+
+        /** Join switch case groups / match arms with counter arcs (like } / else). Default: separate arcs. */
+        public boolean caseJoints = false;
+
+        /**
+         * Attributes on the lines above a declaration (function, class): {@link #ATTRIBUTES_SEPARATE} (default: their own
+         * arc, joined to the declaration's by a counter arc), {@link #ATTRIBUTES_INCLUDE} (one arc from the first
+         * attribute) or {@link #ATTRIBUTES_EXCLUDE} (not part of the arc).
+         */
+        public String attributes = ATTRIBUTES_SEPARATE;
+    }
+
+    public static final String ATTRIBUTES_SEPARATE = "separate";
+    public static final String ATTRIBUTES_INCLUDE = "include";
+    public static final String ATTRIBUTES_EXCLUDE = "exclude";
+
+    private Data data = new Data();
+
+    public static CodeBlockArcsSettings getInstance() {
+        return ApplicationManager.getApplication().getService(CodeBlockArcsSettings.class);
+    }
+
+    public @NotNull String getAttributes() {
+        String a = data.attributes;
+        return ATTRIBUTES_INCLUDE.equals(a) || ATTRIBUTES_EXCLUDE.equals(a) ? a : ATTRIBUTES_SEPARATE;
+    }
+
+    public void setAttributes(@NotNull String value) {
+        data.attributes = value;
+    }
+
+    public boolean isCaseJoints() {
+        return data.caseJoints;
+    }
+
+    public void setCaseJoints(boolean value) {
+        data.caseJoints = value;
+    }
+
+    public boolean isEnabled(@NotNull String languageId) {
+        return data.languages.getOrDefault(languageId, true);
+    }
+
+    public void setEnabled(@NotNull String languageId, boolean enabled) {
+        data.languages.put(languageId, enabled);
+    }
+
+    @Override
+    public @NotNull Data getState() {
+        return data;
+    }
+
+    @Override
+    public void loadState(@NotNull Data state) {
+        data = state;
+    }
+}

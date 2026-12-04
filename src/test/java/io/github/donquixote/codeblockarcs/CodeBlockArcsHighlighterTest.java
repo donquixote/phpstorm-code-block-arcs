@@ -1,0 +1,655 @@
+package io.github.donquixote.codeblockarcs;
+
+import java.util.List;
+import com.intellij.openapi.editor.Document;
+import com.intellij.psi.PsiFile;
+import com.intellij.testFramework.fixtures.BasePlatformTestCase;
+import io.github.donquixote.codeblockarcs.php.PhpArcsLanguage;
+
+/**
+ * Engine behaviour (branch states, inference, matching), driven through the PHP adapter. The caret is
+ * {@code <caret>}; the expected text is {@link CodeBlockArcsHighlighter#describe}: per block "line: states".
+ */
+public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
+
+    public void testCaretBranchAndExcluded() {
+        assertStates("""
+                <?php
+                if ($a) {
+                  foo();
+                } elseif ($b) {
+                  <caret>bar();
+                } else {
+                  baz();
+                }
+                """, """
+                2: EXCLUDED ACTIVE EXCLUDED
+                matched:
+                conditions:""");
+    }
+
+    public void testSameConditionInferred() {
+        assertStates("""
+                <?php
+                if ($a) {
+                  <caret>foo();
+                }
+                if ($a) {
+                  x();
+                } else {
+                  y();
+                }
+                if (!$a) {
+                  z();
+                }
+                if ($b) {
+                  if ($a) {
+                    w();
+                  }
+                }
+                """, """
+                2: ACTIVE
+                5: ACTIVE EXCLUDED
+                10: EXCLUDED
+                13: -
+                14: INFERRED
+                matched:
+                conditions: [$a] [$a] [$a] [!$a] [$a] [$a]""");
+    }
+
+    public void testElseBranchFacts() {
+        assertStates("""
+                <?php
+                if ($a) {
+                  foo();
+                } elseif ($b) {
+                  bar();
+                } else {
+                  <caret>baz();
+                }
+                if ($b) {
+                  x();
+                } elseif ($a) {
+                  y();
+                } else {
+                  z();
+                }
+                """, """
+                2: EXCLUDED EXCLUDED ACTIVE
+                9: EXCLUDED EXCLUDED ACTIVE
+                matched:
+                conditions: [$b] [$b] [$a] [$a]""");
+    }
+
+    public void testAssignmentStopsInference() {
+        assertStates("""
+                <?php
+                if ($a) {
+                  <caret>foo();
+                }
+                $a = bar();
+                if ($a) {
+                  x();
+                }
+                if ($this->ok()) {
+                  y();
+                }
+                """, """
+                2: ACTIVE
+                6: -
+                9: -
+                matched:
+                conditions:""");
+    }
+
+    public void testOtherFunctionAndLoopNotInferred() {
+        assertStates("""
+                <?php
+                function f($a) {
+                  if ($a) {
+                    <caret>foo();
+                  }
+                  foreach ($list as $x) {
+                    if ($a) {
+                      bar();
+                    }
+                  }
+                }
+                function g($a) {
+                  if ($a) {
+                    baz();
+                  }
+                }
+                """, """
+                2: ACTIVE
+                3: ACTIVE
+                6: -
+                7: -
+                12: -
+                13: -
+                matched:
+                conditions:""");
+    }
+
+    public void testSwitchFallThrough() {
+        assertStates("""
+                <?php
+                switch ($a) {
+                  case 1:
+                    foo();
+                    break;
+                  case 2:
+                    bar();
+                  case 3:
+                    <caret>baz();
+                    break;
+                  default:
+                    qux();
+                }
+                """, """
+                2: ACTIVE
+                3: EXCLUDED ACTIVE EXCLUDED
+                matched:
+                conditions:
+                detail 3: opens DEFAULT DEFAULT | segs DEFAULT ACTIVE""");
+    }
+
+    public void testTryActiveCatchesUndecided() {
+        assertStates(TRY.replace("<t>", "<caret>"), """
+                2: ACTIVE DEFAULT DEFAULT ACTIVE
+                matched:
+                conditions:""");
+    }
+
+    public void testCatchActivatesTry() {
+        assertStates(TRY.replace("<a>", "<caret>"), """
+                2: ACTIVE ACTIVE DEFAULT ACTIVE
+                matched:
+                conditions:""");
+    }
+
+    public void testFinallyActivatesTry() {
+        assertStates(TRY.replace("<f>", "<caret>"), """
+                2: ACTIVE DEFAULT DEFAULT ACTIVE
+                matched:
+                conditions:""");
+    }
+
+    public void testMatchArm() {
+        assertStates("""
+                <?php
+                $x = match ($a) {
+                  1 => 'a',
+                  2 => <caret>'b',
+                  default => 'c',
+                };
+                """, """
+                2: ACTIVE
+                3: EXCLUDED ACTIVE EXCLUDED
+                matched:
+                conditions:""");
+    }
+
+    public void testCaretInIndentationBeforeElse() {
+        assertStates("""
+                <?php
+                if ($a) {
+                  foo();
+                }
+                <caret>  else {
+                  bar();
+                }
+                """, """
+                2: EXCLUDED ACTIVE
+                matched: if { } else { }
+                conditions:""");
+    }
+
+    public void testCaretAfterClosingBraceBeforeElseLine() {
+        assertStates("""
+                <?php
+                if ($a) {
+                  foo();
+                }<caret>
+                else {
+                  bar();
+                }
+                """, """
+                2: ACTIVE EXCLUDED
+                matched: if { } else { }
+                conditions:""");
+    }
+
+    public void testCaretInIndentationBeforeIf() {
+        assertStates("""
+                <?php
+                function f() {
+                <caret>  if ($a) {
+                    foo();
+                  }
+                }
+                """, """
+                2: ACTIVE
+                3: ACTIVE
+                matched: if { }
+                conditions:""");
+    }
+
+    public void testCaretAfterEndBraceIsInside() {
+        assertStates("""
+                <?php
+                if ($a) {
+                  foo();
+                } else {
+                  bar();
+                }  // done<caret>
+                baz();
+                """, """
+                2: EXCLUDED ACTIVE
+                matched: if { } else { }
+                conditions:""");
+    }
+
+    public void testCaretAfterBreakStaysInGroup() {
+        assertStates("""
+                <?php
+                switch ($a) {
+                  case 1:
+                    foo();
+                    break;<caret>
+                  case 2:
+                    bar();
+                    break;
+                }
+                """, """
+                2: ACTIVE
+                3: ACTIVE EXCLUDED
+                matched: switch { case break case break }
+                conditions:""");
+    }
+
+    public void testBlankLineAfterBreakIsInNoCase() {
+        assertStates("""
+                <?php
+                switch ($a) {
+                  case 1:
+                    foo();
+                    break;
+                <caret>
+                  case 2:
+                    bar();
+                    break;
+                }
+                """, """
+                2: ACTIVE
+                3: -
+                matched:
+                conditions:""");
+    }
+
+    private static final String COMMENTS = """
+            <?php
+            // Not about the if (blank line below).
+
+            // About the if.
+            <c0>if ($a) {
+              foo();
+            }
+            <c1>
+            // Other option:
+            <c2>// Bla bla
+            else {
+              bar();
+            }
+            """;
+
+    public void testLinesBetweenClosingBraceAndElse() {
+        // blank line: no part; comment lines directly above "else": the else branch
+        assertStates(COMMENTS.replace("<c1>", "<caret>"), """
+                5: -
+                matched:
+                conditions:""");
+        assertStates(COMMENTS.replace("<c2>", "<caret>"), """
+                5: EXCLUDED ACTIVE
+                matched:
+                conditions:""");
+    }
+
+    public void testCommentDirectlyAboveIfBelongsToIt() {
+        assertStates(COMMENTS.replace("// About the if.", "// About<caret> the if."), """
+                5: ACTIVE EXCLUDED
+                matched:
+                conditions:""");
+        assertStates(COMMENTS.replace("// Not about", "// Not<caret> about"), """
+                5: -
+                matched:
+                conditions:""");
+    }
+
+    public void testCommentSeparatedFromElseByBlankLine() {
+        assertStates("""
+                <?php
+                if ($a) {
+                  foo();
+                }
+                // About nothing<caret>.
+
+                else {
+                  bar();
+                }
+                """, """
+                2: -
+                matched:
+                conditions:""");
+    }
+
+    public void testTryGreenAfterTryCatch() {
+        assertStates("""
+                <?php
+                try {
+                  foo();
+                }
+                catch (A $e) {
+                  bar();
+                }
+                <caret>after();
+                """, """
+                2: ACTIVE DEFAULT
+                matched:
+                conditions:""");
+    }
+
+    public void testCaretInIndentationBeforeModifiers() {
+        assertStates("""
+                <?php
+                class A {
+                <caret>  public function m() {
+                    return 1;
+                  }
+                }
+                """, """
+                3: ACTIVE
+                matched: function { }
+                conditions:""");
+    }
+
+    public void testCaretBeforeSameLineAttributeIsNotOnTheMethod() {
+        assertStates("""
+                <?php
+                class A {
+                <caret>  #[Pure] public function m() {
+                    return 1;
+                  }
+                }
+                """, """
+                3: -
+                matched:
+                conditions:""");
+    }
+
+    public void testCaretBeforeReadonlyFinalClass() {
+        assertStates("""
+                <?php
+                class A {}
+                <caret>readonly final class B {
+                  public $x;
+                }
+                """, """
+                3: ACTIVE
+                matched: class { }
+                conditions:""");
+    }
+
+    public void testFallThroughOpeningStates() {
+        assertStates(STEPS.replace("<b>", "<caret>"), """
+                2: ACTIVE
+                3: ACTIVE EXCLUDED
+                matched: switch { case case case break default }
+                conditions:
+                detail 3: opens EXCLUDED ACTIVE EXCLUDED | segs EXCLUDED ACTIVE ACTIVE""");
+        assertStates(STEPS.replace("<db>", "<caret>"), """
+                2: ACTIVE
+                3: ACTIVE EXCLUDED
+                matched:
+                conditions:
+                detail 3: opens DEFAULT DEFAULT EXCLUDED | segs DEFAULT ACTIVE ACTIVE""");
+        assertStates(STEPS.replace("<da>", "<caret>"), """
+                2: ACTIVE
+                3: ACTIVE EXCLUDED
+                matched:
+                conditions:
+                detail 3: opens ACTIVE EXCLUDED EXCLUDED | segs ACTIVE ACTIVE ACTIVE""");
+    }
+
+    private static final String STEPS = """
+            <?php
+            switch ($step) {
+              case 'a':
+                <da>do_a();
+              <b>case 'b':
+                <db>do_b();
+              case 'c':
+                do_c();
+                break;
+              default:
+                do_nothing();
+            }
+            """;
+
+    public void testCurvesDrupalElse() {
+        // if arc to "}", blue counter arc "}" -> "else", else arc (positions in line heights)
+        assertCurves("""
+                <?php
+                if ($a) {
+                  <caret>foo();
+                }
+                else {
+                  bar();
+                }
+                """, """
+                ACTIVE 1.50-3.50
+                EXCLUDED 4.50-6.50
+                DEFAULT 3.50-4.50""");
+    }
+
+    public void testCurvesSwitchSeparateAndJoined() {
+        // caret in do_a(): opening of a + shared curve green, openings of b / c red, default group red
+        String php = STEPS.replaceAll("<\\w+>", "").replace("do_a();", "<caret>do_a();");
+        String separate = """
+                ACTIVE 1.50-11.50
+                ACTIVE 2.50-3.09
+                ACTIVE 3.09-5.09
+                ACTIVE 5.09-7.09
+                ACTIVE 7.09-8.50
+                EXCLUDED 4.50-5.09
+                EXCLUDED 6.50-7.09
+                EXCLUDED 9.50-10.50""";
+        assertCurves(php, separate);
+        CodeBlockArcsSettings.getInstance().setCaseJoints(true);
+        try {
+            assertCurves(php, separate + "\nDEFAULT 8.50-9.50"); // counter arc break; -> default
+        } finally {
+            CodeBlockArcsSettings.getInstance().setCaseJoints(false);
+        }
+    }
+
+    public void testCurvesMatchArms() {
+        // arm with two condition lines: two (blue) openings, shared curve green from where 'review' joins; tiny radii
+        assertCurves("""
+                <?php
+                $x = match ($a) {
+                  'draft',
+                  'review' => <caret>'grey',
+                  'published' => 'green',
+                  default => 'red',
+                };
+                """, """
+                ACTIVE 1.50-6.50
+                DEFAULT 2.50-2.75
+                DEFAULT 2.75-3.75
+                ACTIVE 3.75-4.00
+                DEFAULT 3.50-3.75
+                EXCLUDED 4.25-4.75
+                EXCLUDED 5.25-5.75""");
+    }
+
+    public void testCurvesAttributeArc() {
+        // default: half circle at the attribute line, counter arc to "class B {", body arc; all green (caret inside)
+        assertCurves("""
+                <?php
+                class A {}
+                #[Attr]
+                class B {
+                  <caret>public $x;
+                }
+                """, """
+                ACTIVE 2.25-2.75
+                ACTIVE 3.50-5.50
+                ACTIVE 2.75-3.50""");
+    }
+
+    public void testCurvesCasesAligned() {
+        // user decision: a case indented further than the others gets its arc aligned with theirs (same x), plus a
+        // longer connector, not an arc further right. Two equally tall cases (half circles, room to the left).
+        String php = """
+                <?php
+                          switch ($x) {
+                            case 1:
+                              a();
+                              break;
+                                case 2:
+                                  b();
+                                  break;
+                          }
+                """;
+        PsiFile file = myFixture.configureByText("test.php", php);
+        PhpArcsLanguage language = new PhpArcsLanguage();
+        String curves = CodeBlockArcsHighlighter.describeCurves(language, language.root(file), myFixture.getEditor(), 0);
+        List<Float> lefts = CodeBlockArcsHighlighter.describeCurveLefts(language, language.root(file), myFixture.getEditor(), 0);
+        assertEquals(curves, 3, lefts.size()); // the switch, case 1, case 2
+        assertTrue(curves + "\n" + lefts, lefts.get(1) > lefts.get(0)); // half circles, not at the left limit
+        assertEquals(curves + "\n" + lefts, lefts.get(1), lefts.get(2), 0.01f);
+    }
+
+    private void assertCurves(String php, String expected) {
+        PsiFile file = myFixture.configureByText("test.php", php);
+        PhpArcsLanguage language = new PhpArcsLanguage();
+        assertEquals(expected.strip(), CodeBlockArcsHighlighter.describeCurves(language, language.root(file), myFixture.getEditor(),
+                myFixture.getCaretOffset()));
+    }
+
+    private static final String TRY = """
+            <?php
+            try {
+              <t>foo();
+            }
+            catch (A $e) {
+              <a>bar();
+            }
+            catch (B $e) {
+              baz();
+            }
+            finally {
+              <f>qux();
+            }
+            <x>after();
+            """;
+
+    public void testFinallyActiveAfterTry() {
+        assertStates(TRY.replace("<x>", "<caret>"), """
+                2: ACTIVE DEFAULT DEFAULT ACTIVE
+                matched:
+                conditions:""");
+    }
+
+    public void testFinallyAfterTryInLoopOrUndecidedIfStaysDefault() {
+        assertStates("""
+                <?php
+                foreach ($list as $x) {
+                  try {
+                    foo();
+                  }
+                  finally {
+                    bar();
+                  }
+                }
+                if ($a) {
+                  try {
+                    foo();
+                  }
+                  finally {
+                    bar();
+                  }
+                }
+                try {
+                  foo();
+                }
+                finally {
+                  bar();
+                }
+                <caret>after();
+                """, """
+                2: -
+                3: -
+                10: -
+                11: -
+                18: ACTIVE ACTIVE
+                matched:
+                conditions:""");
+    }
+
+    public void testUnreachableInsideExcluded() {
+        assertStates("""
+                <?php
+                if ($a) {
+                  <caret>foo();
+                } else {
+                  foreach ($x as $y) {
+                    bar();
+                  }
+                }
+                """, """
+                2: ACTIVE EXCLUDED
+                5: EXCLUDED
+                matched:
+                conditions:""");
+    }
+
+    public void testMatchedOnElseLine() {
+        assertStates("""
+                <?php
+                if ($a) {
+                  foo();
+                }
+                el<caret>se {
+                  bar();
+                }
+                """, """
+                2: EXCLUDED ACTIVE
+                matched: if { } else { }
+                conditions:""");
+    }
+
+    public void testMatchedInnermost() {
+        assertStates("""
+                <?php
+                function f() {
+                  if ($a) {
+                    foo();
+                  <caret>}
+                }
+                """, """
+                2: ACTIVE
+                3: ACTIVE
+                matched: if { }
+                conditions:""");
+    }
+
+    private void assertStates(String php, String expected) {
+        PsiFile file = myFixture.configureByText("test.php", php.replaceAll("<(t|a|f|x|b|da|db|c0|c1|c2)>", ""));
+        int offset = myFixture.getCaretOffset();
+        Document document = myFixture.getEditor().getDocument();
+        PhpArcsLanguage language = new PhpArcsLanguage();
+        assertEquals(expected, CodeBlockArcsHighlighter.describe(language, language.root(file), document, offset));
+    }
+}
