@@ -109,7 +109,55 @@ const SAMPLE = `{# Drupal-style template #}
     <i>Same iteration: decided</i>
   {% endif %}
 {% endfor %}
+{# Multi-line function calls #}
+{% if has_access(
+  user,
+  'edit',
+  node
+) %}
+  {{ _self.card(
+    node.label,
+    node.body|striptags,
+    {
+      url: path('entity.node.edit_form', {
+        node: node.id
+      }),
+      highlight: true
+    }
+  ) }}
+{% elseif has_access(user, 'view', node) %}
+  {{ _self.card(node.label, node.body|striptags) }}
+{% endif %}
 {% endblock %}
+{# Multi-line parameter lists #}
+{% macro card(
+  title,
+  body,
+  options = {
+    url: null,
+    highlight: false
+  }
+) %}
+  <div class="{{ html_classes(
+    'card',
+    {'card--highlight': options.highlight}
+  ) }}">
+    {% if options.url %}
+      <a href="{{ options.url }}">{{ title }}</a>
+    {% else %}
+      {{ title }}
+    {% endif %}
+    {{ body }}
+  </div>
+{% endmacro %}
+{% macro list(items, title = null) %}
+  {% for item in items %}
+    {{ _self.card(
+      item.title,
+      item.body
+    ) }}
+  {% endfor %}
+{% endmacro %}
 `;
 
 // ------------------------------------------------------------------ settings
