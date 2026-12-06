@@ -23,16 +23,16 @@ Done (2026-12-01): the Twig `{% %}` / `{{ }}` / `{# #}` backgrounds were extract
 Backgrounds (see "Twig: decided split"); nothing to do here except not adding backgrounds.
 Done (2026-12-04): this code replaced Twig Arcs in the Twig Arcs repo (see the top); build, tests and `verifyPlugin`
 pass there.
+Done (2026-12-06): the Twig adapter (see "Twig adapter (`twig/TwigBlocks.java`)" below); plugin.xml description,
+README and change notes mention Twig. Not yet tried in the real IDE.
 
-1. **Twig adapter** (decided 2026-11-30, see "Twig: decided split"): port Twig Arcs' block detection into a Twig
-   adapter here (`twig/`, optional `<depends>com.jetbrains.twig</depends>` + `codeblockarcs-twig.xml`), with tests
-   ported from the Twig Arcs behaviour. The Twig Arcs code is at tag `TWIG_ARCS_FINAL`
-   (`src/main/java/io/github/donquixote/twigarcs/TwigArcsHighlighter.java`): read it with `git show`, or check the tag
-   out next to this one with `git worktree add ../twig-arcs-final TWIG_ARCS_FINAL`.
-   Then mention Twig in the plugin.xml description, README and change notes (search term "Twig"; the description
-   no longer points to "Twig Arcs").
-2. **Icon** before the first release: still a copy of Twig Arcs' (placeholder).
-3. **GitHub**: push the tag `TWIG_ARCS_FINAL` (`main` is pushed to the new repo `phpstorm-code-block-arcs`, which
+1. **Try Twig in the real IDE** (with Twig Arcs uninstalled), e.g. on Drupal templates and Twig Arcs' sample
+   (`git show TWIG_ARCS_FINAL:docs/showcase.html.twig`).
+2. **Missing start / end tag** (user idea 2026-12-06, a separate commit for all languages): instead of no arc for a
+   block whose end (or start) is missing while typing, e.g. an arc that continues as a vertical line to the bottom
+   (or top). Now: no arc (PHP: incomplete code gives no block; Twig: no end tag, no block).
+3. **Icon** before the first release: still a copy of Twig Arcs' (placeholder).
+4. **GitHub**: push the tag `TWIG_ARCS_FINAL` (`main` is pushed to the new repo `phpstorm-code-block-arcs`, which
    continues Twig Arcs' history because the engine was copied from `TwigArcsHighlighter`). Decide what happens to the
    old repo `phpstorm-twig-arcs` (created as a new repo instead of renaming it).
 
@@ -259,6 +259,28 @@ rejected before; "shell" means a terminal), Menorah (religious / national symbol
   language-specific options under that language's heading), `CodeBlockArcsColors` /
   `CodeBlockArcsColorSettingsPage` (Editor → Color Scheme → Code Block Arcs).
 
+## Twig adapter (`twig/TwigBlocks.java`, 2026-12-06)
+
+Ported from Twig Arcs' `walk` / `toBlock` / `collectBlockTags` / `condition` (tag `TWIG_ARCS_FINAL`); Twig Arcs had
+no tests, so `TwigBlocksTest` (detection) and `CodeBlockArcsHighlighterTwigTest` (engine with Twig samples) are new,
+written from its documented behaviour. Only the Twig PSI (`getViewProvider().getPsi(TwigLanguage.INSTANCE)`) is used.
+PSI shape: `IF_STATEMENT`: `IF_TAG`, content, `ELSEIF_STATEMENT` (`ELSEIF_TAG`, content, and the *following*
+elseif / else statements nested inside it), `ELSE_STATEMENT`, `ENDIF_TAG`; `for ... else` the same; other statements:
+opening tag, content, structural end tag. A block = an element whose first child is a tag (composite starting with
+`STATEMENT_BLOCK_START`) and that ends with a structural end tag (`TwigTag.isStructural()`, name `end...`); no end tag
+(incomplete code) = no block. **Tags the Twig plugin doesn't know by name** (`apply`, `cache`, `guard`, Drupal `trans`,
+project tags; verified 2026-12-06): the Twig parser pairs any `{% x %}` with a later `{% endx %}` into a generic
+`TWIG_STATEMENT` (debug name `TWIG_STATEMENT_TAG`) with the in-between tags as children (generic `TAG` type, or
+`ELSE_TAG`); `genericBlock()` makes a block of it. Branch tags inside: `else` / `elseif` and the names in
+`MIDDLE_TAGS` (`plural`); other tags inside are content (can't tell a branch tag from a single tag without the tag's
+PHP token parser). An unpaired unknown tag is a single `TAG`. Tags = whole `{% %}` tags = highlights; anchors = tag starts; `fallsThrough` null (also
+`for ... else`: exclusive). Kinds: `IF_STATEMENT` CONDITIONAL (an if / elseif without condition → OTHER),
+`FOR_STATEMENT` LOOP, `MACRO_STATEMENT` SCOPE, rest OTHER (`block`, `embed`, `set ... endset`, `with`, ...).
+Conditions: text after the tag name up to `%}`, whitespace-normalized, outer parentheses removed, `not X` a negation
+only if X is a single operand; variables = all word tokens (incl. `and`, `is`: harmless). Assignments: `SET_TAG`,
+`{% set a, b = ... %}` gives both. Comments: `COMMENT_BLOCK`. Single-line blocks (first and last tag on one line) get
+no arc, like PHP (user decision 2026-12-06; Twig Arcs drew them). Settings id `twig`, file type `TwigFileType`.
+
 ## PHP adapter (`php/PhpBlocks.java`)
 
 Kinds: `If` CONDITIONAL, loops LOOP, `Function` and `PhpClass` SCOPE, try/switch/match OTHER. Conditions: `getCondition()` with
@@ -309,7 +331,7 @@ Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi
 - PhpStorm **2026.1.4** (build PS-261.26222.71), Linux (Fedora, KDE, Wayland), new UI. Drupal is a main use case
   (Drupal coding standard: `}` and `else {` on separate lines, handled via anchors).
 - Build: Gradle 9.9.2 wrapper, IntelliJ Platform Gradle Plugin 2.20.1 (settings plugin), Java toolchain 21,
-  `phpstorm("2026.1.4")`, `bundledPlugin("com.jetbrains.php")`, `testFramework(Platform)` + JUnit 4,
+  `phpstorm("2026.1.4")`, `bundledPlugin("com.jetbrains.php")` + `("com.jetbrains.twig")`, `testFramework(Platform)` + JUnit 4,
   `sinceBuild = 261`, no `untilBuild`.
 - yolobox: the image had no JDK; `sudo apt-get install -y openjdk-21-jdk-headless` made Gradle work. The PhpStorm
   download is cached in `~/.gradle` (shared with Twig Arcs).
@@ -323,6 +345,8 @@ Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi
 - **Remaining open questions**: see "Open questions (next session)" at the top.
 - Tried in the real IDE by the user 2026-11-30: looks good (not every case checked).
 - In git since 2026-12-04: replaced Twig Arcs in its repo (see the top).
+- Twig adapter added 2026-12-06: `./gradlew test` passes (73 tests: the 57 above + `TwigBlocksTest` 10 +
+  `CodeBlockArcsHighlighterTwigTest` 6), `buildPlugin` and `verifyPlugin` (compatible) too. Not yet tried in the IDE.
 
 ## Possible future work
 
@@ -339,12 +363,17 @@ Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi
   `CodeBlockArcsEditorListener`, `CodeBlockArcsColors`, `CodeBlockArcsColorSettingsPage`, `CodeBlockArcsSettings`,
   `CodeBlockArcsConfigurable`.
 - `src/main/java/io/github/donquixote/codeblockarcs/php/`: `PhpArcsLanguage` (adapter), `PhpBlocks` (PSI → blocks).
-- `src/main/resources/META-INF/plugin.xml` (extension point, optional PHP dependency), `codeblockarcs-php.xml`
-  (PHP adapter registration), `pluginIcon.svg` (placeholder).
+- `src/main/java/io/github/donquixote/codeblockarcs/twig/`: `TwigArcsLanguage` (adapter), `TwigBlocks` (PSI → blocks);
+  registered in `codeblockarcs-twig.xml` (optional `<depends>com.jetbrains.twig</depends>`).
+- `src/main/resources/META-INF/plugin.xml` (extension point, optional PHP and Twig dependencies), `codeblockarcs-php.xml`
+  / `codeblockarcs-twig.xml` (adapter registration), `pluginIcon.svg` (placeholder).
 - `src/main/resources/colorSchemes/CodeBlockArcs{Default,Darcula}.xml`: default `MATCHED_CONDITION` background.
 - `src/test/java/io/github/donquixote/codeblockarcs/php/PhpBlocksTest.java`: expected tags, highlights, conditions,
   assignments per sample. `src/test/java/io/github/donquixote/codeblockarcs/CodeBlockArcsHighlighterTest.java`: engine
   behaviour with `<caret>` samples.
+- `src/test/java/io/github/donquixote/codeblockarcs/twig/TwigBlocksTest.java` (Twig tags, kinds, conditions,
+  assignments) and `src/test/java/io/github/donquixote/codeblockarcs/CodeBlockArcsHighlighterTwigTest.java` (engine
+  with Twig samples; in the engine's package because `describe` is package-private).
 - `prototype/index.html` (defaults follow the decisions above; settings stored under `codeBlockArcsPrototype2`):
   standalone browser mockup (canvas) of editor + gutter for trying visual variants before
   porting them (live settings, exported as JSON; edited sample and settings kept in localStorage). A select above the

@@ -19,8 +19,9 @@ dependencies {
     intellijPlatform {
         // Compile against the PhpStorm version you run. The first build downloads it (~1 GB).
         phpstorm("2026.1.4")
-        // Optional dependency (see plugin.xml): the PHP support only loads when the PHP plugin is installed.
+        // Optional dependencies (see plugin.xml): each language's support only loads when its plugin is installed.
         bundledPlugin("com.jetbrains.php")
+        bundledPlugin("com.jetbrains.twig")
         testFramework(TestFrameworkType.Platform)
     }
     testImplementation("junit:junit:4.13.2")

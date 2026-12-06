@@ -6,10 +6,14 @@
 
     <description><![CDATA[
     <p>Shows the block structure of your code as dotted arcs left of the code, one arc per branch, and greys out the
-    branches that cannot run together with the line under the caret. Currently for PHP (including templates with
-    the alternative syntax <code>if (...): ... endif;</code>).</p>
+    branches that cannot run together with the line under the caret. For PHP (including templates with
+    the alternative syntax <code>if (...): ... endif;</code>) and Twig templates (<code>{% if %}</code>,
+    <code>{% for %}</code>, <code>{% block %}</code>, <code>{% macro %}</code>, ...: every tag with an end tag, also
+    Drupal's <code>{% trans %}</code> and your project's own tags; the HTML around the tags is ignored, so Twig and
+    HTML blocks may interleave).</p>
     <ul>
-      <li><b>Arcs for every block:</b> if/elseif/else, switch cases, try/catch/finally, loops, functions. One arc per
+      <li><b>Arcs for every block:</b> if/elseif/else, switch cases, try/catch/finally, loops, functions; in Twig
+          every tag with an end tag. One arc per
           branch, so if/elseif/else reads like an inverted "3". The arcs use the indentation and the gutter, and
           nest.</li>
       <li><b>Branch highlighting:</b> put the caret in a branch and it turns green; the branches that cannot run
@@ -17,18 +21,20 @@
           condition are decided too.</li>
       <li><b>Matching keyword highlighting:</b> with the caret on a block's header or end, all its keywords and
           braces are highlighted (<code>if</code>, <code>{</code>, <code>}</code>, <code>else</code>, ...), also when
-          the <code>{</code> sits at the end of a long line.</li>
+          the <code>{</code> sits at the end of a long line. In Twig: all tags of the block
+          (<code>{% if %}</code>, <code>{% else %}</code>, <code>{% endif %}</code>).</li>
     </ul>
     <p>Colors: <i>Settings | Editor | Color Scheme | Code Block Arcs</i>. Languages can be switched off in
     <i>Settings | Editor | Code Block Arcs</i>. Folding is not touched.</p>
     ]]></description>
 
     <change-notes><![CDATA[
-    <p>0.1.0: first version, PHP.</p>
+    <p>0.1.0: first version, PHP and Twig.</p>
     ]]></change-notes>
 
     <depends>com.intellij.modules.platform</depends>
     <depends optional="true" config-file="codeblockarcs-php.xml">com.jetbrains.php</depends>
+    <depends optional="true" config-file="codeblockarcs-twig.xml">com.jetbrains.twig</depends>
 
     <extensionPoints>
         <extensionPoint qualifiedName="io.github.donquixote.codeblockarcs.language"

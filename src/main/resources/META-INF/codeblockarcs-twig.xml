@@ -1,0 +1,6 @@
+<!-- Loaded only when the Twig plugin is installed (optional dependency in plugin.xml). -->
+<idea-plugin>
+    <extensions defaultExtensionNs="io.github.donquixote.codeblockarcs">
+        <language implementation="io.github.donquixote.codeblockarcs.twig.TwigArcsLanguage"/>
+    </extensions>
+</idea-plugin>

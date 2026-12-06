@@ -1,0 +1,134 @@
+package io.github.donquixote.codeblockarcs;
+
+import com.intellij.openapi.editor.Document;
+import com.intellij.psi.PsiFile;
+import com.intellij.testFramework.fixtures.BasePlatformTestCase;
+import io.github.donquixote.codeblockarcs.twig.TwigArcsLanguage;
+
+/**
+ * Engine behaviour (branch states, inference, matching) driven through the Twig adapter, following Twig Arcs'
+ * documented behaviour. Format as in {@link CodeBlockArcsHighlighterTest}.
+ */
+public class CodeBlockArcsHighlighterTwigTest extends BasePlatformTestCase {
+
+    public void testCaretBranchAndExcluded() {
+        assertStates("""
+                {% if a %}
+                  a
+                {% elseif b %}
+                  <caret>b
+                {% else %}
+                  c
+                {% endif %}
+                """, """
+                1: EXCLUDED ACTIVE EXCLUDED
+                matched:
+                conditions:""");
+    }
+
+    public void testMatchedOnElseTag() {
+        assertStates("""
+                {% if a %}
+                  a
+                {% el<caret>se %}
+                  b
+                {% endif %}
+                """, """
+                1: EXCLUDED ACTIVE
+                matched: {% if a %} {% else %} {% endif %}
+                conditions:""");
+    }
+
+    public void testSameConditionInferred() {
+        assertStates("""
+                {% if a %}
+                  <caret>x
+                {% endif %}
+                {% if a %}
+                  y
+                {% else %}
+                  z
+                {% endif %}
+                {% if not a %}
+                  w
+                {% endif %}
+                {% if b %}
+                  {% if a %}
+                    v
+                  {% endif %}
+                {% endif %}
+                """, """
+                1: ACTIVE
+                4: ACTIVE EXCLUDED
+                9: EXCLUDED
+                12: -
+                13: INFERRED
+                matched:
+                conditions: [a] [a] [a] [not a] [a] [a]""");
+    }
+
+    public void testSetStopsInference() {
+        assertStates("""
+                {% if a %}
+                  <caret>x
+                {% endif %}
+                {% set a = false %}
+                {% if a %}
+                  y
+                {% endif %}
+                """, """
+                1: ACTIVE
+                5: -
+                matched:
+                conditions:""");
+    }
+
+    public void testLoopAndMacroNotInferred() {
+        assertStates("""
+                {% if a %}
+                  <caret>x
+                {% endif %}
+                {% for i in items %}
+                  {% if a %}
+                    y
+                  {% endif %}
+                {% endfor %}
+                {% macro m() %}
+                  {% if a %}
+                    z
+                  {% endif %}
+                {% endmacro %}
+                """, """
+                1: ACTIVE
+                4: -
+                5: -
+                9: -
+                10: -
+                matched:
+                conditions:""");
+    }
+
+    public void testUnreachableInsideExcluded() {
+        assertStates("""
+                {% if a %}
+                  <caret>x
+                {% else %}
+                  {% for i in items %}
+                    y
+                  {% endfor %}
+                {% endif %}
+                """, """
+                1: ACTIVE EXCLUDED
+                4: EXCLUDED
+                matched:
+                conditions:""");
+    }
+
+    private void assertStates(String twig, String expected) {
+        PsiFile file = myFixture.configureByText("test.html.twig", twig);
+        int offset = myFixture.getCaretOffset();
+        Document document = myFixture.getEditor().getDocument();
+        TwigArcsLanguage language = new TwigArcsLanguage();
+        assertEquals(expected, CodeBlockArcsHighlighter.describe(language, language.root(file), document, offset));
+    }
+}

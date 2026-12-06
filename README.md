@@ -2,11 +2,14 @@ _Note: This is totally vibe-coded (Claude), and will continue to be. Use at your
 
 # Code Block Arcs
 
-A plugin for PhpStorm (and other JetBrains IDEs with the PHP plugin) that shows the block structure of
+A plugin for PhpStorm (and other JetBrains IDEs with the PHP or Twig plugin) that shows the block structure of
 code as dotted arcs left of the code, and which branch of an `if` / `elseif` / `else` the code under the caret is in.
-Currently for PHP, including templates with the alternative syntax (`<?php if ($a): ?> ... <?php endif; ?>`).
+For PHP, including templates with the alternative syntax (`<?php if ($a): ?> ... <?php endif; ?>`), and for Twig
+templates (`{% if %}`, `{% for %}`, `{% block %}`, `{% macro %}`, `{% apply %}`, ...: every tag with an end tag,
+also tags from Drupal, Symfony or your own project, like `{% trans %}`). In Twig only the Twig tags count, so Twig and
+HTML blocks may interleave (`{% if a %}<div class="a">{% else %}<div class="b">{% endif %}` on separate lines).
 
-Twig support is planned. For backgrounds on Twig's `{% %}`, `{{ }}` and `{# #}` tags, see
+For backgrounds on Twig's `{% %}`, `{{ }}` and `{# #}` tags, see
 [Twig Tag Backgrounds](https://plugins.jetbrains.com/plugin/36828-twig-tag-backgrounds).
 
 ## Features
@@ -22,10 +25,12 @@ Twig support is planned. For backgrounds on Twig's `{% %}`, `{{ }}` and `{# #}` 
 - **Same condition elsewhere:** other `if` blocks with the same condition are decided too. Branches that cannot run
   together with the caret's line turn red; branches that are taken turn green, or alternate green/blue if it is
   unknown whether the code gets there (e.g. inside another, undecided `if`). The condition texts that decided it are
-  highlighted. Respects `!`, assignments of the condition's variables in between, loops and functions.
+  highlighted. Respects `!` / `not`, assignments of the condition's variables in between (`{% set %}` in Twig),
+  loops and functions (Twig: macros).
 - **Matching keywords:** with the caret on the header or end of a block (e.g. anywhere in `if (...) {`, or on `}`),
   all its keywords and braces are highlighted: `if`, `{`, `}`, `elseif`, `{`, `}`, `else`, `{`, `}` (alternative
-  syntax: `if`, `:`, `else`, `:`, `endif`). Useful when the `{` sits at the end of a long line.
+  syntax: `if`, `:`, `else`, `:`, `endif`). Useful when the `{` sits at the end of a long line. In Twig the whole
+  tags are highlighted: `{% if a %}`, `{% else %}`, `{% endif %}`.
 
 - **Joints:** where a branch ends on another line than the next starts (Drupal-style `}` / `else`), a small
   counter arc joins the two arcs. Switch case groups and match arms can be joined the same way (setting).
@@ -48,7 +53,7 @@ Folding is not touched.
 Requirements: JDK 21 (or let Gradle download one), internet access.
 
 ```sh
-./gradlew test           # PHP block detection + engine (states, inference, matching)
+./gradlew test           # PHP and Twig block detection + engine (states, inference, matching)
 ./gradlew buildPlugin    # → build/distributions/codeblockarcs-<version>.zip
 ./gradlew runIde         # try it in a separate sandbox PhpStorm
 ./gradlew verifyPlugin   # check compatibility against real IDE builds

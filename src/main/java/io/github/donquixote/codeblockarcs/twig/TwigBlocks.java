@@ -1,0 +1,357 @@
+package io.github.donquixote.codeblockarcs.twig;
+
+import com.intellij.lang.ASTNode;
+import com.intellij.openapi.progress.ProcessCanceledException;
+import com.intellij.openapi.util.TextRange;
+import com.intellij.psi.PsiElement;
+import com.intellij.psi.PsiFile;
+import com.intellij.psi.tree.IElementType;
+import com.jetbrains.twig.TwigTokenTypes;
+import com.jetbrains.twig.elements.TwigElementTypes;
+import com.jetbrains.twig.elements.TwigTag;
+import io.github.donquixote.codeblockarcs.ArcsAssignment;
+import io.github.donquixote.codeblockarcs.ArcsBlock;
+import io.github.donquixote.codeblockarcs.ArcsBlock.Kind;
+import io.github.donquixote.codeblockarcs.ArcsCondition;
+import io.github.donquixote.codeblockarcs.ArcsStructure;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Finds Twig blocks (ported from Twig Arcs' {@code TwigArcsHighlighter}, tag {@code TWIG_ARCS_FINAL}).
+ *
+ * <p>Twig PSI shape (from the Twig plugin's {@code TwigBlockStatements}):
+ * <pre>
+ * IF_STATEMENT
+ *   IF_TAG, content,
+ *   ELSEIF_STATEMENT (ELSEIF_TAG, content, [further ELSEIF_STATEMENT / ELSE_STATEMENT nested here]),
+ *   ELSE_STATEMENT (ELSE_TAG, content),
+ *   ENDIF_TAG
+ * </pre>
+ * {@code for ... else} is built the same way. Other statements ({@code block}, {@code macro}, {@code embed},
+ * {@code set ... endset}, ...): opening tag, content, structural end tag. A block is an element whose first child is
+ * a tag and which has at least one more block tag (else / elseif or a structural end tag); single tags like
+ * {@code {% set x = 1 %}} or {@code {% include %}} are not blocks.
+ *
+ * <p>Tags the Twig plugin doesn't know by name ({@code apply}, {@code cache}, {@code guard}, Drupal's {@code trans},
+ * a project's own tags): the Twig parser pairs any {@code {% x %}} with a later {@code {% endx %}} into a generic
+ * {@code TWIG_STATEMENT} element (Twig's convention: a block tag ends with {@code end<name>}), with the tags in
+ * between as its children. Branch tags inside it: {@code else} / {@code elseif}, and the names in
+ * {@link #MIDDLE_TAGS}; any other tag inside is content (it may be a single tag like {@code {% include %}}).
+ *
+ * <p>Blocks whose first and last tag are on one line get no arc.
+ *
+ * <p>Tags the Twig plugin doesn't know by name ({@code apply}, {@code cache}, {@code guard}, Drupal's {@code trans},
+ * a project's own tags): the Twig parser pairs any {@code {% x %}} with a later {@code {% endx %}} into a generic
+ * {@code TWIG_STATEMENT} element (Twig's convention: a block tag ends with {@code end<name>}), with the tags in
+ * between as its children. Branch tags inside it: {@code else} / {@code elseif}, and the names in
+ * {@link #MIDDLE_TAGS}; any other tag inside is content (it may be a single tag like {@code {% include %}}).
+ *
+ * <p>Blocks whose first and last tag are on one line get no arc.
+ *
+ * <p>Tags = the whole {@code {% ... %}} tags; they are also the matching highlight. Kinds: {@code if} CONDITIONAL,
+ * {@code for} LOOP, {@code macro} SCOPE, anything else OTHER. Conditions: the text between the tag name and
+ * {@code %}}, whitespace-normalized, outer parentheses removed; {@code not X} is a negation only if X is a single
+ * operand ({@code not a and b} is {@code (not a) and b}: kept opaque); variables = its word tokens. Assignments:
+ * {@code {% set a %}} and {@code {% set a, b = ... %}}. Comments: {@code {# #}}.
+ */
+final class TwigBlocks {
+
+    private static final Pattern SET_NAMES = Pattern.compile("^\\{%-?~?\\s*set\\s+(\\w+(?:\\s*,\\s*\\w+)*)");
+    private static final Pattern WORD = Pattern.compile("[A-Za-z_]\\w*");
+
+    /**
+     * Branch tags of tags unknown to the Twig plugin, by name: Drupal's {@code {% trans %} ... {% plural n %} ...
+     * {% endtrans %}}. Twig itself can't tell a branch tag from a single tag inside a block without the PHP class that
+     * parses the tag (its token parser), so these are listed here.
+     */
+    private static final Set<String> MIDDLE_TAGS = Set.of("plural");
+
+    private TwigBlocks() {
+    }
+
+    static ArcsStructure collect(PsiFile root) {
+        List<ArcsBlock> blocks = new ArrayList<>();
+        List<ArcsAssignment> assignments = new ArrayList<>();
+        List<TextRange> comments = new ArrayList<>();
+        walk(root, blocks, assignments, comments);
+        return new ArcsStructure(blocks, assignments, comments);
+    }
+
+    private static void walk(PsiElement parent, List<ArcsBlock> blocks, List<ArcsAssignment> assignments,
+                             List<TextRange> comments) {
+        for (PsiElement c = parent.getFirstChild(); c != null; c = c.getNextSibling()) {
+            if (c.getFirstChild() == null) {
+                continue; // leaf
+            }
+            IElementType type = c.getNode().getElementType();
+            if (type == TwigElementTypes.COMMENT_BLOCK) {
+                comments.add(c.getTextRange());
+            } else if (type == TwigElementTypes.SET_TAG) {
+                Matcher m = SET_NAMES.matcher(c.getText());
+                if (m.find()) {
+                    for (String name : m.group(1).split("\\s*,\\s*")) {
+                        assignments.add(new ArcsAssignment(c.getTextRange().getStartOffset(), name));
+                    }
+                }
+            }
+            try {
+                ArcsBlock block = type == TwigElementTypes.TWIG_STATEMENT ? genericBlock(c) : toBlock(c);
+                if (block != null && !singleLine(c, block)) {
+                    blocks.add(block);
+                }
+            } catch (RuntimeException ex) {
+                if (ex instanceof ProcessCanceledException pce) {
+                    throw pce;
+                }
+                // Unexpected PSI shape: no arc for this construct rather than none for the file.
+            }
+            walk(c, blocks, assignments, comments);
+        }
+    }
+
+    /** A tag is a composite element starting with the "{%" token. */
+    private static boolean isTag(@NotNull PsiElement e) {
+        ASTNode node = e.getNode();
+        if (node == null) {
+            return false;
+        }
+        ASTNode first = node.getFirstChildNode();
+        return first != null && first.getElementType() == TwigTokenTypes.STATEMENT_BLOCK_START;
+    }
+
+    /** ELSE_STATEMENT / ELSEIF_STATEMENT: an else/elseif tag plus the content of that branch. */
+    private static boolean isBranchStatement(@NotNull PsiElement e) {
+        IElementType type = e.getNode() == null ? null : e.getNode().getElementType();
+        return type == TwigElementTypes.ELSE_STATEMENT || type == TwigElementTypes.ELSEIF_STATEMENT;
+    }
+
+    /** Structural end tag, e.g. {% endif %}. Content tags like {% include %} are not. */
+    private static boolean isEndTag(@NotNull PsiElement e) {
+        return isTag(e)
+                && e.getNode().getElementType() instanceof TwigTag tag
+                && tag.isStructural()
+                && tag.getTagName().startsWith("end");
+    }
+
+    private static @Nullable ArcsBlock toBlock(@NotNull PsiElement e) {
+        if (e instanceof PsiFile || isTag(e) || isBranchStatement(e)) {
+            return null;
+        }
+        PsiElement opener = e.getFirstChild();
+        if (opener == null || !isTag(opener)) {
+            return null;
+        }
+        List<TextRange> tags = new ArrayList<>();
+        List<PsiElement> tagElements = new ArrayList<>();
+        tags.add(opener.getTextRange());
+        tagElements.add(opener);
+        collectBlockTags(opener.getNextSibling(), tags, tagElements);
+        if (tags.size() < 2 || !isEndTag(tagElements.get(tagElements.size() - 1))) {
+            return null; // no end tag (incomplete code)
+        }
+        return block(e, tags, tagElements);
+    }
+
+    /** A {@code TWIG_STATEMENT}: {@code {% x %}} ... {@code {% endx %}} of a tag the Twig plugin doesn't know by name. */
+    private static @Nullable ArcsBlock genericBlock(@NotNull PsiElement e) {
+        PsiElement opener = e.getFirstChild();
+        String name = opener == null || !isTag(opener) ? null : tagName(opener);
+        if (name == null) {
+            return null;
+        }
+        List<TextRange> tags = new ArrayList<>();
+        List<PsiElement> tagElements = new ArrayList<>();
+        tags.add(opener.getTextRange());
+        tagElements.add(opener);
+        boolean ended = false;
+        for (PsiElement c = opener.getNextSibling(); c != null; c = c.getNextSibling()) {
+            if (!isTag(c)) {
+                continue;
+            }
+            IElementType type = c.getNode().getElementType();
+            String n = tagName(c);
+            if (("end" + name).equals(n)) {
+                tags.add(c.getTextRange());
+                tagElements.add(c);
+                ended = true;
+                break;
+            }
+            if (type == TwigElementTypes.ELSE_TAG || type == TwigElementTypes.ELSEIF_TAG || MIDDLE_TAGS.contains(n)) {
+                tags.add(c.getTextRange());
+                tagElements.add(c);
+            }
+        }
+        return ended ? block(e, tags, tagElements) : null;
+    }
+
+    private static @Nullable String tagName(@NotNull PsiElement tag) {
+        for (ASTNode n = tag.getNode().getFirstChildNode(); n != null; n = n.getTreeNext()) {
+            if (n.getElementType() == TwigTokenTypes.TAG_NAME) {
+                return n.getText();
+            }
+        }
+        return null;
+    }
+
+    /** Whether the first and the last tag start on the same line. */
+    private static boolean singleLine(PsiElement e, ArcsBlock block) {
+        CharSequence text = e.getContainingFile().getViewProvider().getContents();
+        int from = block.anchors()[0];
+        int to = block.anchors()[block.anchors().length - 1];
+        for (int i = from; i < to && i < text.length(); i++) {
+            if (text.charAt(i) == '\n') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static ArcsBlock block(PsiElement e, List<TextRange> tags, List<PsiElement> tagElements) {
+        IElementType type = e.getNode().getElementType();
+        Kind kind = type == TwigElementTypes.IF_STATEMENT ? Kind.CONDITIONAL
+                : type == TwigElementTypes.FOR_STATEMENT ? Kind.LOOP
+                : type == TwigElementTypes.MACRO_STATEMENT ? Kind.SCOPE
+                : Kind.OTHER;
+        List<ArcsCondition> conditions = null;
+        if (kind == Kind.CONDITIONAL) {
+            conditions = new ArrayList<>();
+            for (int i = 0; i < tags.size() - 1; i++) {
+                PsiElement tag = tagElements.get(i);
+                ArcsCondition c = condition(tag);
+                if (c == null && tag.getNode().getElementType() != TwigElementTypes.ELSE_TAG) {
+                    conditions = null; // if / elseif without a condition (broken code)
+                    kind = Kind.OTHER;
+                    break;
+                }
+                conditions.add(c);
+            }
+        }
+        int[] anchors = tags.stream().mapToInt(TextRange::getStartOffset).toArray();
+        TextRange range = e.getTextRange();
+        for (TextRange t : tags) {
+            range = range.union(t);
+        }
+        return new ArcsBlock(range, kind, tags, anchors, null, null, null, conditions, List.copyOf(tags));
+    }
+
+    /**
+     * Adds the else/elseif tags and the end tag found among {@code first} and its next siblings, in document order.
+     * Branch statements can be nested: the Twig parser ends an ELSEIF_STATEMENT only at the end tag, so in
+     * if/elseif/elseif/else the following elseif and else statements are children of the first ELSEIF_STATEMENT.
+     */
+    private static void collectBlockTags(@Nullable PsiElement first, List<TextRange> tags, List<PsiElement> elements) {
+        for (PsiElement child = first; child != null; child = child.getNextSibling()) {
+            if (isBranchStatement(child) && child.getFirstChild() != null && isTag(child.getFirstChild())) {
+                PsiElement tag = child.getFirstChild();
+                tags.add(tag.getTextRange());
+                elements.add(tag);
+                collectBlockTags(tag.getNextSibling(), tags, elements);
+            } else if (isEndTag(child)) {
+                tags.add(child.getTextRange());
+                elements.add(child);
+            }
+        }
+    }
+
+    /** Condition of an if/elseif tag: the text between the tag name and "%}", normalized; null for other tags. */
+    static @Nullable ArcsCondition condition(@NotNull PsiElement tag) {
+        IElementType type = tag.getNode().getElementType();
+        if (type != TwigElementTypes.IF_TAG && type != TwigElementTypes.ELSEIF_TAG) {
+            return null;
+        }
+        int start = -1;
+        int end = -1;
+        boolean afterName = false;
+        for (ASTNode n = tag.getNode().getFirstChildNode(); n != null; n = n.getTreeNext()) {
+            IElementType t = n.getElementType();
+            if (t == TwigTokenTypes.TAG_NAME) {
+                afterName = true;
+            } else if (t == TwigTokenTypes.STATEMENT_BLOCK_END) {
+                break;
+            } else if (afterName && !n.getText().isBlank()) {
+                if (start < 0) {
+                    start = n.getStartOffset();
+                }
+                end = n.getStartOffset() + n.getTextLength();
+            }
+        }
+        if (start < 0) {
+            return null;
+        }
+        TextRange range = new TextRange(start, end);
+        String text = range.substring(tag.getContainingFile().getText()).trim().replaceAll("\\s+", " ");
+        boolean negated = false;
+        text = stripParens(text);
+        while (text.startsWith("not ")) {
+            String rest = text.substring(4).trim();
+            String operand = rest;
+            while (operand.startsWith("not ")) {
+                operand = operand.substring(4).trim();
+            }
+            if (!isSingleOperand(operand)) {
+                break; // "not a and b" is "(not a) and b": keep it as an opaque condition
+            }
+            negated = !negated;
+            text = stripParens(rest);
+        }
+        Set<String> variables = new LinkedHashSet<>();
+        Matcher m = WORD.matcher(text);
+        while (m.find()) {
+            variables.add(m.group());
+        }
+        return new ArcsCondition(text, negated, range, variables);
+    }
+
+    /** Removes parentheses that wrap the whole text: "(a and b)" -> "a and b". */
+    private static String stripParens(String s) {
+        while (s.startsWith("(") && s.endsWith(")") && closingParen(s) == s.length() - 1) {
+            s = s.substring(1, s.length() - 1).trim();
+        }
+        return s;
+    }
+
+    /** Index of the parenthesis that closes the one at index 0, or -1. */
+    private static int closingParen(String s) {
+        int depth = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '(') {
+                depth++;
+            } else if (c == ')' && --depth == 0) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** No space outside brackets and quotes, e.g. "user.roles[0]" or "is_granted('ROLE_ADMIN')". */
+    private static boolean isSingleOperand(String s) {
+        int depth = 0;
+        char quote = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (quote != 0) {
+                if (c == quote) {
+                    quote = 0;
+                }
+            } else if (c == '\'' || c == '"') {
+                quote = c;
+            } else if (c == '(' || c == '[' || c == '{') {
+                depth++;
+            } else if (c == ')' || c == ']' || c == '}') {
+                depth--;
+            } else if (c == ' ' && depth == 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+}
