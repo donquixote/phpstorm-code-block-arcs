@@ -25,14 +25,12 @@ Done (2026-12-04): this code replaced Twig Arcs in the Twig Arcs repo (see the t
 pass there.
 Done (2026-12-06): the Twig adapter (see "Twig adapter (`twig/TwigBlocks.java`)" below); plugin.xml description,
 README and change notes mention Twig. Not yet tried in the real IDE.
+Done (2026-12-06): missing start / end tags (see "Missing tags" below). Not yet tried in the real IDE.
 
 1. **Try Twig in the real IDE** (with Twig Arcs uninstalled), e.g. on Drupal templates and Twig Arcs' sample
    (`git show TWIG_ARCS_FINAL:docs/showcase.html.twig`).
-2. **Missing start / end tag** (user idea 2026-12-06, a separate commit for all languages): instead of no arc for a
-   block whose end (or start) is missing while typing, e.g. an arc that continues as a vertical line to the bottom
-   (or top). Now: no arc (PHP: incomplete code gives no block; Twig: no end tag, no block).
-3. **Icon** before the first release: still a copy of Twig Arcs' (placeholder).
-4. **GitHub**: push the tag `TWIG_ARCS_FINAL` (`main` is pushed to the new repo `phpstorm-code-block-arcs`, which
+2. **Icon** before the first release: still a copy of Twig Arcs' (placeholder).
+3. **GitHub**: push the tag `TWIG_ARCS_FINAL` (`main` is pushed to the new repo `phpstorm-code-block-arcs`, which
    continues Twig Arcs' history because the engine was copied from `TwigArcsHighlighter`). Decide what happens to the
    old repo `phpstorm-twig-arcs` (created as a new repo instead of renaming it).
 
@@ -147,6 +145,28 @@ The same visualization as Twig Arcs, for other languages, starting with PHP:
 - Only one plugin may draw arcs in Twig files: Twig Arcs must not be installed next to a Twig-capable Code Block
   Arcs (the user uninstalls Twig Arcs when switching).
 
+## Missing tags (user idea 2026-12-06, in the plugin)
+
+While typing, a block often lacks its end (`if (...) {` without `}`, `{% if %}` without `{% endif %}`) or there is a
+stray end tag (`}`, `endif;`, `{% endif %}`). Instead of no arc: **missing end** = the last branch's curve has its
+top quarter circle and then a vertical line down to the bottom of the line where the block's content ends, open
+there (no closing quarter, no connector); **missing start** = the mirror image, from the top of the line where the
+enclosing content starts down to the stray tag. `ArcsBlock.openStart` / `openEnd` (`withOpen(...)`): the missing tag
+is an empty placeholder tag (anchor = its offset) that has no tag area (the caret there is not "on" a tag, no matching
+highlight; highlights contain only the real tags) and doesn't count for the block's alignment (`blockX`). Engine:
+`outlineOpen`, `y0`/`y1` extended by half a line. Test hook `describeCurveEnds` ("turn" / "open" per end).
+PHP: the parser keeps an unclosed construct (body `{` without `}`, error element "Expected: }"; alternative syntax
+without `endif`) and lets it run to the end of the file; when nested, the inner block takes the outer block's `}`, so
+the outer one is the open one. Placeholder at the end of its content (`contentEnd`, trailing whitespace trimmed). Not
+for switch / match (still no arc). Stray `}` / `endif` = a leaf directly in a `GroupStatement` that it doesn't close
+(`strayBlock`); from the first code of the group statement (after `<?php`) or after the previous stray end tag.
+Twig: the parser builds no statement without an end tag: opening, else and elseif tags become loose children of the
+enclosing statement (`looseTags`). Only tags that always need an end count (`NEEDS_END`, `NEEDS_END_NAMES`;
+`{% block name %}` only without a value): an unclosed `{% trans %}` looks like a single tag otherwise. Loose tags pair
+within a segment of the parent (between its own tags); a loose `{% endx %}` closes a loose `{% x %}` (the parser gives
+up on a block containing a stray end tag, e.g. `{% block %}…{% endif %}…{% endblock %}`), any other `{% end… %}` is
+stray (open start from the first content of the segment).
+
 ## Joints (decided 2026-11-29, in the plugin)
 
 Where a branch ends on another line than the next starts (`}` / `else` in Drupal style, `break;` / `case`, `,` /
@@ -234,7 +254,8 @@ rejected before; "shell" means a terminal), Menorah (religious / national symbol
   above), `fallsThrough` (null = branches exclude each other; else per branch whether it may continue into the next
   one: branches connected to the caret's branch this way are not excluded), `endAnchors` (per tag the line where
   the previous branch's curve ends, for joints), `labels` (per branch its case labels / conditions, for parallel
-  opening arcs), `caseGroups` (switch case groups / match arms: joints only with the setting).
+  opening arcs), `caseGroups` (switch case groups / match arms: joints only with the setting), `openStart` /
+  `openEnd` (missing start / end tag: the first / last tag is an empty placeholder, see "Missing tags").
 - `CodeBlockArcsHighlighter`: language-neutral engine, copied from Twig Arcs' `TwigArcsHighlighter` (painting and
   inference unchanged; Twig PSI and tag backgrounds removed; conditions/scopes/assignments come from the adapter).
   Builds the model (adapter blocks sorted start asc / end desc, parents by containment, pre-order, scope index),
@@ -268,7 +289,7 @@ PSI shape: `IF_STATEMENT`: `IF_TAG`, content, `ELSEIF_STATEMENT` (`ELSEIF_TAG`, 
 elseif / else statements nested inside it), `ELSE_STATEMENT`, `ENDIF_TAG`; `for ... else` the same; other statements:
 opening tag, content, structural end tag. A block = an element whose first child is a tag (composite starting with
 `STATEMENT_BLOCK_START`) and that ends with a structural end tag (`TwigTag.isStructural()`, name `end...`); no end tag
-(incomplete code) = no block. **Tags the Twig plugin doesn't know by name** (`apply`, `cache`, `guard`, Drupal `trans`,
+(incomplete code: see "Missing tags"). **Tags the Twig plugin doesn't know by name** (`apply`, `cache`, `guard`, Drupal `trans`,
 project tags; verified 2026-12-06): the Twig parser pairs any `{% x %}` with a later `{% endx %}` into a generic
 `TWIG_STATEMENT` (debug name `TWIG_STATEMENT_TAG`) with the in-between tags as children (generic `TAG` type, or
 `ELSE_TAG`); `genericBlock()` makes a block of it. Branch tags inside: `else` / `elseif` and the names in
@@ -311,7 +332,7 @@ in a braced `namespace Foo { }` (user rule; one class per file is the norm and i
 keyword through `{`, `}`. Namespaces themselves get no arc. `Function` (functions, methods, closures; abstract
 methods have no body → none).
 Skipped: a single class outside a braced namespace, anonymous classes, namespaces, declare, unbraced bodies (`if ($a) foo();`),
-single-line blocks (anchors of first and last tag on one line), incomplete code.
+single-line blocks (anchors of first and last tag on one line). Incomplete code: see "Missing tags".
 
 Tags: braced syntax: from the `}` closing the previous branch (or the keyword) through the `{`; end tag = last `}`.
 Alternative syntax: keyword through `:`, end tag `endif` through `;`. A `<?php` before / `?>` after on the same
@@ -347,6 +368,7 @@ Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi
 - In git since 2026-12-04: replaced Twig Arcs in its repo (see the top).
 - Twig adapter added 2026-12-06: `./gradlew test` passes (73 tests: the 57 above + `TwigBlocksTest` 10 +
   `CodeBlockArcsHighlighterTwigTest` 6), `buildPlugin` and `verifyPlugin` (compatible) too. Not yet tried in the IDE.
+- Missing tags added 2026-12-06: 85 tests (PHP and Twig detection, curves, caret), `verifyPlugin` compatible.
 
 ## Possible future work
 

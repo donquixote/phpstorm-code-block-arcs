@@ -531,6 +531,66 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
         assertEquals(curves + "\n" + lefts, lefts.get(1), lefts.get(2), 0.01f);
     }
 
+    public void testCurvesMissingEnd() {
+        // the else branch runs to the bottom of its last line (5.00) and stays open there (indented: room for arcs)
+        assertCurves("""
+                <?php
+                        if ($a) {
+                          foo();
+                        } else {
+                          <caret>bar();
+                """, """
+                EXCLUDED 1.50-3.50
+                ACTIVE 3.50-5.00""");
+        assertEquals(List.of("turn-turn", "turn-open"), curveEnds());
+    }
+
+    public void testCurvesMissingStart() {
+        // the stray } comes down from the top of the first code line (1.00), the function closed before it
+        assertCurves("""
+                <?php
+                        function f() {
+                            foo();
+                          }
+                          <caret>bar();
+                        }
+                        baz();
+                """, """
+                ACTIVE 1.00-5.50
+                DEFAULT 1.50-3.50""");
+        assertEquals(List.of("open-turn", "turn-turn"), curveEnds());
+    }
+
+    public void testMissingEndIsNoTag() {
+        // the caret at the end of the unclosed block's content: inside it, but not on a tag
+        assertStates("""
+                <?php
+                if ($a) {
+                  foo();
+                } else {
+                  bar();<caret>
+                """, """
+                2: EXCLUDED ACTIVE
+                matched:
+                conditions:""");
+        assertStates("""
+                <?php
+                if ($a) {
+                  foo();
+                } el<caret>se {
+                  bar();
+                """, """
+                2: EXCLUDED ACTIVE
+                matched: if { } else {
+                conditions:""");
+    }
+
+    private List<String> curveEnds() {
+        PhpArcsLanguage language = new PhpArcsLanguage();
+        return CodeBlockArcsHighlighter.describeCurveEnds(language, language.root(myFixture.getFile()), myFixture.getEditor(),
+                myFixture.getCaretOffset());
+    }
+
     private void assertCurves(String php, String expected) {
         PsiFile file = myFixture.configureByText("test.php", php);
         PhpArcsLanguage language = new PhpArcsLanguage();

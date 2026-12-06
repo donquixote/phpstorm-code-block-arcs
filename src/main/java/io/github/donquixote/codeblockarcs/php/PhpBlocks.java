@@ -83,8 +83,14 @@ import java.util.Set;
  *
  * <p>Skipped: blocks whose branches have no braces and no colon ({@code if ($a) foo();}), single-line blocks
  * ({@code if ($a) { return; }}: brace matching is enough), a single class outside a braced namespace (an arc
- * around the whole file adds nothing), anonymous classes, namespaces, declare. Incomplete code (missing brace)
- * gives no block.
+ * around the whole file adds nothing), anonymous classes, namespaces, declare.
+ *
+ * <p>Missing tags (while typing): a construct whose last body lacks its {@code }} (or {@code endif;} etc.) gives a
+ * block with a missing end ({@link ArcsBlock#openEnd()}; the parser lets it run to the end of the file, or to the
+ * {@code }} of an enclosing block, which then lacks it); its placeholder is at the end of its content. Not for
+ * switch / match. A stray {@code }} or {@code endif;} (a direct child of a group statement that it doesn't close)
+ * gives a block with a missing start ({@link ArcsBlock#openStart()}) from the first code of that group statement,
+ * or after the previous stray one.
  */
 final class PhpBlocks {
 
@@ -127,6 +133,10 @@ final class PhpBlocks {
                         blocks = block == null ? List.of() : List.of(block);
                     } else {
                         blocks = toBlocks(e, attributes);
+                    }
+                    ArcsBlock stray = strayBlock(e);
+                    if (stray != null) {
+                        blocks = List.of(stray);
                     }
                     collectAssignment(e, assignments);
                 } catch (RuntimeException ex) {
@@ -184,7 +194,7 @@ final class PhpBlocks {
                 PhpTokenTypes.kwTRAIT, PhpTokenTypes.kwENUM));
         PsiElement open = firstChild(c, TokenSet.create(PhpTokenTypes.chLBRACE));
         PsiElement close = lastChild(c, PhpTokenTypes.chRBRACE);
-        if (keyword == null || open == null || close == null || close == open) {
+        if (keyword == null || open == null || close == open) {
             return null;
         }
         return declarationBlock(c, keyword, open, close, attributes);
@@ -197,8 +207,21 @@ final class PhpBlocks {
      * (both parts always active together); {@code include} starts the declaration's tag at the first attribute;
      * {@code exclude} leaves them out. An attribute on the declaration's own line is not part of it in either case.
      */
-    private static ArcsBlock declarationBlock(PsiElement construct, PsiElement keyword, PsiElement open, PsiElement close,
-                                              String mode) {
+    private static ArcsBlock declarationBlock(PsiElement construct, PsiElement keyword, PsiElement open,
+                                              @Nullable PsiElement close, String mode) {
+        if (close == null) {
+            // missing }: placeholder end tag at the end of the content
+            int end = contentEnd(construct);
+            ArcsBlock b = declarationBlock(construct, keyword, open, new TextRange(end, end), List.of(keyword.getTextRange(),
+                    open.getTextRange()), mode);
+            return b.withOpen(false, true);
+        }
+        return declarationBlock(construct, keyword, open, close.getTextRange(), List.of(keyword.getTextRange(),
+                open.getTextRange(), close.getTextRange()), mode);
+    }
+
+    private static ArcsBlock declarationBlock(PsiElement construct, PsiElement keyword, PsiElement open, TextRange close,
+                                              List<TextRange> highlights, String mode) {
         CharSequence text = construct.getContainingFile().getViewProvider().getContents();
         int kw = keyword.getTextRange().getStartOffset();
         int kwLine = StringUtil.offsetToLineNumber(text, kw);
@@ -209,22 +232,21 @@ final class PhpBlocks {
             }
         }
         above.sort(Comparator.comparingInt(a -> a.getTextRange().getStartOffset()));
-        List<TextRange> highlights = List.of(keyword.getTextRange(), open.getTextRange(), close.getTextRange());
-        int closeStart = close.getTextRange().getStartOffset();
+        int closeStart = close.getStartOffset();
         if (above.isEmpty() || CodeBlockArcsSettings.ATTRIBUTES_EXCLUDE.equals(mode)) {
-            List<TextRange> tags = List.of(new TextRange(declarationStart(construct, keyword), end(open)), close.getTextRange());
+            List<TextRange> tags = List.of(new TextRange(declarationStart(construct, keyword), end(open)), close);
             return new ArcsBlock(union(construct.getTextRange(), tags), Kind.SCOPE, tags, new int[]{kw, closeStart},
                     null, null, null, null, highlights);
         }
         TextRange first = above.get(0).getTextRange();
         TextRange last = above.get(above.size() - 1).getTextRange();
         if (CodeBlockArcsSettings.ATTRIBUTES_INCLUDE.equals(mode)) {
-            List<TextRange> tags = List.of(new TextRange(first.getStartOffset(), end(open)), close.getTextRange());
+            List<TextRange> tags = List.of(new TextRange(first.getStartOffset(), end(open)), close);
             return new ArcsBlock(union(construct.getTextRange(), tags), Kind.SCOPE, tags,
                     new int[]{first.getStartOffset(), closeStart}, null, null, null, null, highlights);
         }
         List<TextRange> tags = List.of(new TextRange(first.getStartOffset(), last.getEndOffset()),
-                new TextRange(last.getStartOffset(), end(open)), close.getTextRange());
+                new TextRange(last.getStartOffset(), end(open)), close);
         return new ArcsBlock(union(construct.getTextRange(), tags), Kind.SCOPE, tags,
                 new int[]{first.getStartOffset(), kw, closeStart}, new boolean[]{true, false}, null,
                 new boolean[]{true, true}, null, highlights,
@@ -285,10 +307,10 @@ final class PhpBlocks {
     private static @Nullable ArcsBlock functionBlock(PsiElement e, String attributes) {
         PsiElement keyword = firstChild(e, TokenSet.create(PhpTokenTypes.kwFUNCTION));
         GroupStatement body = PsiTreeUtil.getChildOfType(e, GroupStatement.class);
-        if (keyword == null || body == null || !hasBraces(body)) {
+        if (keyword == null || body == null || !hasOpenBrace(body)) {
             return null;
         }
-        return declarationBlock(e, keyword, body.getFirstChild(), body.getLastChild(), attributes);
+        return declarationBlock(e, keyword, body.getFirstChild(), hasBraces(body) ? body.getLastChild() : null, attributes);
     }
 
     private static @Nullable ArcsBlock toBlock(PsiElement e) {
@@ -617,13 +639,22 @@ final class PhpBlocks {
             previousClose = part.body() instanceof GroupStatement g && hasBraces(g) ? g.getLastChild() : null;
         }
         TextRange endTag = endTag(construct, previousClose);
+        boolean openEnd = false;
         if (endTag == null) {
-            return null;
+            if (!unclosed(construct, parts.get(parts.size() - 1))) {
+                return null;
+            }
+            int end = contentEnd(construct); // missing } / endif: placeholder at the end of the content
+            endTag = new TextRange(end, end);
+            openEnd = true;
+            anchors.add(end);
+            endAnchors.add(end);
+        } else {
+            anchors.add(anchorOf(construct, endTag));
+            endAnchors.add(anchorOf(construct, endTag));
+            highlights.add(endHighlight(construct, previousClose));
         }
         tags.add(endTag);
-        anchors.add(anchorOf(construct, endTag));
-        endAnchors.add(anchorOf(construct, endTag));
-        highlights.add(endHighlight(construct, previousClose));
 
         if (kind == Kind.CONDITIONAL) {
             // Every branch but a final else needs a condition; otherwise (broken code) no inference for this block.
@@ -638,7 +669,80 @@ final class PhpBlocks {
         return new ArcsBlock(union(construct.getTextRange(), tags), kind, tags,
                 anchors.stream().mapToInt(Integer::intValue).toArray(), through, alsoActive, alwaysRuns,
                 kind == Kind.CONDITIONAL ? conditions : null, highlights,
-                endAnchors.stream().mapToInt(Integer::intValue).toArray(), null, false);
+                endAnchors.stream().mapToInt(Integer::intValue).toArray(), null, false, false, openEnd);
+    }
+
+    /**
+     * Whether the last branch lacks its end: a body {@code {} without {@code }}, or alternative syntax without its end
+     * keyword ({@code endif}).
+     */
+    private static boolean unclosed(PsiElement construct, Part last) {
+        if (last.body() instanceof GroupStatement g && hasOpenBrace(g)) {
+            return !hasBraces(g);
+        }
+        return firstChild(last.owner(), TokenSet.create(PhpTokenTypes.opCOLON)) != null && firstChild(construct, ALT_END) == null;
+    }
+
+    /** End of the last non-whitespace character of {@code e}. */
+    private static int contentEnd(PsiElement e) {
+        CharSequence text = e.getContainingFile().getViewProvider().getContents();
+        int end = Math.min(e.getTextRange().getEndOffset(), text.length());
+        while (end > e.getTextRange().getStartOffset() && Character.isWhitespace(text.charAt(end - 1))) {
+            end--;
+        }
+        return end;
+    }
+
+    /**
+     * A stray end tag: a {@code }} or alternative syntax end keyword ({@code endif;}) directly in a group statement
+     * that it doesn't close. The block reaches up to the first code of the group statement, or to the previous stray
+     * end tag in it.
+     */
+    private static @Nullable ArcsBlock strayBlock(PsiElement e) {
+        IElementType type = PsiUtilCore.getElementType(e);
+        if (type != PhpTokenTypes.chRBRACE && !ALT_END.contains(type)) {
+            return null;
+        }
+        PsiElement group = e.getParent();
+        if (!(group instanceof GroupStatement g)) {
+            return null;
+        }
+        if (type == PhpTokenTypes.chRBRACE && hasOpenBrace(g) && g.getLastChild() == e) {
+            return null; // closes its group
+        }
+        int start = -1;
+        for (PsiElement c = group.getFirstChild(); c != null && c != e; c = c.getNextSibling()) {
+            IElementType t = PsiUtilCore.getElementType(c);
+            if (t == PhpTokenTypes.chRBRACE || ALT_END.contains(t)) {
+                start = -1; // a previous stray end tag: start after it
+            } else if (start < 0 && !(c instanceof PsiWhiteSpace) && !(c instanceof com.intellij.psi.PsiErrorElement)
+                    && !PhpTokenTypes.tsPHP_OPENING_TAGS.contains(t) && t != PhpTokenTypes.PHP_CLOSING_TAG
+                    && t != PhpTokenTypes.opSEMICOLON && !c.getText().isBlank()
+                    && !(c == group.getFirstChild() && t == PhpTokenTypes.chLBRACE)) {
+                start = c.getTextRange().getStartOffset();
+            }
+        }
+        if (start < 0) {
+            return null;
+        }
+        int tagStart = start(e);
+        TextRange tag = endTag(e);
+        List<TextRange> tags = List.of(new TextRange(start, start), new TextRange(tagStart, tag.getEndOffset()));
+        return new ArcsBlock(new TextRange(start, tag.getEndOffset()), Kind.OTHER, tags,
+                new int[]{start, e.getTextRange().getStartOffset()}, null, null, null, null, List.of(e.getTextRange()))
+                .withOpen(true, false);
+    }
+
+    /** A stray {@code }}, or an end keyword with its {@code ;} and a following {@code ?>} on the same line. */
+    private static TextRange endTag(PsiElement keyword) {
+        if (PsiUtilCore.getElementType(keyword) == PhpTokenTypes.chRBRACE) {
+            return keyword.getTextRange();
+        }
+        PsiElement next = nextCode(keyword);
+        if (next != null && PsiUtilCore.getElementType(next) == PhpTokenTypes.opSEMICOLON) {
+            return new TextRange(keyword.getTextRange().getStartOffset(), end(next));
+        }
+        return new TextRange(keyword.getTextRange().getStartOffset(), end(keyword));
     }
 
     /** What to highlight of the end tag: the closing brace, or the alternative syntax end keyword. */
@@ -715,14 +819,19 @@ final class PhpBlocks {
 
     /** The {@code {} of a braced body, or the {@code :} of alternative syntax (a direct child of the owner). */
     private static @Nullable PsiElement opener(PsiElement owner, @Nullable PsiElement body) {
-        if (body instanceof GroupStatement g && hasBraces(g)) {
-            return g.getFirstChild();
+        if (body instanceof GroupStatement g && hasOpenBrace(g)) {
+            return g.getFirstChild(); // also without its } (incomplete code: missing end)
         }
         return firstChild(owner, TokenSet.create(PhpTokenTypes.opCOLON));
     }
 
     private static boolean hasOpener(PsiElement owner, @Nullable PsiElement body) {
         return opener(owner, body) != null;
+    }
+
+    /** A body starting with {@code {} (with or without its {@code }}). */
+    private static boolean hasOpenBrace(GroupStatement g) {
+        return PsiUtilCore.getElementType(g.getFirstChild()) == PhpTokenTypes.chLBRACE;
     }
 
     /** {@code { ... }} with both braces (incomplete code has no closing one). */
@@ -764,7 +873,8 @@ final class PhpBlocks {
     /** Start of a tag beginning with {@code leaf}: includes a preceding {@code <?php} on the same line. */
     private static int start(PsiElement leaf) {
         PsiElement prev = PsiTreeUtil.prevLeaf(leaf);
-        while (prev instanceof PsiWhiteSpace && !prev.textContains('\n')) {
+        // (an empty error element sits between <?php and a stray endif)
+        while (prev != null && (prev instanceof PsiWhiteSpace && !prev.textContains('\n') || prev.getTextLength() == 0)) {
             prev = PsiTreeUtil.prevLeaf(prev);
         }
         if (prev != null && PhpTokenTypes.tsPHP_OPENING_TAGS.contains(PsiUtilCore.getElementType(prev))) {

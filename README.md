@@ -37,6 +37,9 @@ For backgrounds on Twig's `{% %}`, `{{ }}` and `{# #}` tags, see
 - **Several cases, one group:** stacked or falling-through `case`s (and match arms with conditions on several lines)
   get one opening arc each and a shared closing arc.
 - **Attributes** above functions and classes get their own arc, joined to the declaration's (setting).
+- **While typing:** a block without its end (`if (...) {` without `}`, `{% if %}` without `{% endif %}`) still gets
+  its arc, which runs down as an open vertical line to where the block's content ends; a stray end tag (`}`,
+  `endif;`, `{% endif %}`) gets one coming down from where the enclosing code starts.
 
 Folding is not touched.
 

@@ -417,6 +417,76 @@ public class PhpBlocksTest extends BasePlatformTestCase {
         assertEquals("a b c d e f g", names);
     }
 
+    public void testMissingClosingBrace() {
+        // The while takes the function's }: the function is the one left open, up to the end of its content.
+        assertBlocks("""
+                <?php
+                function f() {
+                  if ($a) {
+                    foo();
+                  }
+                  while ($b) {
+                    bar();
+                }
+                """,
+                "function f() { |  (open end)",
+                "if ($a) { | }",
+                "while ($b) { | }");
+    }
+
+    public void testMissingClosingBraceOfElse() {
+        PsiFile file = myFixture.configureByText("test.php", """
+                <?php
+                if ($a) {
+                  foo();
+                } else {
+                  bar();
+                """);
+        ArcsBlock b = PhpBlocks.collect(file.getViewProvider().getPsi(PhpLanguage.INSTANCE)).blocks().get(0);
+        String text = file.getText();
+        assertEquals("if ($a) { | } else { |  (open end)", describe(b, text));
+        assertEquals("bar();", text.substring(text.lastIndexOf('\n', b.tags().get(2).getStartOffset() - 1) + 3,
+                b.tags().get(2).getStartOffset()));
+        assertEquals("if { } else {", b.highlights().stream().map(r -> r.substring(text)).collect(Collectors.joining(" ")));
+        assertEquals(ArcsBlock.Kind.CONDITIONAL, b.kind());
+    }
+
+    public void testMissingEndif() {
+        assertBlocks("""
+                <?php if ($a): ?>
+                  x
+                <?php else: ?>
+                  y
+                """, "<?php if ($a): ?> | <?php else: ?> |  (open end)");
+    }
+
+    public void testStrayClosingBrace() {
+        // The function ends at the first }, the second one closes nothing: from the first code (the function) to it.
+        assertBlocks("""
+                <?php
+                function f() {
+                    foo();
+                  }
+                  bar();
+                }
+                baz();
+                """,
+                "function f() { | }",
+                " | } (open start)");
+    }
+
+    public void testStrayEndKeywords() {
+        // Each stray end keyword reaches up to the previous one.
+        assertBlocks("""
+                <p>a</p>
+                <?php endif; ?>
+                <p>b</p>
+                <?php endforeach; ?>
+                """,
+                " | <?php endif; ?> (open start)",
+                " | <?php endforeach; ?> (open start)");
+    }
+
     private static String cond(io.github.donquixote.codeblockarcs.ArcsCondition c) {
         return c.key() + " " + c.negated() + " " + c.variables();
     }
@@ -440,7 +510,8 @@ public class PhpBlocksTest extends BasePlatformTestCase {
     }
 
     private static String describe(ArcsBlock b, String text) {
-        String tags = b.tags().stream().map(t -> t.substring(text)).collect(Collectors.joining(" | "));
+        String tags = b.tags().stream().map(t -> t.substring(text)).collect(Collectors.joining(" | "))
+                + (b.openStart() ? " (open start)" : "") + (b.openEnd() ? " (open end)" : "");
         if (b.fallsThrough() == null) {
             return tags;
         }

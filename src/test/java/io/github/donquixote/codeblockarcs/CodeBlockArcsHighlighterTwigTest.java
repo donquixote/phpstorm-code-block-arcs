@@ -124,6 +124,22 @@ public class CodeBlockArcsHighlighterTwigTest extends BasePlatformTestCase {
                 conditions:""");
     }
 
+    public void testMissingEndTag() {
+        // the unclosed if inside the block: its else branch is the caret's, up to the endblock
+        assertStates("""
+                {% block b %}
+                  {% if a %}
+                    x
+                  {% else %}
+                    <caret>y
+                {% endblock %}
+                """, """
+                1: ACTIVE
+                2: EXCLUDED ACTIVE
+                matched:
+                conditions:""");
+    }
+
     private void assertStates(String twig, String expected) {
         PsiFile file = myFixture.configureByText("test.html.twig", twig);
         int offset = myFixture.getCaretOffset();

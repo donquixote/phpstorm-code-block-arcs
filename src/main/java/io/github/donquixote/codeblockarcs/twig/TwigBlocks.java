@@ -46,13 +46,13 @@ import java.util.regex.Pattern;
  * between as its children. Branch tags inside it: {@code else} / {@code elseif}, and the names in
  * {@link #MIDDLE_TAGS}; any other tag inside is content (it may be a single tag like {@code {% include %}}).
  *
- * <p>Blocks whose first and last tag are on one line get no arc.
- *
- * <p>Tags the Twig plugin doesn't know by name ({@code apply}, {@code cache}, {@code guard}, Drupal's {@code trans},
- * a project's own tags): the Twig parser pairs any {@code {% x %}} with a later {@code {% endx %}} into a generic
- * {@code TWIG_STATEMENT} element (Twig's convention: a block tag ends with {@code end<name>}), with the tags in
- * between as its children. Branch tags inside it: {@code else} / {@code elseif}, and the names in
- * {@link #MIDDLE_TAGS}; any other tag inside is content (it may be a single tag like {@code {% include %}}).
+ * <p>Missing tags (while typing): the Twig parser builds no statement for an opening tag without its end tag; the
+ * tag and its else / elseif tags are then loose children of the enclosing statement (or the file). A loose opening tag
+ * of a kind that always has an end tag ({@link #NEEDS_END}, {@link #NEEDS_END_NAMES}; {@code {% block %}} only
+ * without a value) gives a block with a missing end ({@link ArcsBlock#openEnd()}) that reaches to the last content
+ * before the enclosing statement's next tag. A loose end tag ({@code {% endif %}}, or any {@code {% endx %}}) gives
+ * one with a missing start ({@link ArcsBlock#openStart()}) from the first content after the enclosing statement's
+ * previous tag.
  *
  * <p>Blocks whose first and last tag are on one line get no arc.
  *
@@ -73,6 +73,15 @@ final class TwigBlocks {
      * parses the tag (its token parser), so these are listed here.
      */
     private static final Set<String> MIDDLE_TAGS = Set.of("plural");
+
+    /** Opening tags that always have an end tag ({@code {% block %}} only without a value, see {@link #needsEnd}). */
+    private static final Set<IElementType> NEEDS_END = Set.of(TwigElementTypes.IF_TAG, TwigElementTypes.FOR_TAG,
+            TwigElementTypes.MACRO_TAG, TwigElementTypes.EMBED_TAG, TwigElementTypes.FILTER_TAG,
+            TwigElementTypes.AUTOESCAPE_TAG, TwigElementTypes.SPACELESS_TAG, TwigElementTypes.SANDBOX_TAG,
+            TwigElementTypes.WITH_TAG, TwigElementTypes.VERBATIM_TAG, TwigElementTypes.RAW_TAG,
+            TwigElementTypes.BLOCK_TAG);
+    /** The same for tags the Twig plugin doesn't know by name (Twig core, Drupal / Symfony {@code trans}). */
+    private static final Set<String> NEEDS_END_NAMES = Set.of("apply", "cache", "guard", "trans");
 
     private TwigBlocks() {
     }
@@ -115,6 +124,165 @@ final class TwigBlocks {
             }
             walk(c, blocks, assignments, comments);
         }
+        try {
+            looseTags(parent, blocks);
+        } catch (RuntimeException ex) {
+            if (ex instanceof ProcessCanceledException pce) {
+                throw pce;
+            }
+        }
+    }
+
+    /** A loose opening tag (no end tag) with its loose else / elseif tags. */
+    private record Loose(PsiElement opener, List<TextRange> tags, List<PsiElement> elements) {
+    }
+
+    /**
+     * Blocks with a missing start or end tag among the direct children of {@code parent}, see the class comment.
+     * The parent's own tags (else / elseif statements, end tag, middle tags) split its children into segments; loose
+     * tags only pair within a segment.
+     */
+    private static void looseTags(PsiElement parent, List<ArcsBlock> out) {
+        ArcsBlock own = parent instanceof PsiFile ? null
+                : parent.getNode().getElementType() == TwigElementTypes.TWIG_STATEMENT ? genericBlock(parent)
+                : toBlock(parent);
+        Set<TextRange> ownTags = own == null ? Set.of() : Set.copyOf(own.tags());
+        PsiElement first = parent.getFirstChild();
+        List<Loose> stack = new ArrayList<>();
+        int segmentStart = -1; // first content in the current segment
+        int contentEnd = -1;   // end of the last content so far
+        for (PsiElement c = first; ; c = c.getNextSibling()) {
+            boolean boundary = c == null || isBranchStatement(c) || ownTags.contains(c.getTextRange())
+                    || (c == first && isBranchStatement(parent)); // the else / elseif tag starting the branch
+            if (boundary) {
+                for (Loose l : stack) {
+                    closeLoose(l, contentEnd, out);
+                }
+                stack.clear();
+                segmentStart = -1;
+                contentEnd = -1;
+                if (c == null) {
+                    return;
+                }
+                continue;
+            }
+            if (c.getText().isBlank()) {
+                continue;
+            }
+            if (segmentStart < 0) {
+                segmentStart = c.getTextRange().getStartOffset();
+            }
+            contentEnd = c.getTextRange().getEndOffset();
+            if (!isTag(c)) {
+                continue;
+            }
+            IElementType type = c.getNode().getElementType();
+            String name = tagName(c);
+            if (needsEnd(c, type, name)) {
+                List<TextRange> tags = new ArrayList<>(List.of(c.getTextRange()));
+                List<PsiElement> elements = new ArrayList<>(List.of(c));
+                stack.add(new Loose(c, tags, elements));
+                segmentStart = -1;
+            } else if (name != null && name.startsWith("end") && closesLoose(stack, name.substring(3))) {
+                // the parser gave up on the statement (e.g. a stray end tag inside it): pair them here; loose
+                // openers inside it stay open up to the content before this end tag
+                int before = contentBefore(c);
+                while (true) {
+                    Loose l = stack.remove(stack.size() - 1);
+                    if (name.substring(3).equals(tagName(l.opener()))) {
+                        l.tags().add(c.getTextRange());
+                        l.elements().add(c);
+                        ArcsBlock b = block(kind(l.opener()), new TextRange(l.opener().getTextRange().getStartOffset(),
+                                c.getTextRange().getEndOffset()), l.tags(), l.elements(), List.copyOf(l.tags()));
+                        if (!singleLine(c, b)) {
+                            out.add(b);
+                        }
+                        break;
+                    }
+                    closeLoose(l, before, out);
+                }
+                segmentStart = -1;
+            } else if ((type == TwigElementTypes.ELSE_TAG || type == TwigElementTypes.ELSEIF_TAG) && !stack.isEmpty()) {
+                Loose top = stack.get(stack.size() - 1);
+                IElementType openerType = top.opener().getNode().getElementType();
+                if (openerType == TwigElementTypes.IF_TAG
+                        || (openerType == TwigElementTypes.FOR_TAG && type == TwigElementTypes.ELSE_TAG)) {
+                    top.tags().add(c.getTextRange());
+                    top.elements().add(c);
+                }
+            } else if (name != null && name.matches("end\\w+")) {
+                // stray end tag: from the first content of the segment
+                int start = segmentStart;
+                if (start < c.getTextRange().getStartOffset()) {
+                    List<TextRange> tags = List.of(new TextRange(start, start), c.getTextRange());
+                    ArcsBlock b = block(Kind.OTHER, new TextRange(start, c.getTextRange().getEndOffset()), tags,
+                            java.util.Arrays.asList(null, c), List.of(c.getTextRange())).withOpen(true, false);
+                    if (!singleLine(c, b)) {
+                        out.add(b);
+                    }
+                }
+                segmentStart = -1;
+            }
+        }
+    }
+
+    /** Whether one of the loose openers is {@code {% name %}}. */
+    private static boolean closesLoose(List<Loose> stack, String name) {
+        for (Loose l : stack) {
+            if (name.equals(tagName(l.opener()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** End of the last non-blank sibling before {@code e}, or the start of {@code e}. */
+    private static int contentBefore(PsiElement e) {
+        for (PsiElement p = e.getPrevSibling(); p != null; p = p.getPrevSibling()) {
+            if (!p.getText().isBlank()) {
+                return p.getTextRange().getEndOffset();
+            }
+        }
+        return e.getTextRange().getStartOffset();
+    }
+
+    private static Kind kind(PsiElement opener) {
+        IElementType type = opener.getNode().getElementType();
+        return type == TwigElementTypes.IF_TAG ? Kind.CONDITIONAL
+                : type == TwigElementTypes.FOR_TAG ? Kind.LOOP
+                : type == TwigElementTypes.MACRO_TAG ? Kind.SCOPE
+                : Kind.OTHER;
+    }
+
+    private static void closeLoose(Loose l, int contentEnd, List<ArcsBlock> out) {
+        int start = l.opener().getTextRange().getStartOffset();
+        int end = Math.max(contentEnd, l.tags().get(l.tags().size() - 1).getEndOffset());
+        List<TextRange> highlights = List.copyOf(l.tags());
+        List<TextRange> tags = new ArrayList<>(l.tags());
+        tags.add(new TextRange(end, end));
+        List<PsiElement> elements = new ArrayList<>(l.elements());
+        elements.add(null);
+        ArcsBlock b = block(kind(l.opener()), new TextRange(start, end), tags, elements, highlights).withOpen(false, true);
+        if (!singleLine(l.opener(), b)) {
+            out.add(b);
+        }
+    }
+
+    /** Whether a loose opening tag lacks its end tag (instead of being a single tag like {@code {% block a 'x' %}}). */
+    private static boolean needsEnd(PsiElement tag, IElementType type, @Nullable String name) {
+        if (type == TwigElementTypes.BLOCK_TAG) {
+            // {% block name %} needs an end tag, the short form {% block name value %} doesn't
+            int words = 0;
+            for (ASTNode n = tag.getNode().getFirstChildNode(); n != null; n = n.getTreeNext()) {
+                IElementType t = n.getElementType();
+                if (t != TwigTokenTypes.STATEMENT_BLOCK_START && t != TwigTokenTypes.STATEMENT_BLOCK_END
+                        && t != TwigTokenTypes.TAG_NAME && !n.getText().isBlank()) {
+                    words++;
+                }
+            }
+            return words <= 1;
+        }
+        return NEEDS_END.contains(type) || (type == TwigElementTypes.TAG && NEEDS_END_NAMES.contains(name));
     }
 
     /** A tag is a composite element starting with the "{%" token. */
@@ -158,6 +326,19 @@ final class TwigBlocks {
             return null; // no end tag (incomplete code)
         }
         return block(e, tags, tagElements);
+    }
+
+    private static ArcsBlock block(PsiElement e, List<TextRange> tags, List<PsiElement> tagElements) {
+        IElementType type = e.getNode().getElementType();
+        Kind kind = type == TwigElementTypes.IF_STATEMENT ? Kind.CONDITIONAL
+                : type == TwigElementTypes.FOR_STATEMENT ? Kind.LOOP
+                : type == TwigElementTypes.MACRO_STATEMENT ? Kind.SCOPE
+                : Kind.OTHER;
+        TextRange range = e.getTextRange();
+        for (TextRange t : tags) {
+            range = range.union(t);
+        }
+        return block(kind, range, tags, tagElements, List.copyOf(tags));
     }
 
     /** A {@code TWIG_STATEMENT}: {@code {% x %}} ... {@code {% endx %}} of a tag the Twig plugin doesn't know by name. */
@@ -214,12 +395,9 @@ final class TwigBlocks {
         return true;
     }
 
-    private static ArcsBlock block(PsiElement e, List<TextRange> tags, List<PsiElement> tagElements) {
-        IElementType type = e.getNode().getElementType();
-        Kind kind = type == TwigElementTypes.IF_STATEMENT ? Kind.CONDITIONAL
-                : type == TwigElementTypes.FOR_STATEMENT ? Kind.LOOP
-                : type == TwigElementTypes.MACRO_STATEMENT ? Kind.SCOPE
-                : Kind.OTHER;
+    /** {@code tagElements}: per tag its element, null for a placeholder of a missing tag. */
+    private static ArcsBlock block(Kind kind, TextRange range, List<TextRange> tags, List<PsiElement> tagElements,
+                                   List<TextRange> highlights) {
         List<ArcsCondition> conditions = null;
         if (kind == Kind.CONDITIONAL) {
             conditions = new ArrayList<>();
@@ -235,11 +413,7 @@ final class TwigBlocks {
             }
         }
         int[] anchors = tags.stream().mapToInt(TextRange::getStartOffset).toArray();
-        TextRange range = e.getTextRange();
-        for (TextRange t : tags) {
-            range = range.union(t);
-        }
-        return new ArcsBlock(range, kind, tags, anchors, null, null, null, conditions, List.copyOf(tags));
+        return new ArcsBlock(range, kind, tags, anchors, null, null, null, conditions, highlights);
     }
 
     /**

@@ -128,6 +128,9 @@ final class CodeBlockArcsHighlighter {
      * null or (with labels on two or more lines) the lines of its parallel opening arcs and the end offset of the
      * last label on each. {@code labelAreas}: all case labels / match conditions (from the line start if only
      * indented): the caret on one also highlights the block's keywords.
+     *
+     * <p>{@code openStart} / {@code openEnd}: the first / last tag is a placeholder for a missing tag (see
+     * {@link ArcsBlock#openStart()}); it has no tag area.
      */
     private record Block(TextRange range, ArcsBlock.Kind kind, int parent, int depth, int scope, List<TextRange> tags,
                          int[] tagLines, boolean @Nullable [] fallsThrough, int @Nullable [] alsoActive,
@@ -135,7 +138,8 @@ final class CodeBlockArcsHighlighter {
                          @Nullable List<@Nullable ArcsCondition> conds,
                          List<TextRange> highlights, TextRange caretRange, List<TextRange> tagAreas, int[] bounds,
                          List<TextRange> gaps, int[] endLines, int @Nullable [] @Nullable [] openLines,
-                         int @Nullable [] @Nullable [] openEnds, boolean caseGroups, List<TextRange> labelAreas) {
+                         int @Nullable [] @Nullable [] openEnds, boolean caseGroups, List<TextRange> labelAreas,
+                         boolean openStart, boolean openEnd) {
         int branchCount() {
             return tags.size() - 1;
         }
@@ -687,7 +691,9 @@ final class CodeBlockArcsHighlighter {
                     e = doc.getLineEndOffset(doc.getLineNumber(e));
                 }
                 areas.add(new TextRange(lineStartIfIndented(text, doc, s), e));
-                if (startLine > endLine) {
+                if ((i == 0 && b.openStart()) || (i == n - 1 && b.openEnd())) {
+                    // placeholder of a missing tag: not "on" a tag
+                } else if (startLine > endLine) {
                     matchAreas.add(new TextRange(lineStartIfIndented(text, doc, s), Math.max(s, doc.getLineEndOffset(endLine))));
                     int k = lineStartIfIndented(text, doc, Math.min(anchor, e));
                     matchAreas.add(new TextRange(Math.min(k, e), e));
@@ -739,7 +745,7 @@ final class CodeBlockArcsHighlighter {
             }
             blocks.add(new Block(b.range(), b.kind(), parent, depth, scope, b.tags(), tagLines, b.fallsThrough(),
                     b.alsoActive(), b.alwaysRuns(), b.conditions(), b.highlights(), caretRange, matchAreas, bounds, gaps,
-                    endLines, openLines, openEnds, b.caseGroups(), labelAreas));
+                    endLines, openLines, openEnds, b.caseGroups(), labelAreas, b.openStart(), b.openEnd()));
             open.push(blocks.size() - 1);
             maxDepth = Math.max(maxDepth, depth);
         }
@@ -813,6 +819,28 @@ final class CodeBlockArcsHighlighter {
         List<Float> out = new ArrayList<>();
         for (Curve c : testCurves(language, root, editor, offset)) {
             out.add((float) c.path().getBounds2D().getMinX());
+        }
+        return out;
+    }
+
+    /**
+     * Test hook: per curve (order of {@link #describeCurves}) the x of its start and end point minus its leftmost x:
+     * 0 where it ends in the vertical part (a missing tag), more where it turns towards the tag.
+     */
+    static List<String> describeCurveEnds(ArcsLanguage language, PsiFile root, Editor editor, int offset) {
+        List<String> out = new ArrayList<>();
+        for (Curve c : testCurves(language, root, editor, offset)) {
+            double left = c.path().getBounds2D().getMinX();
+            double[] first = null;
+            double[] point = new double[6];
+            for (java.awt.geom.PathIterator it = c.path().getPathIterator(null); !it.isDone(); it.next()) {
+                it.currentSegment(point);
+                if (first == null) {
+                    first = new double[]{point[0]};
+                }
+            }
+            double end = c.path().getCurrentPoint().getX();
+            out.add((first[0] - left > 0.5 ? "turn" : "open") + "-" + (end - left > 0.5 ? "turn" : "open"));
         }
         return out;
     }
@@ -1030,9 +1058,17 @@ final class CodeBlockArcsHighlighter {
             float[] y0 = new float[nb];
             float[] y1 = new float[nb];
             float[] lastOpen = new float[nb];
+            float half = lineHeight / 2f;
             for (int k = 0; k < nb; k++) {
                 y0[k] = lineY(editor, lines[k]);
                 y1[k] = lineY(editor, ends[k + 1]);
+                // missing start / end tag: from the top / to the bottom of the placeholder's line
+                if (k == 0 && b.openStart()) {
+                    y0[k] -= half;
+                }
+                if (k == nb - 1 && b.openEnd()) {
+                    y1[k] += half;
+                }
                 if (y1[k] - y0[k] < 1) {
                     y0[k] -= q;
                     y1[k] += q;
@@ -1060,9 +1096,15 @@ final class CodeBlockArcsHighlighter {
 
             // All branches of a block are aligned (user decision): their curves start at the leftmost of the block's
             // tag / end / opening lines; a more indented tag (e.g. one case indented further) gets a longer connector.
+            // A placeholder for a missing tag doesn't count.
             float blockX = Float.MAX_VALUE;
             for (int k = 0; k < nb; k++) {
-                blockX = Math.min(blockX, Math.min(layout.tagX(editor, lines[k]), layout.tagX(editor, ends[k + 1])));
+                if (k > 0 || !b.openStart()) {
+                    blockX = Math.min(blockX, layout.tagX(editor, lines[k]));
+                }
+                if (k < nb - 1 || !b.openEnd()) {
+                    blockX = Math.min(blockX, layout.tagX(editor, ends[k + 1]));
+                }
                 int[] open = b.openLines() == null ? null : b.openLines()[k];
                 if (open != null) {
                     for (int line : open) {
@@ -1084,13 +1126,16 @@ final class CodeBlockArcsHighlighter {
                     xTop = xBot = Math.min(xTop, xBot); // one-line branch between joints: half circle
                 }
                 int[] open = b.openLines() == null ? null : b.openLines()[k];
-                Outline sh = open != null ? outlineMulti(xTop, y0[k], xBot, y1[k], lastOpen[k], limit, lineHeight)
+                boolean openTop = k == 0 && b.openStart();
+                boolean openBottom = k == nb - 1 && b.openEnd();
+                Outline sh = openTop || openBottom ? outlineOpen(openTop ? xBot : xTop, y0[k], y1[k], limit, openTop)
+                        : open != null ? outlineMulti(xTop, y0[k], xBot, y1[k], lastOpen[k], limit, lineHeight)
                         : (jt || jb) ? outlineXY(xTop, y0[k], xBot, y1[k], limit)
                         : outline(tx, y0[k], y1[k], limit);
                 lefts[i][k] = sh.left();
                 Style base = st == null ? Style.DEFAULT : style(st[k]);
-                float[] topConn = jt ? null : new float[]{t0, xTop, y0[k]};
-                float[] botConn = jb ? null : new float[]{xBot, t1, y1[k]};
+                float[] topConn = jt || openTop ? null : new float[]{t0, xTop, y0[k]};
+                float[] botConn = jb || openBottom ? null : new float[]{xBot, t1, y1[k]};
                 if (open == null) {
                     Path2D path = new Path2D.Float();
                     if (topConn != null) {
@@ -1160,6 +1205,20 @@ final class CodeBlockArcsHighlighter {
         }
         return new Outline(x - radius, List.of(Piece.arc(x, y0 + radius, radius, y0, y0 + radius),
                 Piece.line(x - radius, y0 + radius, y1 - radius), Piece.arc(x, y1 - radius, radius, y1 - radius, y1)));
+    }
+
+    /**
+     * A curve with one end missing (block without start / end tag): a quarter circle at the existing end ({@code x}),
+     * a vertical line to the other end, which stays open. Radius as in {@link #outline}.
+     */
+    private static Outline outlineOpen(float x, float y0, float y1, float limit, boolean openTop) {
+        float r = Math.max(0, Math.min((y1 - y0) / 2, x - limit));
+        if (r < 0.5f) {
+            return new Outline(x, List.of(Piece.line(x, y0, y1)));
+        }
+        return new Outline(x - r, openTop
+                ? List.of(Piece.line(x - r, y0, y1 - r), Piece.arc(x, y1 - r, r, y1 - r, y1))
+                : List.of(Piece.arc(x, y0 + r, r, y0, y0 + r), Piece.line(x - r, y0 + r, y1)));
     }
 
     /**

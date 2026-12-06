@@ -169,6 +169,56 @@ public class TwigBlocksTest extends BasePlatformTestCase {
         assertEquals(1, s.comments().size());
     }
 
+    public void testMissingEndTag() {
+        // No IF_STATEMENT is built: the if and else tags are loose children of the block statement.
+        assertBlocks("""
+                {% block b %}
+                  {% if a %}
+                    x
+                  {% elseif b %}
+                    y
+                  {% else %}
+                    z
+                {% endblock %}
+                """,
+                "{% block b %} | {% endblock %} (OTHER)",
+                "{% if a %} | {% elseif b %} | {% else %} |  (CONDITIONAL, open end)");
+        ArcsBlock open = structure("""
+                {% for a in b %}
+                  x
+                  {% if c %}
+                    y
+                """).blocks().stream().filter(b -> b.kind() == ArcsBlock.Kind.LOOP).findFirst().orElseThrow();
+        assertTrue(open.openEnd());
+        assertEquals(List.of(open.tags().get(0)), open.highlights());
+    }
+
+    public void testSingleTagsNeedNoEnd() {
+        assertBlocks("""
+                {% block title 'Title' %}
+                {% set x = 1 %}
+                {% foo %}
+                {% include 'a.twig' %}
+                text
+                """);
+    }
+
+    public void testStrayEndTag() {
+        // The stray endif makes the parser give up on the block; the endblock still pairs with it.
+        assertBlocks("""
+                {% block b %}
+                  x
+                  {% endif %}
+                {% endblock %}
+                y
+                z
+                {% endtrans %}
+                """,
+                "{% block b %} | {% endblock %} (OTHER)",
+                " | {% endif %} (OTHER, open start)",
+                " | {% endtrans %} (OTHER, open start)");
+    }
+
     private static String cond(ArcsCondition c) {
         return c.key() + " " + c.negated() + " " + c.variables();
     }
@@ -189,7 +239,7 @@ public class TwigBlocksTest extends BasePlatformTestCase {
         String text = root.getText();
         List<String> actual = blocks.stream()
                 .map(b -> b.tags().stream().map(t -> t.substring(text)).collect(Collectors.joining(" | "))
-                        + " (" + b.kind() + ")")
+                        + " (" + b.kind() + (b.openStart() ? ", open start" : "") + (b.openEnd() ? ", open end" : "") + ")")
                 .collect(Collectors.toList());
         assertEquals(String.join("\n---\n", expected), String.join("\n---\n", actual));
     }

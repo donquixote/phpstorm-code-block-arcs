@@ -37,12 +37,18 @@ import java.util.List;
  * @param labels       null, or per branch the ranges of its case labels / match conditions; a branch with labels on
  *                     several lines gets one opening arc per line (parallel opening arcs) and one closing arc.
  * @param caseGroups   whether the branches are switch case groups / match arms (their joints are a setting).
+ * @param openStart    the start tag is missing (a stray end tag, e.g. while typing): the first tag is an empty
+ *                     placeholder where the enclosing content starts; the first branch's curve comes down from the
+ *                     top of that line as a vertical line. The placeholder is not highlighted or caret-sensitive.
+ * @param openEnd      the end tag is missing (unclosed block): the last tag is an empty placeholder where the block's
+ *                     content ends; the last branch's curve runs down to the bottom of that line without closing.
  */
 public record ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull List<TextRange> tags,
                         int @NotNull [] anchors, boolean @Nullable [] fallsThrough, int @Nullable [] alsoActive,
                         boolean @Nullable [] alwaysRuns,
                         @Nullable List<@Nullable ArcsCondition> conditions, @NotNull List<TextRange> highlights,
-                        int @Nullable [] endAnchors, @Nullable List<List<TextRange>> labels, boolean caseGroups) {
+                        int @Nullable [] endAnchors, @Nullable List<List<TextRange>> labels, boolean caseGroups,
+                        boolean openStart, boolean openEnd) {
 
     /** Role in condition inference. */
     public enum Kind {
@@ -56,12 +62,29 @@ public record ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull L
         OTHER
     }
 
+    /** Both tags present. */
+    public ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull List<TextRange> tags,
+                     int @NotNull [] anchors, boolean @Nullable [] fallsThrough, int @Nullable [] alsoActive,
+                     boolean @Nullable [] alwaysRuns,
+                     @Nullable List<@Nullable ArcsCondition> conditions, @NotNull List<TextRange> highlights,
+                     int @Nullable [] endAnchors, @Nullable List<List<TextRange>> labels, boolean caseGroups) {
+        this(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights, endAnchors, labels,
+                caseGroups, false, false);
+    }
+
     /** Without end anchors, labels and case groups. */
     public ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull List<TextRange> tags,
                      int @NotNull [] anchors, boolean @Nullable [] fallsThrough, int @Nullable [] alsoActive,
                      boolean @Nullable [] alwaysRuns,
                      @Nullable List<@Nullable ArcsCondition> conditions, @NotNull List<TextRange> highlights) {
-        this(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights, null, null, false);
+        this(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights, null, null, false,
+                false, false);
+    }
+
+    /** The same block with a missing start or end tag, see {@link #openStart} / {@link #openEnd}. */
+    public ArcsBlock withOpen(boolean openStart, boolean openEnd) {
+        return new ArcsBlock(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights,
+                endAnchors, labels, caseGroups, openStart, openEnd);
     }
 
     public ArcsBlock {
@@ -70,6 +93,9 @@ public record ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull L
         }
         if (labels != null && labels.size() != tags.size() - 1) {
             throw new IllegalArgumentException("one label list per branch");
+        }
+        if (openStart && openEnd) {
+            throw new IllegalArgumentException("a block can't miss both its start and its end");
         }
         if (anchors.length != tags.size()) {
             throw new IllegalArgumentException("one anchor per tag");
