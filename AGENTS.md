@@ -33,7 +33,7 @@ dropped it. Variants compared and not taken: fewer / bigger dots, solid lines. N
 `pluginIcon.svg` + `pluginIcon_dark.svg` (none so far; the light one is used on dark themes too).
 
 Done (2026-12-07): JavaScript + TypeScript adapter (see "JavaScript / TypeScript adapter" below). Not yet tried in
-the IDE: next step is the user trying it (`./gradlew runIde`). Not in the prototype.
+the IDE: next step is the user trying it (`./gradlew runIde`). In the prototype too (samples "JavaScript: ...").
 
 1. **GitHub**: push the tag `TWIG_ARCS_FINAL` (`main` is pushed to the new repo `phpstorm-code-block-arcs`, which
    continues Twig Arcs' history because the engine was copied from `TwigArcsHighlighter`). Decide what happens to the
@@ -450,7 +450,10 @@ Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi
   unknown tags, else / elseif / `plural` as branch tags, kinds, conditions, `set`). Missing start / end tags get
   open arcs like in the plugin (`b.openStart` / `b.openEnd`, placeholder tags, `shapeOpen`; PHP: unclosed `{` at
   the end of the file, stray `}` at the top level; Twig: like `looseTags`); samples "Missing tags (while typing)"
-  and "Twig: missing tags". Screenshots without a desktop browser: `npm i playwright` +
+  and "Twig: missing tags". Samples whose name starts with "JavaScript" (under "JavaScript") use `tokenizeJs` and the
+  PHP parser with the flag `JS` set (mimicking `JsBlocks`: arrow functions and methods via `jsFunction`, identifiers
+  as variables, `!a.b` negated, no braced-namespace rule; no regex literals, no destructuring assignments).
+  Screenshots without a desktop browser: `npm i playwright` +
   `npx playwright install --with-deps chromium` in a scratch directory, then load the file and screenshot `#c`. Settings "Joint" compare the `}`/`else` variants. Adapted from Twig Arcs' prototype
   (which also holds the rejected Twig-era variants: gutter columns, directional connectors, ...). Not part of the
   build. Quick parser check without a browser: stub `document`/`localStorage` and run the script with Node.

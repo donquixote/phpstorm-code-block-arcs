@@ -609,9 +609,131 @@ function after() {
 {% trans %}
   Thank you for reading.
 `,
+
+  'JavaScript: main sample': `// JavaScript: the same arcs as in PHP. Every function with a { } body gets an arc (thin line), also
+// arrow functions and callbacks; "x => x * 2" has none.
+
+export async function loadOrders(api, user, options = {}) {
+  if (!user.isLoggedIn()) {
+    return [];
+  } else if (user.isAdmin()) {
+    options.all = true;
+  }
+  else {
+    options.owner = user.id;
+  }
+
+  let orders;
+  try {
+    orders = await api.get('/orders', options);
+  } catch (error) {
+    console.error(error);
+    return [];
+  } finally {
+    api.close();
+  }
+
+  const totals = orders.map(order => {
+    let sum = 0;
+    for (const item of order.items) {
+      sum += item.price * item.count;
+    }
+    return sum;
+  });
+  const doubled = totals.map(x => x * 2);
+
+  // Same condition as above: decided by the caret's branch there.
+  if (user.isAdmin()) {
+    console.log('all orders', doubled);
+  }
+
+  switch (options.format) {
+    case 'csv':
+    case 'tsv':
+      return toTable(orders, options.format);
+    case 'json':
+      console.log('json');
+    default:
+      return orders;
+  }
+}
+
+// Two classes in the file: each gets an arc (one class alone would not).
+class Cart {
+  static empty() {
+    return new Cart([]);
+  }
+
+  constructor(items) {
+    this.items = items;
+  }
+
+  get total() {
+    let i = 0, sum = 0;
+    do {
+      sum += this.items[i].price;
+      i++;
+    } while (i < this.items.length);
+    return sum;
+  }
+}
+
+class Checkout {
+  submit = async (cart) => {
+    if (cart.total > 0) {
+      await send(cart);
+    }
+  };
+}
+
+const handlers = {
+  onClick(event) {
+    event.preventDefault();
+  },
 };
-// Samples whose name starts with "Twig" are parsed as Twig templates, the others as PHP.
+`,
+
+  'JavaScript: TypeScript': `// TypeScript: decorators are not part of the arc; the arc starts at the first modifier.
+
+interface Order {
+  id: number;
+  items: Item[];
+}
+
+enum Status {
+  Draft,
+  Paid,
+}
+
+@Component({ selector: 'order-list' })
+export class OrderList {
+  @Input() orders: Order[] = [];
+
+  @HostListener('click')
+  protected async reload(): Promise<void> {
+    if (this.orders.length) {
+      this.orders = await this.service.load();
+    }
+    else {
+      this.orders = [];
+    }
+  }
+
+  private statusOf(order: Order): Status {
+    if (order.items.length) {
+      return Status.Paid;
+    }
+    return Status.Draft;
+  }
+}
+`,
+};
+// Samples whose name starts with "Twig" are parsed as Twig templates, "JavaScript" as JavaScript / TypeScript, the
+// others as PHP.
 const isTwig = name => name.startsWith('Twig');
+const isJs = name => name.startsWith('JavaScript');
+const langOf = name => isTwig(name) ? 'Twig' : isJs(name) ? 'JavaScript' : 'PHP';
+let JS = false; // the current sample is JavaScript / TypeScript (parse() then mimics JsBlocks)
 
 // ------------------------------------------------------------------ settings
 
@@ -790,9 +912,13 @@ function setText(t) {
   lineStarts = [];
   let o = 0;
   for (const l of lines) { lineStarts.push(o); o += l.length + 1; }
+  JS = isJs(sampleName);
   if (isTwig(sampleName)) {
     tokens = tokenizeTwig(text);
     ({ blocks, assignments } = parseTwig(text));
+  } else if (JS) {
+    tokens = tokenizeJs(text);
+    ({ blocks, assignments } = parse(tokens));
   } else {
     tokens = tokenize(text);
     ({ blocks, assignments } = parse(tokens));
@@ -842,8 +968,39 @@ function tokenize(t) {
   return out;
 }
 
+const JS_KEYWORDS = new Set(['if', 'else', 'for', 'while', 'do', 'switch', 'case', 'default', 'break', 'continue',
+  'return', 'try', 'catch', 'finally', 'throw', 'function', 'new', 'class', 'interface', 'enum', 'namespace', 'extends',
+  'implements', 'const', 'let', 'var', 'of', 'in', 'this', 'super', 'typeof', 'instanceof', 'null', 'undefined',
+  'true', 'false', 'export', 'import', 'from', 'default', 'async', 'await', 'static', 'public', 'protected', 'private',
+  'readonly', 'abstract', 'type', 'void', 'yield']);
+
+/** JavaScript / TypeScript tokens (same types as tokenize(); no 'var': identifiers are 'word'). No regex literals. */
+function tokenizeJs(t) {
+  const out = [];
+  let i = 0;
+  const push = (type, a, b) => out.push({ t: type, s: t.slice(a, b), a, b });
+  while (i < t.length) {
+    const c = t[i];
+    if (/\s/.test(c)) { i++; continue; }
+    if (t.startsWith('//', i)) { const e = t.indexOf('\n', i); const b = e < 0 ? t.length : e; push('comment', i, b); i = b; continue; }
+    if (t.startsWith('/*', i)) { const e = t.indexOf('*/', i + 2); const b = e < 0 ? t.length : e + 2; push('comment', i, b); i = b; continue; }
+    if (c === "'" || c === '"' || c === '`') {
+      let j = i + 1;
+      while (j < t.length && t[j] !== c) { if (t[j] === '\\') j++; j++; }
+      push('str', i, Math.min(t.length, j + 1)); i = j + 1; continue;
+    }
+    if (/[A-Za-z_$#]/.test(c)) { let j = i + 1; while (/[\w$]/.test(t[j] || '')) j++; push(JS_KEYWORDS.has(t.slice(i, j)) ? 'kw' : 'word', i, j); i = j; continue; }
+    if (/\d/.test(c)) { let j = i; while (/[\w.]/.test(t[j] || '')) j++; push('word', i, j); i = j; continue; }
+    const ops3 = ['===', '!==', '**=', '...', '??=', '||=', '&&='], ops2 = ['==', '!=', '<=', '>=', '&&', '||', '=>', '++', '--', '+=', '-=', '??', '?.', '*=', '/='];
+    const op = ops3.includes(t.slice(i, i + 3)) ? 3 : ops2.includes(t.slice(i, i + 2)) ? 2 : 1;
+    push('punct', i, i + op); i += op;
+  }
+  return out;
+}
+
 /**
- * Blocks like the plugin's PhpBlocks (braced syntax). A tag has: a / b (range; content of branch k is between
+ * Blocks like the plugin's PhpBlocks (braced syntax); with JS set, like JsBlocks (also arrow functions and methods,
+ * identifiers as variables, no braced-namespace rule for classes). A tag has: a / b (range; content of branch k is between
  * tag k's b and tag k+1's a), endLine (where the previous branch's arc ends: the line of the closing brace),
  * startLine (where the next arc starts: the keyword's line), hl (ranges for matching), cond.
  */
@@ -882,7 +1039,40 @@ function parse(tk) {
   // (public static function, final class); anything else before it on the line (an attribute, "$f =") is not part
   // of the tag. attrFirst / attrLast: the attribute groups #[...] directly before (also on earlier lines; comments are
   // not in the token list), for S.attrMode, or null.
-  const MODIFIERS = new Set(['public', 'protected', 'private', 'static', 'abstract', 'final', 'readonly']);
+  const MODIFIERS = new Set(['public', 'protected', 'private', 'static', 'abstract', 'final', 'readonly',
+    'export', 'default', 'async', 'declare', 'override', 'get', 'set']); // (the last ones: JS / TS)
+  // JS: the "(" matching the ")" at j, going backwards
+  const parenBack = j => { let d = 0; for (let k = j; k >= 0; k--) { if (code[k].s === ')') d++; else if (code[k].s === '(' && --d === 0) return k; } return -1; };
+  // JS: the ")" of a parameter list ending at j, skipping a TypeScript return type ("): Promise<T[]>"), or -1
+  const paramsEnd = j => {
+    if (code[j] && code[j].s === ')') return j;
+    for (let k = j, n = 0; k > 0 && n < 20; k--, n++) {
+      if (code[k].s === ':' && code[k - 1].s === ')') return k - 1;
+      if (!(code[k].t === 'word' || code[k].t === 'kw' || '<>[]|&.,?'.includes(code[k].s))) return -1;
+    }
+    return -1;
+  };
+  // JS: a function without the function keyword whose body starts at the "{" at i: an arrow function ("=> {": from its
+  // parameters, with async) or a method ("name(...) {" in a class body or object literal: from its first modifier).
+  // Decorators and anything else before it are not part of the tag. Returns a pending {block, tag}, or null.
+  const jsFunction = i => {
+    let start = -1, hl = [];
+    if (code[i - 1] && code[i - 1].s === '=>') {
+      const pe = paramsEnd(i - 2);
+      start = pe >= 0 ? parenBack(pe) : code[i - 2] && code[i - 2].t === 'word' ? i - 2 : -1;
+      if (start > 0 && code[start - 1].s === 'async') start--;
+      hl = [[code[i - 1].a, code[i - 1].b]];
+    } else {
+      const pe = paramsEnd(i - 1), po = pe >= 0 ? parenBack(pe) : -1;
+      const inBody = frames.length && (top() === null || top().kind === 'class');
+      if (po < 1 || !inBody || !(code[po - 1].t === 'word' || ['get', 'set', 'static', 'async'].includes(code[po - 1].s))) return null;
+      start = po - 1;
+      while (start > 0 && (MODIFIERS.has(code[start - 1].s) || code[start - 1].s === '*') && line(code[start - 1].a) === line(code[po].a)) start--;
+    }
+    if (start < 0) return null;
+    const a = code[start].a;
+    return { block: { kind: 'scope', tags: [], hl: [], start: a }, tag: { a, endLine: line(a), startLine: line(a), hl, cond: null } };
+  };
   const declHeader = i => {
     let mod = i;
     while (mod > 0 && MODIFIERS.has(code[mod - 1].s) && line(code[mod - 1].a) === line(code[i].a)) mod--;
@@ -935,14 +1125,17 @@ function parse(tk) {
       if (parts[0] === '!' && singleOperand(parts.slice(1))) { neg = !neg; parts = parts.slice(1); continue; }
       break;
     }
-    const vars = new Set(code.slice(open + 1, close).filter(x => x.t === 'var').map(x => x.s.slice(1)));
+    const vars = JS ? new Set(code.slice(open + 1, close).filter((x, k) => (x.t === 'word' || x.s === 'this')
+                        && !['.', '?.'].includes(code[open + k].s)).map(x => x.s))
+                    : new Set(code.slice(open + 1, close).filter(x => x.t === 'var').map(x => x.s.slice(1)));
     return { key: parts.join(' '), neg, a, b, vars };
   };
   const singleOperand = ps => { // no binary operator at depth 0
     let d = 0;
     for (const p of ps) {
       if ('([{'.includes(p)) d++; else if (')]}'.includes(p)) d--;
-      else if (d === 0 && ['&&', '||', 'and', 'or', '==', '===', '!=', '!==', '<', '>', '<=', '>=', '+', '-', '.', '?', '??', 'instanceof'].includes(p)) return false;
+      else if (d === 0 && ['&&', '||', 'and', 'or', '==', '===', '!=', '!==', '<', '>', '<=', '>=', '+', '-', '?', '??', 'instanceof'].includes(p)) return false;
+      else if (d === 0 && p === '.' && !JS) return false; // PHP: concatenation (JS: member access)
     }
     return true;
   };
@@ -1004,6 +1197,17 @@ function parse(tk) {
       continue;
     }
     // assignments: $a = / $a->b = / $a[...] = / $a++ (base variable counts)
+    // JS: a = / a.b = / a[...] = / a++ / ++a / for (const a of ...): the base name counts (this.x = → this)
+    if (JS && (x.t === 'word' || x.s === 'this') && !(code[i - 1] && ['.', '?.', ':'].includes(code[i - 1].s))) {
+      let j = i + 1;
+      while (j < code.length && (['.', '?.'].includes(code[j].s) || code[j].s === '[' || (code[j].t === 'word' && ['.', '?.'].includes(code[j - 1].s)))) {
+        if (code[j].s === '[') { let d = 0; for (; j < code.length; j++) { if (code[j].s === '[') d++; else if (code[j].s === ']' && --d === 0) break; } }
+        j++;
+      }
+      const op = code[j] && code[j].s, before = code[i - 1] && code[i - 1].s;
+      if (['=', '+=', '-=', '*=', '/=', '**=', '??=', '||=', '&&=', '++', '--'].includes(op) || ['++', '--'].includes(before)
+          || (['of', 'in'].includes(op) && ['const', 'let', 'var'].includes(before))) assignments.push({ offset: x.a, name: x.s });
+    }
     if (x.t === 'var') {
       let j = i + 1;
       while (j < code.length && (code[j].s === '->' || code[j].s === '[' || code[j].t === 'word')) {
@@ -1023,12 +1227,12 @@ function parse(tk) {
           : { block: { kind, tags: [], hl: [], start: x.a }, tag: { a: x.a, endLine: line(x.a), startLine: line(x.a), hl: [[x.a, x.b]], cond: null } };
         if (k === 'if' && code[i + 1] && code[i + 1].s === '(') { const c = matchParen(i + 1); tag.cond = condOf(i + 1, c); }
         if (k === 'do') block.isDo = true;
-        pending = { block, tag };
+        pending = { block, tag, paren }; // a "{" inside its parentheses (a default value {}) is not the body
         cont = null;
         continue;
       }
       const prev = code[i - 1] && code[i - 1].s;
-      if (['class', 'interface', 'trait', 'enum', 'namespace'].includes(k) && prev !== '::' && prev !== 'new') {
+      if (['class', 'interface', 'trait', 'enum', 'namespace'].includes(k) && prev !== '::' && prev !== 'new' && prev !== '.') {
         if (k !== 'namespace') classCount++; // all named classes count, also one-line ones without an arc
         pending = k === 'namespace'
           ? { block: { kind: 'namespace', tags: [], hl: [], start: x.a }, tag: { a: x.a, endLine: line(x.a), startLine: line(x.a), hl: [[x.a, x.b]], cond: null } }
@@ -1048,6 +1252,8 @@ function parse(tk) {
       }
     }
     if (x.s === '{') {
+      if (!pending && JS) pending = jsFunction(i);
+      if (pending && pending.paren !== undefined && paren > pending.paren) { frames.push(null); continue; }
       if (pending) {
         pending.tag.b = x.b;
         pending.tag.hl.push([x.a, x.b]);
@@ -1125,7 +1331,7 @@ function parse(tk) {
   }
   // classes: an arc only with more than one class in the file, or inside a braced namespace
   const classes = blocks.filter(b => b.kind === 'class');
-  const inNamespace = b => namespaces.some(ns => ns.start <= b.start && b.end <= ns.end);
+  const inNamespace = b => !JS && namespaces.some(ns => ns.start <= b.start && b.end <= ns.end);
   if (classCount < 2) for (const c of classes) if (!inNamespace(c)) blocks.splice(blocks.indexOf(c), 1);
   for (const b of blocks) {
     b.hl = b.tags.flatMap(t => t.hl);
@@ -2009,17 +2215,17 @@ canvas.addEventListener('keydown', e => {
 src.addEventListener('input', () => { try { localStorage.setItem(templateKey(sampleName), src.value); } catch (e) { /* ignore */ } render(); });
 document.getElementById('resetSample').onclick = () => { src.value = SAMPLES[sampleName]; try { localStorage.removeItem(templateKey(sampleName)); } catch (e) { /* ignore */ } render(); };
 const sampleSel = document.getElementById('sampleSel');
-for (const lang of ['PHP', 'Twig']) {
+for (const lang of ['PHP', 'Twig', 'JavaScript']) {
   const g = Object.assign(document.createElement('optgroup'), { label: lang });
-  for (const n of Object.keys(SAMPLES)) if (isTwig(n) === (lang === 'Twig')) g.append(new Option(n, n));
+  for (const n of Object.keys(SAMPLES)) if (langOf(n) === lang) g.append(new Option(n, n));
   sampleSel.append(g);
 }
 sampleSel.value = sampleName;
 const langLabel = document.getElementById('langLabel');
-langLabel.textContent = isTwig(sampleName) ? 'Twig' : 'PHP';
+langLabel.textContent = langOf(sampleName);
 sampleSel.onchange = () => {
   sampleName = sampleSel.value;
-  langLabel.textContent = isTwig(sampleName) ? 'Twig' : 'PHP';
+  langLabel.textContent = langOf(sampleName);
   try { localStorage.setItem(STORE + '.sample', sampleName); } catch (e) { /* ignore */ }
   loadSample();
   caret = 0;
