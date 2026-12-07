@@ -2,12 +2,13 @@ _Note: This is totally vibe-coded (Claude), and will continue to be. Use at your
 
 # Code Block Arcs
 
-A plugin for PhpStorm (and other JetBrains IDEs with the PHP or Twig plugin) that shows the block structure of
+A plugin for PhpStorm (and other JetBrains IDEs with the PHP, Twig or JavaScript plugin) that shows the block structure of
 code as dotted arcs left of the code, and which branch of an `if` / `elseif` / `else` the code under the caret is in.
 For PHP, including templates with the alternative syntax (`<?php if ($a): ?> ... <?php endif; ?>`), and for Twig
 templates (`{% if %}`, `{% for %}`, `{% block %}`, `{% macro %}`, `{% apply %}`, ...: every tag with an end tag,
 also tags from Drupal, Symfony or your own project, like `{% trans %}`). In Twig only the Twig tags count, so Twig and
 HTML blocks may interleave (`{% if a %}<div class="a">{% else %}<div class="b">{% endif %}` on separate lines).
+And for JavaScript and TypeScript files (also JSX / TSX; not yet `<script>` inside HTML, Twig or PHP files).
 
 For backgrounds on Twig's `{% %}`, `{{ }}` and `{# #}` tags, see
 [Twig Tag Backgrounds](https://plugins.jetbrains.com/plugin/36828-twig-tag-backgrounds).
@@ -15,7 +16,8 @@ For backgrounds on Twig's `{% %}`, `{{ }}` and `{# #}` tags, see
 ## Features
 
 - **Arcs for every block:** if/elseif/else (also `else if`), switch cases, try/catch/finally, for/foreach/while/do,
-  functions, methods and closures. One arc per branch, so if/elseif/else reads like an inverted "3". The arcs use
+  functions, methods and closures (JavaScript: also arrow functions with a `{ }` body), classes (only in files with
+  more than one). One arc per branch, so if/elseif/else reads like an inverted "3". The arcs use
   the indentation and the gutter, and nest. Single-line blocks get no arc.
 - **Branch highlighting:** put the caret in a branch and it turns green; the branches that cannot run together with
   it turn red and their content is greyed out. Switch cases that fall through (no `break`/`return`/...) into or from
@@ -56,7 +58,7 @@ Folding is not touched.
 Requirements: JDK 21 (or let Gradle download one), internet access.
 
 ```sh
-./gradlew test           # PHP and Twig block detection + engine (states, inference, matching)
+./gradlew test           # PHP, Twig and JavaScript block detection + engine (states, inference, matching)
 ./gradlew buildPlugin    # → build/distributions/codeblockarcs-<version>.zip
 ./gradlew runIde         # try it in a separate sandbox PhpStorm
 ./gradlew verifyPlugin   # check compatibility against real IDE builds

@@ -1,0 +1,105 @@
+package io.github.donquixote.codeblockarcs;
+
+import com.intellij.openapi.editor.Document;
+import com.intellij.psi.PsiFile;
+import com.intellij.testFramework.fixtures.BasePlatformTestCase;
+import io.github.donquixote.codeblockarcs.javascript.JsArcsLanguage;
+
+/**
+ * Engine behaviour (branch states, inference, matching) driven through the JavaScript adapter. Format as in
+ * {@link CodeBlockArcsHighlighterTest}.
+ */
+public class CodeBlockArcsHighlighterJsTest extends BasePlatformTestCase {
+
+    public void testCaretBranchAndExcluded() {
+        assertStates("test.js", """
+                if (a) {
+                  x();
+                } else if (b) {
+                  <caret>y();
+                } else {
+                  z();
+                }
+                """, """
+                1: EXCLUDED ACTIVE EXCLUDED
+                matched:
+                conditions:""");
+    }
+
+    public void testMatchedOnElse() {
+        assertStates("test.js", """
+                if (a) {
+                  x();
+                }
+                el<caret>se {
+                  y();
+                }
+                """, """
+                1: EXCLUDED ACTIVE
+                matched: if { } else { }
+                conditions:""");
+    }
+
+    public void testSameConditionInferred() {
+        assertStates("test.js", """
+                if (!a) {
+                  <caret>x();
+                }
+                if (a) {
+                  y();
+                } else {
+                  z();
+                }
+                a = f();
+                if (a) {
+                  w();
+                }
+                """, """
+                1: ACTIVE
+                4: EXCLUDED ACTIVE
+                10: -
+                matched:
+                conditions: [!a] [a]""");
+    }
+
+    public void testFunctionIsAScope() {
+        assertStates("test.ts", """
+                if (a) {
+                  <caret>x();
+                }
+                const f = (p: number) => {
+                  if (a) {
+                    y();
+                  }
+                };
+                """, """
+                1: ACTIVE
+                4: -
+                5: -
+                matched:
+                conditions:""");
+    }
+
+    public void testCatchMakesTryActive() {
+        assertStates("test.js", """
+                try {
+                  t();
+                } catch (e) {
+                  <caret>c();
+                } finally {
+                  z();
+                }
+                """, """
+                1: ACTIVE ACTIVE ACTIVE
+                matched:
+                conditions:""");
+    }
+
+    private void assertStates(String name, String code, String expected) {
+        PsiFile file = myFixture.configureByText(name, code);
+        int offset = myFixture.getCaretOffset();
+        Document document = myFixture.getEditor().getDocument();
+        JsArcsLanguage language = new JsArcsLanguage();
+        assertEquals(expected, CodeBlockArcsHighlighter.describe(language, language.root(file), document, offset));
+    }
+}

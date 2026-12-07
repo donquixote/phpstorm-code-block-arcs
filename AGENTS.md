@@ -32,9 +32,8 @@ spacing 5.24 → 5.2, because 5.24 left the last dot 0.01 before the arc's end (
 dropped it. Variants compared and not taken: fewer / bigger dots, solid lines. No per-size icons: the IDE only knows
 `pluginIcon.svg` + `pluginIcon_dark.svg` (none so far; the light one is used on dark themes too).
 
-Next language: JavaScript (+ TypeScript) suggested; to decide first: arcs for callbacks / arrow functions (all
-functions with a `{ }` body, only named ones, ...), TypeScript in the same step (one or two settings switches),
-`<script>` in HTML / Twig (injected language; first version: no), the class rule (PHP: only with more than one).
+Done (2026-12-07): JavaScript + TypeScript adapter (see "JavaScript / TypeScript adapter" below). Not yet tried in
+the IDE: next step is the user trying it (`./gradlew runIde`). Not in the prototype.
 
 1. **GitHub**: push the tag `TWIG_ARCS_FINAL` (`main` is pushed to the new repo `phpstorm-code-block-arcs`, which
    continues Twig Arcs' history because the engine was copied from `TwigArcsHighlighter`). Decide what happens to the
@@ -308,6 +307,35 @@ only if X is a single operand; variables = all word tokens (incl. `and`, `is`: h
 `{% set a, b = ... %}` gives both. Comments: `COMMENT_BLOCK`. Single-line blocks (first and last tag on one line) get
 no arc, like PHP (user decision 2026-12-06; Twig Arcs drew them). Settings id `twig`, file type `TwigFileType`.
 
+## JavaScript / TypeScript adapter (`javascript/JsBlocks.java`, 2026-12-07)
+
+User decisions (2026-12-07): **every function with a `{ }` body** gets an arc (declarations, methods, function
+expressions, arrow functions / callbacks; `x => x * 2` has no body → none); **TypeScript in the same adapter, one
+settings switch** "JavaScript and TypeScript" (id `javascript`; all `JSLanguageDialect`s: JS, TS, JSX, TSX, also
+Flow etc.); **no `<script>`** in HTML / Twig / PHP (injected JS; only files whose own language is a JS dialect, so
+no Vue / Svelte either); **classes as in PHP**: only when the file has more than one (`JSClass`: class declarations,
+class expressions, TS interfaces and enums, counted when they have braces).
+Plugin dependency id `JavaScript` (bundled in PhpStorm; optional `<depends>` → `codeblockarcs-javascript.xml`),
+Gradle `bundledPlugin("JavaScript")`. PSI classes are in `plugins/javascript-plugin/lib/javascript-plugin-frontend.jar`
+(no sources there; `javap` for signatures, `-Dcodeblockarcs.dumpPsi=true` with `JsBlocksTest` for trees).
+Blocks: `JSIfStatement` (`else if` = an else branch that is a `JSIfStatement`: flattened into one chain, keywords
+`else` + `if`; the `else` keyword is a direct child of the outer if), loops (`JSLoopStatement`: for / for-in / for-of /
+while, `JSDoWhileStatement`; keyword = first leaf) LOOP, `JSTryStatement` like PHP (`finally` keyword and block are
+direct children of the try), `JSSwitchStatement` outer + inner case-group block like PHP (braces direct children of
+the switch; terminator = last direct `JSStatement` of a `JSCaseClause` being break / continue / return / throw),
+`JSFunction` with `getBlock()` and `JSClass` SCOPE. Declaration tags start at the first code leaf of the element
+outside decorators (`ES6Decorator` in the `JSAttributeList`): `export async function`, `static m()`, `private m()`;
+an arrow function starts at its parameters (`async (x) => {`, `x => {`); `const f = ` / `xs.map(` are not part of the
+tag (like PHP's `$f = static function`). Decorators get no arc of their own (PHP's attribute setting does not apply).
+An interface's braces are in its `TypeScriptObjectType` child. Highlights: keywords (`function`, `class`,
+`interface`, `enum`, `=>`), braces, `else` + `if`, `case` / `default`, terminators.
+Conditions: `!` (`JSPrefixExpression` with `EXCL`) and parentheses unwrapped, key = leaf tokens; variables = unqualified
+reference names + `this`. Assignments: `JSAssignmentExpression` (also `+=`, destructuring `[a, b] = `), initialized
+`JSVariable`s and for-of / for-in variables, `++` / `--`; base name (`a.b = ` → `a`, `this.x = ` → `this`).
+Missing tags: a `JSBlockStatement` without `}` (parser: `PsiErrorElement` "Missing }") → open end at the end of the
+content (nested: both open); a stray `}` (a direct child of the file, or of a block it doesn't close) → open start
+from the first code of its parent. Not done: object literals, TS namespaces / modules, labels.
+
 ## PHP adapter (`php/PhpBlocks.java`)
 
 Kinds: `If` CONDITIONAL, loops LOOP, `Function` and `PhpClass` SCOPE, try/switch/match OTHER. Conditions: `getCondition()` with
@@ -358,7 +386,7 @@ Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi
 - PhpStorm **2026.1.4** (build PS-261.26222.71), Linux (Fedora, KDE, Wayland), new UI. Drupal is a main use case
   (Drupal coding standard: `}` and `else {` on separate lines, handled via anchors).
 - Build: Gradle 9.9.2 wrapper, IntelliJ Platform Gradle Plugin 2.20.1 (settings plugin), Java toolchain 21,
-  `phpstorm("2026.1.4")`, `bundledPlugin("com.jetbrains.php")` + `("com.jetbrains.twig")`, `testFramework(Platform)` + JUnit 4,
+  `phpstorm("2026.1.4")`, `bundledPlugin("com.jetbrains.php")` + `("com.jetbrains.twig")` + `("JavaScript")`, `testFramework(Platform)` + JUnit 4,
   `sinceBuild = 261`, no `untilBuild`.
 - yolobox: the image had no JDK; `sudo apt-get install -y openjdk-21-jdk-headless` made Gradle work. The PhpStorm
   download is cached in `~/.gradle` (shared with Twig Arcs).
@@ -376,11 +404,15 @@ Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi
   `CodeBlockArcsHighlighterTwigTest` 6), `buildPlugin` and `verifyPlugin` (compatible) too. Not yet tried in the IDE.
 - Missing tags added 2026-12-06: 85 tests (PHP and Twig detection, curves, caret), `verifyPlugin` compatible.
 - Twig and missing tags tried in the real IDE by the user 2026-12-07: looks fine.
+- JavaScript / TypeScript adapter added 2026-12-07: 103 tests (+ `JsBlocksTest` 13, `CodeBlockArcsHighlighterJsTest`
+  5), `buildPlugin`, `verifyPlugin` compatible. Not yet tried in the IDE.
 
 ## Possible future work
 
-- More languages (JS/TS, Python, Java, ...): new adapter + `codeblockarcs-<lang>.xml` + optional `<depends>`. Indentation
+- More languages (Python, Java, ...): new adapter + `codeblockarcs-<lang>.xml` + optional `<depends>`. Indentation
   languages (Python) have no end tag: the end anchor would be the last line of the block.
+- JavaScript: `<script>` in HTML / Twig / PHP (injected), Vue / Svelte single-file components, decorator arcs like
+  PHP attributes.
 - Smarter inference: `isset`/`empty` equivalences, `===`/`!==` of the same operands, `&&`/`||` parts. Keep it
   opaque-equality until there's a real need.
 - Ideas from Twig Arcs: keyboard action to jump between matching tags / keywords.
@@ -394,6 +426,9 @@ Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi
 - `src/main/java/io/github/donquixote/codeblockarcs/php/`: `PhpArcsLanguage` (adapter), `PhpBlocks` (PSI → blocks).
 - `src/main/java/io/github/donquixote/codeblockarcs/twig/`: `TwigArcsLanguage` (adapter), `TwigBlocks` (PSI → blocks);
   registered in `codeblockarcs-twig.xml` (optional `<depends>com.jetbrains.twig</depends>`).
+- `src/main/java/io/github/donquixote/codeblockarcs/javascript/`: `JsArcsLanguage` (adapter), `JsBlocks` (PSI →
+  blocks); registered in `codeblockarcs-javascript.xml` (optional `<depends>JavaScript</depends>`). Tests:
+  `javascript/JsBlocksTest`, `CodeBlockArcsHighlighterJsTest`.
 - `src/main/resources/META-INF/plugin.xml` (extension point, optional PHP and Twig dependencies), `codeblockarcs-php.xml`
   / `codeblockarcs-twig.xml` (adapter registration), `pluginIcon.svg`.
 - `src/main/resources/colorSchemes/CodeBlockArcs{Default,Darcula}.xml`: default `MATCHED_CONDITION` background.

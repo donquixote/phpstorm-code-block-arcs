@@ -22,6 +22,7 @@ dependencies {
         // Optional dependencies (see plugin.xml): each language's support only loads when its plugin is installed.
         bundledPlugin("com.jetbrains.php")
         bundledPlugin("com.jetbrains.twig")
+        bundledPlugin("JavaScript")
         testFramework(TestFrameworkType.Platform)
     }
     testImplementation("junit:junit:4.13.2")

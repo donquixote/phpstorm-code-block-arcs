@@ -7,12 +7,13 @@
     <description><![CDATA[
     <p>Shows the block structure of your code as dotted arcs left of the code, one arc per branch, and greys out the
     branches that cannot run together with the line under the caret. For PHP (including templates with
-    the alternative syntax <code>if (...): ... endif;</code>) and Twig templates (<code>{% if %}</code>,
+    the alternative syntax <code>if (...): ... endif;</code>), Twig templates (<code>{% if %}</code>,
     <code>{% for %}</code>, <code>{% block %}</code>, <code>{% macro %}</code>, ...: every tag with an end tag, also
     Drupal's <code>{% trans %}</code> and your project's own tags; the HTML around the tags is ignored, so Twig and
-    HTML blocks may interleave).</p>
+    HTML blocks may interleave) and JavaScript / TypeScript files (also JSX / TSX).</p>
     <ul>
-      <li><b>Arcs for every block:</b> if/elseif/else, switch cases, try/catch/finally, loops, functions; in Twig
+      <li><b>Arcs for every block:</b> if/elseif/else, switch cases, try/catch/finally, loops, functions (also arrow
+          functions with a body); in Twig
           every tag with an end tag. One arc per
           branch, so if/elseif/else reads like an inverted "3". The arcs use the indentation and the gutter, and
           nest.</li>
@@ -29,12 +30,13 @@
     ]]></description>
 
     <change-notes><![CDATA[
-    <p>0.1.0: first version, PHP and Twig.</p>
+    <p>0.1.0: first version, PHP, Twig, JavaScript and TypeScript.</p>
     ]]></change-notes>
 
     <depends>com.intellij.modules.platform</depends>
     <depends optional="true" config-file="codeblockarcs-php.xml">com.jetbrains.php</depends>
     <depends optional="true" config-file="codeblockarcs-twig.xml">com.jetbrains.twig</depends>
+    <depends optional="true" config-file="codeblockarcs-javascript.xml">JavaScript</depends>
 
     <extensionPoints>
         <extensionPoint qualifiedName="io.github.donquixote.codeblockarcs.language"
