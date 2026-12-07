@@ -403,7 +403,10 @@ Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi
   run; edits kept per sample). Its tokenizer +
   brace matcher mimics `PhpBlocks` for braced syntax only (no alternative syntax; switch / match as outer + inner
   blocks, classes with the same rule as the plugin) and the engine's states
-  / inference / matching. Settings "Joint" compare the `}`/`else` variants. Adapted from Twig Arcs' prototype
+  / inference / matching. Samples whose name starts with "Twig" (shown under "Twig" in the select) use a Twig parser
+  instead (`tokenizeTwig` / `parseTwig` / `twigCondition`, mimicking `TwigBlocks`: `x` / `endx` pairing also for
+  unknown tags, else / elseif / `plural` as branch tags, kinds, conditions, `set`). Neither parser draws missing
+  start / end tags (open arcs). Settings "Joint" compare the `}`/`else` variants. Adapted from Twig Arcs' prototype
   (which also holds the rejected Twig-era variants: gutter columns, directional connectors, ...). Not part of the
   build. Quick parser check without a browser: stub `document`/`localStorage` and run the script with Node.
 - `LICENSE`: MIT.

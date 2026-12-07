@@ -27,7 +27,7 @@
 </head>
 <body>
 <div id="panel">
-  <h1>Code Block Arcs – prototype (PHP)</h1>
+  <h1>Code Block Arcs – prototype (PHP, Twig)</h1>
   <div id="controls"></div>
   <button id="reset">Reset settings</button>
 </div>
@@ -40,7 +40,7 @@
     "Counter arc (full 180°)": nothing is cut; the arcs end in smaller quarter circles at the <code>}</code> /
     <code>else</code> lines, joined by a right-bulging half circle.</p>
   <div class="row">
-    <div><b>PHP</b> (editable) <select id="sampleSel"></select> <button id="resetSample">Reset sample</button><textarea id="src" spellcheck="false"></textarea></div>
+    <div><b id="langLabel">PHP</b> (editable) <select id="sampleSel"></select> <button id="resetSample">Reset sample</button><textarea id="src" spellcheck="false"></textarea></div>
     <div><b>Settings</b> (paste this to Claude) <button id="copy">Copy</button><pre id="json"></pre></div>
   </div>
 </div>
@@ -55,7 +55,8 @@
  * group (from its first "case" to the break / return / ... that is a direct statement of the case; a case that may
  * fall through belongs to the next group) or per arm (first value to the comma before the next arm, or the virtual
  * comma before "}").
- * No alternative syntax. Painting follows CodeBlockArcsHighlighter (curves per branch, dots, nesting limit).
+ * No alternative syntax. Samples whose name starts with "Twig" use a Twig parser instead (see parseTwig).
+ * No missing start / end tags (the plugin draws open arcs for them). Painting follows CodeBlockArcsHighlighter (curves per branch, dots, nesting limit).
  */
 
 // ------------------------------------------------------------------ sample
@@ -412,7 +413,132 @@ function always_run($type, $items) {
   }
 }
 `,
+
+  'Twig: Drupal template': `{# Drupal-style template #}
+{% extends 'base.html.twig' %}
+{% block content %}
+<div class="list">
+  {% for item in items %}
+    <li class="{{ loop.index is odd ? 'odd' : 'even' }}">
+      {% if item.active %}
+        <b>{{ item.name }}</b>
+        {% include 'badge.html.twig' %}
+      {% elseif item.draft %}
+        <i>{{ item.name }} (draft)</i>
+      {% else %}
+        {{ item.name|upper }}
+      {% endif %}
+    </li>
+  {% else %}
+    <li>No items.</li>
+  {% endfor %}
+</div>
+{#
+  Multi-line comment.
+  Below: tags with different indentation.
+#}
+    {% if user %}
+      <p>Hello {{ user.name }}</p>
+  {% else %}
+      <p>Please log in.</p>
+{% endif %}
+<div>{% if footer %}
+  {{ footer }}
+{% endif %}</div>
+{# One line: no arc. #}
+{% if compact %}<hr>{% endif %}
+{{ include('teaser.html.twig', {
+  title: node.label,
+  url: url
+}) }}
+{# Same condition in several blocks #}
+{% if french %}
+  <p>Bonjour</p>
+{% else %}
+  <p>Hello</p>
+{% endif %}
+{% if logged_in %}
+  {% if french %}
+    <p>Au revoir</p>
+  {% else %}
+    <p>Bye</p>
+  {% endif %}
+{% endif %}
+{% if not   french %}
+  <p>English footer</p>
+{% endif %}
+{% set french = false %}
+{% if french %}
+  <p>After the set: undecided</p>
+{% endif %}
+{% for item in items %}
+  {% if item.active %}
+    <b>{{ item.name }}</b>
+  {% endif %}
+  {% if item.active %}
+    <i>Same iteration: decided</i>
+  {% endif %}
+{% endfor %}
+{% endblock %}
+`,
+
+  'Twig: other tags': `{# Macros are scopes: conditions don't carry over into or out of them. #}
+{% macro badge(label, type) %}
+  {%- if type == 'new' -%}
+    <span class="badge badge--new">{{ label }}</span>
+  {%- else -%}
+    <span class="badge">{{ label }}</span>
+  {%- endif -%}
+{% endmacro %}
+
+{# A block with a value needs no end tag (no arc); without a value it does. #}
+{% block title 'Articles' %}
+{% block header %}
+  <h1>{{ block('title') }}</h1>
+{% endblock %}
+
+{# Twig core tags the Twig plugin doesn't know by name: the parser pairs any x with a later endx. #}
+{% apply upper %}
+  {% if featured %}
+    Featured:
+  {% endif %}
+  {{ title }}
+{% endapply %}
+{% cache 'sidebar' ttl(300) %}
+  {% include 'sidebar.html.twig' %}
+{% endcache %}
+
+{# Drupal trans: "plural" is a branch tag. #}
+{% trans %}
+  One comment
+{% plural count %}
+  {{ count }} comments
+{% endtrans %}
+
+{# A project-specific tag with an end tag gets an arc; else / elseif inside it are branches. #}
+{% feature 'new_header' %}
+  <header class="new">{{ title }}</header>
+{% else %}
+  <header>{{ title }}</header>
+{% endfeature %}
+
+{# set with an end tag (capture), embed, with, and an assignment that stops inference. #}
+{% set greeting %}
+  {% if french %}Bonjour{% else %}Hello{% endif %}
+{% endset %}
+{% embed 'card.html.twig' %}
+  {% block body %}
+    {% with { size: 'small' } %}
+      {% if french %}
+        <p>{{ greeting }}</p>
+      {% endif %}
+    {% endwith %}
+  {% endblock %}
+{% endembed %}
+`,
 };
+// Samples whose name starts with "Twig" are parsed as Twig templates, the others as PHP.
+const isTwig = name => name.startsWith('Twig');
 
 // ------------------------------------------------------------------ settings
 
@@ -591,8 +717,13 @@ function setText(t) {
   lineStarts = [];
   let o = 0;
   for (const l of lines) { lineStarts.push(o); o += l.length + 1; }
-  tokens = tokenize(text);
-  ({ blocks, assignments } = parse(tokens));
+  if (isTwig(sampleName)) {
+    tokens = tokenizeTwig(text);
+    ({ blocks, assignments } = parseTwig(text));
+  } else {
+    tokens = tokenize(text);
+    ({ blocks, assignments } = parse(tokens));
+  }
   caret = Math.min(caret, text.length);
 }
 
@@ -916,7 +1047,12 @@ function parse(tk) {
     if (b.attrSplit) { b.through = [true, false]; b.always = [true, true]; }
   }
   for (const b of blocks) if (b.hlAll) { b.hl = b.hlAll; b.inner.hl = b.hlAll; }
-  // nesting by containment (pre-order)
+  nest(blocks);
+  return { blocks, assignments };
+}
+
+/** Parents by containment (pre-order), depth, scope (nearest enclosing loop / function / class), caret areas. */
+function nest(blocks) {
   blocks.sort((p, q) => p.start - q.start || q.end - p.end);
   const open = [];
   for (const b of blocks) {
@@ -928,7 +1064,176 @@ function parse(tk) {
     for (let p = b.parent; p; p = p.parent) if (p.kind === 'loop' || p.kind === 'scope' || p.kind === 'class') { b.scope = p; break; }
   }
   caretAreas(blocks);
+}
+
+// ------------------------------------------------------------------ Twig
+
+/*
+ * Twig mode, like the plugin's TwigBlocks: only the Twig tags count, the HTML around them is ignored.
+ * {# #} = comment, {% %} / {{ }} delimiters = 'tag', the tag name = 'kw', HTML tags = 'html'.
+ */
+const TWIG_KEYWORDS = new Set(['and', 'or', 'not', 'in', 'is', 'as', 'with', 'only', 'ignore', 'missing', 'true',
+  'false', 'null', 'none', 'if', 'else', 'b-and', 'b-or', 'b-xor', 'starts', 'ends', 'matches', 'defined']);
+function tokenizeTwig(t) {
+  const out = [];
+  const push = (type, a, b) => out.push({ t: type, s: t.slice(a, b), a, b });
+  let i = 0;
+  while (i < t.length) {
+    if (t.startsWith('{#', i)) { const e = t.indexOf('#}', i + 2); const b = e < 0 ? t.length : e + 2; push('comment', i, b); i = b; continue; }
+    if (t.startsWith('{%', i) || t.startsWith('{{', i)) {
+      const close = t[i + 1] === '%' ? '%}' : '}}';
+      let j = i + 2;
+      if (t[j] === '-' || t[j] === '~') j++;
+      push('tag', i, j);
+      let first = t[i + 1] === '%';
+      while (j < t.length) {
+        const c = t[j];
+        if (t.startsWith(close, j) || ((c === '-' || c === '~') && t.startsWith(close, j + 1))) break;
+        if (/\s/.test(c)) { j++; continue; }
+        if (c === "'" || c === '"') {
+          let k = j + 1;
+          while (k < t.length && t[k] !== c) { if (t[k] === '\\') k++; k++; }
+          push('str', j, Math.min(t.length, k + 1)); j = k + 1; continue;
+        }
+        if (/[A-Za-z_]/.test(c)) {
+          let k = j; while (/\w/.test(t[k] || '')) k++;
+          push(first || TWIG_KEYWORDS.has(t.slice(j, k)) ? 'kw' : 'word', j, k); first = false; j = k; continue;
+        }
+        if (/\d/.test(c)) { let k = j; while (/[\d.]/.test(t[k] || '')) k++; push('word', j, k); j = k; continue; }
+        push('punct', j, j + 1); j++;
+      }
+      const e = t.indexOf(close, j);
+      const b = e < 0 ? t.length : e + 2;
+      if (j < b) push('tag', j, b);
+      i = b;
+      continue;
+    }
+    if (t[i] === '<' && /[A-Za-z\/!]/.test(t[i + 1] || '')) { // HTML tag up to ">" or the next Twig tag
+      let j = i + 1;
+      while (j < t.length && t[j] !== '>' && !t.startsWith('{{', j) && !t.startsWith('{%', j)) j++;
+      if (t[j] === '>') j++;
+      push('html', i, j); i = j; continue;
+    }
+    i++;
+  }
+  return out;
+}
+
+// Tags the Twig plugin knows by name that never have an end tag (single tags), and the branch tags of generic
+// statements (tags it doesn't know by name, e.g. Drupal trans) besides else / elseif.
+const TWIG_SINGLE = new Set(['extends', 'include', 'import', 'from', 'use', 'do', 'flush', 'deprecated', 'line', 'types']);
+const TWIG_KNOWN = new Set(['if', 'for', 'block', 'macro', 'embed', 'filter', 'autoescape', 'spaceless', 'sandbox',
+  'with', 'verbatim', 'raw', 'set', ...TWIG_SINGLE]);
+const TWIG_MIDDLE = new Set(['plural']);
+
+/*
+ * Blocks like the plugin's TwigBlocks: a tag opens a block if a matching {% end<name> %} follows (the Twig parser
+ * pairs any x with a later endx, also tags it doesn't know); else / elseif (and "plural" in a generic statement) are
+ * branch tags of the nearest open if / for / generic statement. Tags = whole {% %} tags (also the highlights).
+ * Kinds: if 'if' (CONDITIONAL; without a condition 'other'), for 'loop', macro 'scope', the rest 'other'
+ * (branches exclude each other, also for ... else). Single-line blocks get no arc. Missing end tags: no arc (the
+ * plugin draws open arcs for them; the prototype doesn't).
+ */
+function parseTwig(t) {
+  const lineOfOffset = o => lineOf(o);
+  const tags = [];
+  const re = /\{#[\s\S]*?(?:#\}|$)|\{%[-~]?\s*(\w*)([\s\S]*?)[-~]?(?:%\}|$)/g;
+  for (let m; (m = re.exec(t));) {
+    if (m[0].startsWith('{#')) continue;
+    const name = m[1], argText = m[2];
+    const lead = argText.length - argText.trimStart().length;
+    const argA = m.index + m[0].indexOf(argText, 2 + name.length) + lead;
+    tags.push({ name, a: m.index, b: m.index + m[0].length, args: argText.trim(), argA });
+  }
+  // For each tag: whether a matching end tag follows (counted per name, so nested x ... endx pair up).
+  const hasEnd = new Array(tags.length).fill(false);
+  const pending = new Map();
+  // set with a value and block with a value have no end tag
+  const single = tg => TWIG_SINGLE.has(tg.name) || (tg.name === 'set' && tg.args.includes('='))
+    || (tg.name === 'block' && /\s/.test(tg.args));
+  tags.forEach((tg, i) => {
+    if (single(tg)) return;
+    if (tg.name.startsWith('end') && tg.name.length > 3) {
+      const st = pending.get(tg.name.slice(3));
+      if (st && st.length) hasEnd[st.pop()] = true;
+    } else {
+      if (!pending.has(tg.name)) pending.set(tg.name, []);
+      pending.get(tg.name).push(i);
+    }
+  });
+
+  const blocks = [], assignments = [];
+  const stack = []; // open statements: {name, block}
+  const tagOf = (tg, cond, isElse) => ({ a: tg.a, b: tg.b, endLine: lineOfOffset(tg.a), startLine: lineOfOffset(tg.a), hl: [[tg.a, tg.b]], cond, isElse });
+  tags.forEach((tg, i) => {
+    const n = tg.name;
+    if (n === 'set') {
+      const m = /^(\w+(?:\s*,\s*\w+)*)/.exec(tg.args);
+      if (m) for (const v of m[1].split(',')) assignments.push({ offset: tg.a, name: v.trim() });
+    }
+    if (n === 'else' || n === 'elseif' || TWIG_MIDDLE.has(n)) {
+      for (let k = stack.length - 1; k >= 0; k--) {
+        const sn = stack[k].name, generic = !TWIG_KNOWN.has(sn);
+        if (TWIG_MIDDLE.has(n) ? generic : (sn === 'if' || sn === 'for' || generic)) {
+          stack[k].block.tags.push(tagOf(tg, n === 'elseif' ? twigCondition(tg) : null, n === 'else'));
+          break;
+        }
+      }
+      return;
+    }
+    if (n.startsWith('end') && n.length > 3) {
+      let k = stack.length - 1;
+      while (k >= 0 && stack[k].name !== n.slice(3)) k--;
+      if (k < 0) return; // stray end tag (the plugin draws an open arc)
+      const { block } = stack[k];
+      stack.length = k; // statements opened inside and never closed: dropped
+      block.tags.push(tagOf(tg, null, false));
+      block.end = tg.b;
+      if (block.tags[0].startLine !== block.tags[block.tags.length - 1].endLine) blocks.push(block);
+      return;
+    }
+    if (!hasEnd[i]) return; // single tag, or a block without its end tag
+    const cond = n === 'if' ? twigCondition(tg) : null;
+    const kind = n === 'if' ? (cond ? 'if' : 'other') : n === 'for' ? 'loop' : n === 'macro' ? 'scope' : 'other';
+    stack.push({ name: n, block: { kind, tags: [tagOf(tg, cond, false)], hl: [], start: tg.a } });
+  });
+  for (const b of blocks) {
+    b.hl = b.tags.flatMap(tg => tg.hl);
+    b.through = b.also = b.always = null;
+  }
+  nest(blocks);
   return { blocks, assignments };
+}
+
+/**
+ * Condition of an if / elseif tag (like TwigBlocks.condition): the text after the tag name, whitespace-normalized,
+ * outer parentheses removed, "not X" a negation only if X is a single operand; variables = all word tokens.
+ */
+function twigCondition(tg) {
+  if (!tg.args) return null;
+  const toks = [];
+  const re = /'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|[A-Za-z_]\w*|\d[\d.]*|==|!=|<=|>=|\?\?|\S/g;
+  for (let m; (m = re.exec(tg.args));) toks.push(m[0]);
+  let parts = toks, neg = false;
+  const singleOperand = ps => {
+    let d = 0;
+    for (const p of ps) {
+      if ('([{'.includes(p)) d++; else if (')]}'.includes(p)) d--;
+      else if (d === 0 && ['and', 'or', 'is', 'in', '==', '!=', '<', '>', '<=', '>=', '~', '+', '-', '*', '/', '?', '??', 'b-and', 'b-or', 'matches', 'starts', 'ends'].includes(p)) return false;
+    }
+    return true;
+  };
+  for (;;) {
+    if (parts[0] === '(' && parts[parts.length - 1] === ')') {
+      let d = 0, ok = true;
+      for (let k = 0; k < parts.length; k++) { if (parts[k] === '(') d++; else if (parts[k] === ')' && --d === 0 && k < parts.length - 1) { ok = false; break; } }
+      if (ok) { parts = parts.slice(1, -1); continue; }
+    }
+    if (parts[0] === 'not' && parts.length > 1 && singleOperand(parts.slice(1))) { neg = !neg; parts = parts.slice(1); continue; }
+    break;
+  }
+  const vars = new Set(toks.filter(x => /^[A-Za-z_]/.test(x)));
+  return { key: parts.join(' '), neg, a: tg.argA, b: tg.argA + tg.args.length, vars };
 }
 
 function branchAt(b, offset) {
@@ -984,10 +1289,10 @@ function caretAreas(blocks) {
 
 const THEME = {
   light: { bg: '#ffffff', caretRow: '#f5f8fe', lineNo: '#aeb3c2', lineNoCur: '#5f6370', text: '#080808', kw: '#0033b3',
-           var: '#871094', word: '#080808', str: '#067d17', comment: '#8c8c8c', tag: '#0033b3', punct: '#080808', grey: '#a6a8ad',
+           var: '#871094', word: '#080808', str: '#067d17', comment: '#8c8c8c', tag: '#0033b3', html: '#0033b3', punct: '#080808', grey: '#a6a8ad',
            guide: '#ebecf0', caret: '#000000', fold: '#a8adbd' },
   dark:  { bg: '#1e1f22', caretRow: '#26282e', lineNo: '#4b5059', lineNoCur: '#a1a3ab', text: '#bcbec4', kw: '#cf8e6d',
-           var: '#c77dbb', word: '#bcbec4', str: '#6aab73', comment: '#7a7e85', tag: '#cf8e6d', punct: '#bcbec4', grey: '#5f6268',
+           var: '#c77dbb', word: '#bcbec4', str: '#6aab73', comment: '#7a7e85', tag: '#cf8e6d', html: '#d5b778', punct: '#bcbec4', grey: '#5f6268',
            guide: '#313438', caret: '#ced0d6', fold: '#6f737a' },
 };
 
@@ -1538,10 +1843,17 @@ canvas.addEventListener('keydown', e => {
 src.addEventListener('input', () => { try { localStorage.setItem(templateKey(sampleName), src.value); } catch (e) { /* ignore */ } render(); });
 document.getElementById('resetSample').onclick = () => { src.value = SAMPLES[sampleName]; try { localStorage.removeItem(templateKey(sampleName)); } catch (e) { /* ignore */ } render(); };
 const sampleSel = document.getElementById('sampleSel');
-for (const n of Object.keys(SAMPLES)) sampleSel.append(new Option(n, n));
+for (const lang of ['PHP', 'Twig']) {
+  const g = Object.assign(document.createElement('optgroup'), { label: lang });
+  for (const n of Object.keys(SAMPLES)) if (isTwig(n) === (lang === 'Twig')) g.append(new Option(n, n));
+  sampleSel.append(g);
+}
 sampleSel.value = sampleName;
+const langLabel = document.getElementById('langLabel');
+langLabel.textContent = isTwig(sampleName) ? 'Twig' : 'PHP';
 sampleSel.onchange = () => {
   sampleName = sampleSel.value;
+  langLabel.textContent = isTwig(sampleName) ? 'Twig' : 'PHP';
   try { localStorage.setItem(STORE + '.sample', sampleName); } catch (e) { /* ignore */ }
   loadSample();
   caret = 0;
