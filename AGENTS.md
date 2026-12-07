@@ -24,13 +24,16 @@ Backgrounds (see "Twig: decided split"); nothing to do here except not adding ba
 Done (2026-12-04): this code replaced Twig Arcs in the Twig Arcs repo (see the top); build, tests and `verifyPlugin`
 pass there.
 Done (2026-12-06): the Twig adapter (see "Twig adapter (`twig/TwigBlocks.java`)" below); plugin.xml description,
-README and change notes mention Twig. Not yet tried in the real IDE.
-Done (2026-12-06): missing start / end tags (see "Missing tags" below). Not yet tried in the real IDE.
+README and change notes mention Twig.
+Done (2026-12-06): missing start / end tags (see "Missing tags" below).
+Done (2026-12-07): the user tried the Twig adapter and the missing-tag arcs in the real IDE: looks fine.
 
-1. **Try Twig in the real IDE** (with Twig Arcs uninstalled), e.g. on Drupal templates and Twig Arcs' sample
-   (`git show TWIG_ARCS_FINAL:docs/showcase.html.twig`).
-2. **Icon** before the first release: still a copy of Twig Arcs' (placeholder).
-3. **GitHub**: push the tag `TWIG_ARCS_FINAL` (`main` is pushed to the new repo `phpstorm-code-block-arcs`, which
+Next language: JavaScript (+ TypeScript) suggested; to decide first: arcs for callbacks / arrow functions (all
+functions with a `{ }` body, only named ones, ...), TypeScript in the same step (one or two settings switches),
+`<script>` in HTML / Twig (injected language; first version: no), the class rule (PHP: only with more than one).
+
+1. **Icon** before the first release: still a copy of Twig Arcs' (placeholder).
+2. **GitHub**: push the tag `TWIG_ARCS_FINAL` (`main` is pushed to the new repo `phpstorm-code-block-arcs`, which
    continues Twig Arcs' history because the engine was copied from `TwigArcsHighlighter`). Decide what happens to the
    old repo `phpstorm-twig-arcs` (created as a new repo instead of renaming it).
 
@@ -369,6 +372,7 @@ Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi
 - Twig adapter added 2026-12-06: `./gradlew test` passes (73 tests: the 57 above + `TwigBlocksTest` 10 +
   `CodeBlockArcsHighlighterTwigTest` 6), `buildPlugin` and `verifyPlugin` (compatible) too. Not yet tried in the IDE.
 - Missing tags added 2026-12-06: 85 tests (PHP and Twig detection, curves, caret), `verifyPlugin` compatible.
+- Twig and missing tags tried in the real IDE by the user 2026-12-07: looks fine.
 
 ## Possible future work
 
