@@ -56,7 +56,7 @@
  * fall through belongs to the next group) or per arm (first value to the comma before the next arm, or the virtual
  * comma before "}").
  * No alternative syntax. Samples whose name starts with "Twig" use a Twig parser instead (see parseTwig).
- * No missing start / end tags (the plugin draws open arcs for them). Painting follows CodeBlockArcsHighlighter (curves per branch, dots, nesting limit).
+ * Missing start / end tags (while typing) get open arcs like in the plugin (b.openStart / b.openEnd). Painting follows CodeBlockArcsHighlighter (curves per branch, dots, nesting limit).
  */
 
 // ------------------------------------------------------------------ sample
@@ -414,6 +414,38 @@ function always_run($type, $items) {
 }
 `,
 
+  'Missing tags (while typing)': `<?php
+
+// While typing, a block often lacks its "}" or there is a "}" too many. Instead of no arc, the arc stays open
+// on the side of the missing tag.
+
+// A stray "}" (its opening line was deleted): the arc comes down from the first code line
+// (here: the first line after "<?php"), or from the line after the previous stray "}".
+$items = load_items();
+foreach ($items as $item) {
+  $item->prepare();
+}
+  $item->save();
+}
+
+// The "}" of the else is missing: the parser lets the else take the function's "}", so the function is
+// the block without its end. Its arc runs open to the end of the last code in the file.
+function save($item) {
+  if ($item->isNew()) {
+    $item->create();
+  }
+  else {
+    $item->update();
+
+  log_save($item);
+}
+
+function after() {
+  // Everything after it is inside the unclosed function too.
+  return 1;
+}
+`,
+
   'Twig: Drupal template': `{# Drupal-style template #}
 {% extends 'base.html.twig' %}
 {% block content %}
@@ -535,6 +567,47 @@ function always_run($type, $items) {
     {% endwith %}
   {% endblock %}
 {% endembed %}
+`,
+
+  'Twig: missing tags': `{# While typing, a tag often lacks its end tag, or there is an end tag without its start. #}
+
+{# The if lacks its endif: its last branch runs open to the last content before endblock. #}
+{% block teaser %}
+  <div class="teaser">
+    {% if teaser.image %}
+      {{ teaser.image }}
+    {% else %}
+      <img src="placeholder.png" alt="">
+  </div>
+{% endblock %}
+
+{# The for lacks its endfor; the if inside it is complete. #}
+{% block links %}
+  <ul>
+  {% for link in links %}
+    {% if link.external %}
+      <li><a href="{{ link.url }}" rel="external">{{ link.title }}</a></li>
+    {% endif %}
+  </ul>
+{% endblock %}
+
+{# A stray end tag: the arc comes down from the first content in the block
+   (or after the block's previous tag, or after a previous stray end tag). #}
+{% block footer %}
+  <footer>
+    {{ footer }}
+  </footer>
+  {% endif %}
+{% endblock %}
+
+{# Tags that may be single tags (include, set, a project tag without its end) don't count as unclosed. #}
+{% include 'note.html.twig' %}
+{% mytag %}
+  <p>No arc: mytag could be a single tag.</p>
+
+{# Not inside any block: open to the end of the file. #}
+{% trans %}
+  Thank you for reading.
 `,
 };
 // Samples whose name starts with "Twig" are parsed as Twig templates, the others as PHP.
@@ -785,6 +858,9 @@ function parse(tk) {
   const doCloses = new Set(); // token indices of "}" that close a do block
   const arms = [];    // open match blocks: {block, inner, paren, armStart: token index | null, comma: token | null}
   const top = () => frames[frames.length - 1];
+  // Missing tags: the missing tag is an empty placeholder tag (no highlight, no caret area)
+  const placeholder = o => ({ a: o, b: o, endLine: line(o), startLine: line(o), hl: [], cond: null, placeholder: true });
+  let strayFrom = 0; // a stray "}" starts at the first code from here (after the previous stray "}")
   // The statement before token i, if it leaves the switch (break / continue / return / throw / exit): index of its
   // first token, else -1. Only direct statements of the case count (one inside an if ends with "}", not ";").
   const terminatedBefore = i => {
@@ -987,6 +1063,18 @@ function parse(tk) {
       cont = null;
       continue;
     }
+    if (x.s === '}' && !frames.length) {
+      // stray "}" (its opening line deleted): from the first code (not <?php, ?> or ";") after the previous stray "}"
+      let j = strayFrom;
+      while (j < i && (code[j].t === 'tag' || code[j].s === ';')) j++;
+      if (j < i && line(code[j].a) !== line(x.a)) {
+        blocks.push({ kind: 'stray', tags: [placeholder(code[j].a), { a: x.a, b: x.b, endLine: line(x.a), startLine: line(x.a), hl: [[x.a, x.b]], cond: null }],
+                      hl: [], start: code[j].a, end: x.b, openStart: true });
+      }
+      strayFrom = i + 1;
+      cont = null;
+      continue;
+    }
     if (x.s === '}') {
       const block = frames.pop();
       cont = null;
@@ -1024,6 +1112,16 @@ function parse(tk) {
     if (x.s === ';' && pending && pending.tag.cond === null && pending.block.kind === 'scope') pending = null; // abstract method
     if (x.s === ';' && pending && pending.block.kind === 'namespace') pending = null; // namespace Foo;
     if (x.s === ';' && pending && pending.block.kind === 'if' && pending.block.tags.length === 0) pending = null; // if (...) foo();
+  }
+  // Unclosed blocks (a "{" without its "}"): open up to the end of the last code (not switch / match, like the
+  // plugin). An unclosed inner block takes the outer block's "}", so the outer one is the open one.
+  const contentEnd = tk.length ? tk[tk.length - 1].b : 0;
+  for (const block of frames) {
+    if (!block || ['switch', 'match', 'namespace'].includes(block.kind)) continue;
+    block.tags.push(placeholder(contentEnd));
+    block.end = contentEnd;
+    block.openEnd = true;
+    if (block.tags[0].startLine !== line(contentEnd)) blocks.push(block);
   }
   // classes: an arc only with more than one class in the file, or inside a braced namespace
   const classes = blocks.filter(b => b.kind === 'class');
@@ -1125,14 +1223,21 @@ const TWIG_SINGLE = new Set(['extends', 'include', 'import', 'from', 'use', 'do'
 const TWIG_KNOWN = new Set(['if', 'for', 'block', 'macro', 'embed', 'filter', 'autoescape', 'spaceless', 'sandbox',
   'with', 'verbatim', 'raw', 'set', ...TWIG_SINGLE]);
 const TWIG_MIDDLE = new Set(['plural']);
+// Opening tags that always have an end tag (block only without a value): without it, a block with a missing end.
+// apply / cache / guard / trans are unknown to the Twig plugin but always need an end tag too.
+const TWIG_NEEDS_END = new Set(['if', 'for', 'block', 'macro', 'embed', 'filter', 'autoescape', 'spaceless', 'sandbox',
+  'with', 'verbatim', 'raw', 'apply', 'cache', 'guard', 'trans']);
 
 /*
  * Blocks like the plugin's TwigBlocks: a tag opens a block if a matching {% end<name> %} follows (the Twig parser
  * pairs any x with a later endx, also tags it doesn't know); else / elseif (and "plural" in a generic statement) are
  * branch tags of the nearest open if / for / generic statement. Tags = whole {% %} tags (also the highlights).
  * Kinds: if 'if' (CONDITIONAL; without a condition 'other'), for 'loop', macro 'scope', the rest 'other'
- * (branches exclude each other, also for ... else). Single-line blocks get no arc. Missing end tags: no arc (the
- * plugin draws open arcs for them; the prototype doesn't).
+ * (branches exclude each other, also for ... else). Single-line blocks get no arc.
+ * Missing tags (b.openStart / b.openEnd, the missing tag is a placeholder tag): an opening tag that always needs an
+ * end tag but is closed by an outer tag's else / end tag (or the end of the file) runs open to the last content
+ * before it; a stray end tag comes from the first content of its segment (since the enclosing statement's last tag,
+ * or since the previous stray end tag). Like the plugin's looseTags.
  */
 function parseTwig(t) {
   const lineOfOffset = o => lineOf(o);
@@ -1145,14 +1250,15 @@ function parseTwig(t) {
     const argA = m.index + m[0].indexOf(argText, 2 + name.length) + lead;
     tags.push({ name, a: m.index, b: m.index + m[0].length, args: argText.trim(), argA });
   }
-  // For each tag: whether a matching end tag follows (counted per name, so nested x ... endx pair up).
-  const hasEnd = new Array(tags.length).fill(false);
-  const pending = new Map();
   // set with a value and block with a value have no end tag
   const single = tg => TWIG_SINGLE.has(tg.name) || (tg.name === 'set' && tg.args.includes('='))
     || (tg.name === 'block' && /\s/.test(tg.args));
+  // For tags the Twig plugin doesn't know by name: whether a matching end tag follows (counted per name, so
+  // nested x ... endx pair up); without one, such a tag is a single tag.
+  const hasEnd = new Array(tags.length).fill(false);
+  const pending = new Map();
   tags.forEach((tg, i) => {
-    if (single(tg)) return;
+    if (single(tg) || TWIG_KNOWN.has(tg.name)) return;
     if (tg.name.startsWith('end') && tg.name.length > 3) {
       const st = pending.get(tg.name.slice(3));
       if (st && st.length) hasEnd[st.pop()] = true;
@@ -1163,10 +1269,35 @@ function parseTwig(t) {
   });
 
   const blocks = [], assignments = [];
-  const stack = []; // open statements: {name, block}
   const tagOf = (tg, cond, isElse) => ({ a: tg.a, b: tg.b, endLine: lineOfOffset(tg.a), startLine: lineOfOffset(tg.a), hl: [[tg.a, tg.b]], cond, isElse });
+  const placeholder = o => ({ a: o, b: o, endLine: lineOfOffset(o), startLine: lineOfOffset(o), hl: [], cond: null, placeholder: true });
+  const add = block => { if (block.tags[0].startLine !== block.tags[block.tags.length - 1].endLine) blocks.push(block); };
+  // end of the last content (non-blank text) before offset o
+  const contentBefore = o => { let j = o; while (j > 0 && /\s/.test(t[j - 1])) j--; return j; };
+  // first content in [from, to), or -1
+  const contentIn = (from, to) => { for (let j = from; j < to; j++) if (!/\s/.test(t[j])) return j; return -1; };
+  /*
+   * Open statements: {name, block, seg}. seg = first content of the enclosing segment when it was opened (restored
+   * at its end tag). An entry closed by an outer tag (or the end of the file) instead of its own end tag is a block
+   * with a missing end, if its tag always needs one (TWIG_NEEDS_END); else it was a single tag.
+   */
+  const stack = [];
+  let seg = -1;      // first content of the current segment (since the last boundary), or -1
+  let prevEnd = 0;   // end of the previous tag
+  const closeOpen = (entry, before) => {
+    if (!TWIG_NEEDS_END.has(entry.name)) return;
+    const block = entry.block, last = block.tags[block.tags.length - 1];
+    const end = Math.max(contentBefore(before), last.b);
+    block.tags.push(placeholder(end));
+    block.end = end;
+    block.openEnd = true;
+    add(block);
+  };
+  const closeAbove = (k, before) => { while (stack.length > k + 1) closeOpen(stack.pop(), before); };
   tags.forEach((tg, i) => {
     const n = tg.name;
+    if (seg < 0) seg = contentIn(prevEnd, tg.a);
+    prevEnd = tg.b;
     if (n === 'set') {
       const m = /^(\w+(?:\s*,\s*\w+)*)/.exec(tg.args);
       if (m) for (const v of m[1].split(',')) assignments.push({ offset: tg.a, name: v.trim() });
@@ -1174,8 +1305,10 @@ function parseTwig(t) {
     if (n === 'else' || n === 'elseif' || TWIG_MIDDLE.has(n)) {
       for (let k = stack.length - 1; k >= 0; k--) {
         const sn = stack[k].name, generic = !TWIG_KNOWN.has(sn);
-        if (TWIG_MIDDLE.has(n) ? generic : (sn === 'if' || sn === 'for' || generic)) {
+        if (TWIG_MIDDLE.has(n) ? generic : (sn === 'if' || (sn === 'for' && n === 'else') || generic)) {
+          closeAbove(k, tg.a);
           stack[k].block.tags.push(tagOf(tg, n === 'elseif' ? twigCondition(tg) : null, n === 'else'));
+          seg = -1;
           break;
         }
       }
@@ -1184,19 +1317,32 @@ function parseTwig(t) {
     if (n.startsWith('end') && n.length > 3) {
       let k = stack.length - 1;
       while (k >= 0 && stack[k].name !== n.slice(3)) k--;
-      if (k < 0) return; // stray end tag (the plugin draws an open arc)
-      const { block } = stack[k];
-      stack.length = k; // statements opened inside and never closed: dropped
+      if (k < 0) { // stray end tag: from the first content of the segment
+        if (seg >= 0 && seg < tg.a) {
+          add({ kind: 'other', tags: [placeholder(seg), tagOf(tg, null, false)], hl: [], start: seg, end: tg.b, openStart: true });
+        }
+        seg = -1;
+        return;
+      }
+      closeAbove(k, tg.a);
+      const { block } = stack.pop();
       block.tags.push(tagOf(tg, null, false));
       block.end = tg.b;
-      if (block.tags[0].startLine !== block.tags[block.tags.length - 1].endLine) blocks.push(block);
+      add(block);
+      seg = block.seg; // the enclosing segment goes on
       return;
     }
-    if (!hasEnd[i]) return; // single tag, or a block without its end tag
+    if (single(tg) || !(TWIG_KNOWN.has(n) || TWIG_NEEDS_END.has(n) || hasEnd[i])) { // single tag
+      if (seg < 0) seg = tg.a;
+      return;
+    }
     const cond = n === 'if' ? twigCondition(tg) : null;
     const kind = n === 'if' ? (cond ? 'if' : 'other') : n === 'for' ? 'loop' : n === 'macro' ? 'scope' : 'other';
-    stack.push({ name: n, block: { kind, tags: [tagOf(tg, cond, false)], hl: [], start: tg.a } });
+    const block = { kind, tags: [tagOf(tg, cond, false)], hl: [], start: tg.a, seg: seg < 0 ? tg.a : seg };
+    stack.push({ name: n, block });
+    seg = -1;
   });
+  closeAbove(-1, t.length);
   for (const b of blocks) {
     b.hl = b.tags.flatMap(tg => tg.hl);
     b.through = b.also = b.always = null;
@@ -1271,7 +1417,7 @@ function caretAreas(blocks) {
       tg.ta = lsi(tg.a);
       tg.tb = i === n - 1 ? lineEnd(tg.b) : tg.b;
       // where the caret is "on" the tag: over several lines only its first and last line
-      tg.match = tg.startLine > tg.endLine ? [[tg.ta, lineEnd(tg.a)], [tg.bound, tg.tb]] : [[tg.ta, tg.tb]];
+      tg.match = tg.placeholder ? [] : tg.startLine > tg.endLine ? [[tg.ta, lineEnd(tg.a)], [tg.bound, tg.tb]] : [[tg.ta, tg.tb]];
       tg.gap = null;
       if (i > 0 && i < n - 1 && tg.startLine - tg.endLine >= 2) {
         const lead = Math.max(tg.endLine + 1, leadLine(tg.startLine));
@@ -1492,6 +1638,7 @@ function render() {
   for (const b of blocks) {
     const first = b.tags[0].startLine, last = b.tags[b.tags.length - 1].endLine;
     for (const [l, up] of [[first, false], [last, true]]) {
+      if (up ? b.openEnd : b.openStart) continue;
       const cx = foldX + foldW / 2, cy = midY(l);
       ctx.beginPath();
       if (up) { ctx.moveTo(cx - 3.5, cy + 2); ctx.lineTo(cx, cy - 1.5); ctx.lineTo(cx + 3.5, cy + 2); }
@@ -1554,6 +1701,15 @@ function render() {
       return { left: tx - R, pieces: [{ cx: tx, cy: y0 + R, r: R, a: y0, b: y0 + R },
                                       { x: tx - R, a: y0 + R, b: y1 - R },
                                       { cx: tx, cy: y1 - R, r: R, a: y1 - R, b: y1 }] };
+    };
+    // Curve of a branch whose start (openTop) or end tag is missing: a quarter circle at the tag's end, a vertical
+    // line at the other end, open there (like the plugin's outlineOpen).
+    const shapeOpen = (x, y0, y1, limit, openTop) => {
+      const r = Math.max(0, Math.min((y1 - y0) / 2, x - limit));
+      if (r < 0.5) return { left: x, pieces: [{ x, a: y0, b: y1 }] };
+      return { left: x - r, pieces: openTop
+        ? [{ x: x - r, a: y0, b: y1 - r }, { cx: x, cy: y1 - r, r, a: y1 - r, b: y1 }]
+        : [{ cx: x, cy: y0 + r, r, a: y0, b: y0 + r }, { x: x - r, a: y0 + r, b: y1 }] };
     };
     const limitFor = b => {
       const p = b.parent;
@@ -1684,6 +1840,9 @@ function render() {
       for (let k = 0; k + 1 < n; k++) {
         const l0 = tg[k].startLine, l1 = mode === 'arc to else (current)' ? tg[k + 1].startLine : tg[k + 1].endLine;
         let y0 = midY(l0) + 0.5, y1 = midY(l1) + 0.5;
+        // missing start / end tag: from the top / to the bottom of the placeholder's line
+        if (k === 0 && b.openStart) y0 -= lh / 2;
+        if (k === n - 2 && b.openEnd) y1 += lh / 2;
         if (y1 - y0 < 1) { y0 -= q; y1 += q; }
         // parallel opening arcs: y of the last one (null: none); on the closing line, close a quarter line lower
         const opens = parallel ? (tg[k].opens || []) : [];
@@ -1693,16 +1852,21 @@ function render() {
       }
       // All branches aligned (like the plugin): their curves start at the leftmost of the block's tag / end /
       // opening lines; a more indented tag (e.g. one case indented further) gets a longer connector.
-      const bx = Math.min(...L0.map(targetX), ...L1.map(targetX),
+      // A placeholder for a missing tag doesn't count.
+      const bx = Math.min(...L0.filter((_, k) => k > 0 || !b.openStart).map(targetX),
+                          ...L1.filter((_, k) => k < n - 2 || !b.openEnd).map(targetX),
                           ...(parallel ? tg.flatMap(t => (t.opens || []).map(o => targetX(o.line))) : []));
       // joint i, between branch i-1 and i: where there is vertical room ("}" and "else" on different lines)
       const split = i => i > 0 && i < n - 1 && Y0[i] - Y1[i - 1] > 1;
       // rightmost x for a counter arc: text start, minus the space, minus half the widest dot
       const jointMaxX = i => Math.min(targetX(tg[i].endLine), targetX(tg[i].startLine)) + S.tagGap - S.counterGap
                              - Math.max(S.curveWidth, S.curveWidthActive) / 2;
+      // missing start / end tag: branch k's curve is open at the top / bottom (no turn, no connector there)
+      const openTop = k => k === 0 && !!b.openStart, openBot = k => k === n - 2 && !!b.openEnd;
       const geomK = k => {
         const g = geom(L0[k], L1[k], Y0[k], Y1[k], limit, bx);
-        if (lastY[k] !== null) g.sh = shapeMulti(g.tx, Y0[k], g.tx, Y1[k], lastY[k], limit);
+        if (openTop(k) || openBot(k)) g.sh = shapeOpen(g.tx, Y0[k], Y1[k], limit, openTop(k));
+        else if (lastY[k] !== null) g.sh = shapeMulti(g.tx, Y0[k], g.tx, Y1[k], lastY[k], limit);
         return g;
       };
       const pieces = []; // per branch, the pieces of its curve
@@ -1764,7 +1928,8 @@ function render() {
         }
         gs.forEach((g, k) => {
           strokeBranch(k, g.sh.pieces, cutTop[k] ?? g.y0, cutBottom[k] ?? g.y1,
-                       cutTop[k] === null ? [g.tx, g.t0, g.y0] : null, cutBottom[k] === null ? [g.tx, g.t1, g.y1] : null);
+                       cutTop[k] === null && !openTop(k) ? [g.tx, g.t0, g.y0] : null,
+                       cutBottom[k] === null && !openBot(k) ? [g.tx, g.t1, g.y1] : null);
           lefts.push(g.sh.left);
         });
         for (const [i, c] of joints) {
@@ -1781,10 +1946,11 @@ function render() {
           let xTop = jointX[k] ?? tx, xBot = jointX[k + 1] ?? tx;
           const joined = jointX[k] !== null || jointX[k + 1] !== null;
           if (joined && y1 - y0 <= 2 * q + 0.5) xTop = xBot = Math.min(xTop, xBot); // one-line branch: half circle
-          const sh = lastY[k] !== null ? shapeMulti(xTop, y0, xBot, y1, lastY[k], limit)
+          const sh = openTop(k) || openBot(k) ? shapeOpen(openTop(k) ? xBot : xTop, y0, y1, limit, openTop(k))
+                   : lastY[k] !== null ? shapeMulti(xTop, y0, xBot, y1, lastY[k], limit)
                    : joined ? shapeXY(xTop, y0, xBot, y1, limit) : shape(tx, y0, y1, limit);
-          strokeBranch(k, sh.pieces, y0, y1, jointX[k] === null ? [joined ? xTop : tx, t0, y0] : null,
-                       jointX[k + 1] === null ? [joined ? xBot : tx, t1, y1] : null);
+          strokeBranch(k, sh.pieces, y0, y1, jointX[k] === null && !openTop(k) ? [joined ? xTop : tx, t0, y0] : null,
+                       jointX[k + 1] === null && !openBot(k) ? [joined ? xBot : tx, t1, y1] : null);
           lefts.push(sh.left);
         }
         for (let i = 1; i < n - 1; i++) {
@@ -1793,7 +1959,7 @@ function render() {
       } else {
         for (let k = 0; k + 1 < n; k++) {
           const g = geomK(k);
-          strokeBranch(k, g.sh.pieces, g.y0, g.y1, [g.tx, g.t0, g.y0], [g.tx, g.t1, g.y1]);
+          strokeBranch(k, g.sh.pieces, g.y0, g.y1, openTop(k) ? null : [g.tx, g.t0, g.y0], openBot(k) ? null : [g.tx, g.t1, g.y1]);
           lefts.push(g.sh.left);
           const i = k + 1;
           if (mode === 'small arc' && split(i)) {

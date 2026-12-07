@@ -405,8 +405,11 @@ Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi
   blocks, classes with the same rule as the plugin) and the engine's states
   / inference / matching. Samples whose name starts with "Twig" (shown under "Twig" in the select) use a Twig parser
   instead (`tokenizeTwig` / `parseTwig` / `twigCondition`, mimicking `TwigBlocks`: `x` / `endx` pairing also for
-  unknown tags, else / elseif / `plural` as branch tags, kinds, conditions, `set`). Neither parser draws missing
-  start / end tags (open arcs). Settings "Joint" compare the `}`/`else` variants. Adapted from Twig Arcs' prototype
+  unknown tags, else / elseif / `plural` as branch tags, kinds, conditions, `set`). Missing start / end tags get
+  open arcs like in the plugin (`b.openStart` / `b.openEnd`, placeholder tags, `shapeOpen`; PHP: unclosed `{` at
+  the end of the file, stray `}` at the top level; Twig: like `looseTags`); samples "Missing tags (while typing)"
+  and "Twig: missing tags". Screenshots without a desktop browser: `npm i playwright` +
+  `npx playwright install --with-deps chromium` in a scratch directory, then load the file and screenshot `#c`. Settings "Joint" compare the `}`/`else` variants. Adapted from Twig Arcs' prototype
   (which also holds the rejected Twig-era variants: gutter columns, directional connectors, ...). Not part of the
   build. Quick parser check without a browser: stub `document`/`localStorage` and run the script with Node.
 - `LICENSE`: MIT.
