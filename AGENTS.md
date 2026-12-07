@@ -14,7 +14,7 @@ PSI shape.
 ## Open questions (next session)
 
 Decided so far: see the sections below (joints, parallel opening arcs, attributes, line style, caret areas, try/catch).
-Still open, in suggested order:
+Still open:
 
 Done (2026-11-30): tried in the real IDE (looks good; settings dialog reworked; branch arcs of a block aligned);
 gutter widening dropped (see "Gutter width" under Architecture); name, id, repo and the short display name decided
@@ -27,13 +27,16 @@ Done (2026-12-06): the Twig adapter (see "Twig adapter (`twig/TwigBlocks.java`)"
 README and change notes mention Twig.
 Done (2026-12-06): missing start / end tags (see "Missing tags" below).
 Done (2026-12-07): the user tried the Twig adapter and the missing-tag arcs in the real IDE: looks fine.
+Done (2026-12-07): icon kept (Twig Arcs' icon fits every language; user decision). Only fix: both arcs' dot
+spacing 5.24 → 5.2, because 5.24 left the last dot 0.01 before the arc's end (length 26.21 = 5 × 5.2421), so renderers
+dropped it. Variants compared and not taken: fewer / bigger dots, solid lines. No per-size icons: the IDE only knows
+`pluginIcon.svg` + `pluginIcon_dark.svg` (none so far; the light one is used on dark themes too).
 
 Next language: JavaScript (+ TypeScript) suggested; to decide first: arcs for callbacks / arrow functions (all
 functions with a `{ }` body, only named ones, ...), TypeScript in the same step (one or two settings switches),
 `<script>` in HTML / Twig (injected language; first version: no), the class rule (PHP: only with more than one).
 
-1. **Icon** before the first release: still a copy of Twig Arcs' (placeholder).
-2. **GitHub**: push the tag `TWIG_ARCS_FINAL` (`main` is pushed to the new repo `phpstorm-code-block-arcs`, which
+1. **GitHub**: push the tag `TWIG_ARCS_FINAL` (`main` is pushed to the new repo `phpstorm-code-block-arcs`, which
    continues Twig Arcs' history because the engine was copied from `TwigArcsHighlighter`). Decide what happens to the
    old repo `phpstorm-twig-arcs` (created as a new repo instead of renaming it).
 
@@ -240,7 +243,7 @@ user's IDE and PHP is the only language so far). Marketplace page `plugins.jetbr
 Rejected: "Code Arcs" (should say "block"), Branch Arcs, Scallop, Cusp, Arced, cup/bowl/shell words (Twig Bowls was
 rejected before; "shell" means a terminal), Menorah (religious / national symbol), Candelabra. Repo names with
 "jetbrains" (company name) or "intellij" were considered; the Marketplace name must not contain "IntelliJ" / "JetBrains"
-/ "Plugin". The plugin icon is still a copy of Twig Arcs' icon (placeholder).
+/ "Plugin". The plugin icon is Twig Arcs' icon (kept, see the top).
 
 ## Architecture
 
@@ -392,7 +395,7 @@ Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi
 - `src/main/java/io/github/donquixote/codeblockarcs/twig/`: `TwigArcsLanguage` (adapter), `TwigBlocks` (PSI → blocks);
   registered in `codeblockarcs-twig.xml` (optional `<depends>com.jetbrains.twig</depends>`).
 - `src/main/resources/META-INF/plugin.xml` (extension point, optional PHP and Twig dependencies), `codeblockarcs-php.xml`
-  / `codeblockarcs-twig.xml` (adapter registration), `pluginIcon.svg` (placeholder).
+  / `codeblockarcs-twig.xml` (adapter registration), `pluginIcon.svg`.
 - `src/main/resources/colorSchemes/CodeBlockArcs{Default,Darcula}.xml`: default `MATCHED_CONDITION` background.
 - `src/test/java/io/github/donquixote/codeblockarcs/php/PhpBlocksTest.java`: expected tags, highlights, conditions,
   assignments per sample. `src/test/java/io/github/donquixote/codeblockarcs/CodeBlockArcsHighlighterTest.java`: engine
