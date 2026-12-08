@@ -712,4 +712,55 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
         PhpArcsLanguage language = new PhpArcsLanguage();
         assertEquals(expected, CodeBlockArcsHighlighter.describe(language, language.root(file), document, offset));
     }
+
+    public void testClassBackground() {
+        // Per line: tint far right in the upper / lower half, then just left of the first character. The class is
+        // tinted from the middle of its first line to the middle of its last; the method (with its doc comment from
+        // the "/" on) keeps the regular background; left of the method and of the doc comment it is tinted.
+        String php = """
+                <?php
+                class A {
+                    private $x;
+
+                    /**
+                     * Doc.
+                     */
+                    public function f() {
+                        return 1;
+                    }
+                }
+                class B {}
+                """;
+        PsiFile file = myFixture.configureByText("test.php", php);
+        PhpArcsLanguage language = new PhpArcsLanguage();
+        assertEquals("""
+                1: .. .
+                2: .T .
+                3: TT T
+                4: TT -
+                5: .. T
+                6: .. .
+                7: .. .
+                8: .. T
+                9: .. .
+                10: .T .
+                11: T. T
+                12: .. .
+                13: .. -""", CodeBlockArcsHighlighter.describeTint(language, language.root(file), myFixture.getEditor()));
+    }
+
+    public void testClassBackgroundSingleClass() {
+        // one class per file: no class arc, so no background
+        PsiFile file = myFixture.configureByText("test.php", """
+                <?php
+                class A {
+                    public function f() {
+                        return 1;
+                    }
+                }
+                """);
+        PhpArcsLanguage language = new PhpArcsLanguage();
+        String tint = CodeBlockArcsHighlighter.describeTint(language, language.root(file), myFixture.getEditor());
+        assertFalse(tint, tint.contains("T"));
+    }
 }

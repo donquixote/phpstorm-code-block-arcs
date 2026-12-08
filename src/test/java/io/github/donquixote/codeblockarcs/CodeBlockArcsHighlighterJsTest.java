@@ -102,4 +102,33 @@ public class CodeBlockArcsHighlighterJsTest extends BasePlatformTestCase {
         JsArcsLanguage language = new JsArcsLanguage();
         assertEquals(expected, CodeBlockArcsHighlighter.describe(language, language.root(file), document, offset));
     }
+
+    public void testClassBackgroundNested() {
+        // a class inside a method is tinted again; its method keeps the regular background
+        PsiFile file = myFixture.configureByText("test.js", """
+                class Shop {
+                    createCart() {
+                        class Cart {
+                            add(item) {
+                                this.items.push(item);
+                            }
+                        }
+                        return new Cart();
+                    }
+                }
+                """);
+        JsArcsLanguage language = new JsArcsLanguage();
+        assertEquals("""
+                1: .T .
+                2: T. T
+                3: .T .
+                4: T. T
+                5: .. .
+                6: .T .
+                7: T. T
+                8: .. .
+                9: .T .
+                10: T. T
+                11: .. -""", CodeBlockArcsHighlighter.describeTint(language, language.root(file), myFixture.getEditor()));
+    }
 }

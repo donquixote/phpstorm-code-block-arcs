@@ -13,6 +13,8 @@ import com.intellij.openapi.editor.colors.TextAttributesKey;
 import com.intellij.openapi.editor.ex.EditorEx;
 import com.intellij.openapi.editor.ex.EditorGutterComponentEx;
 import com.intellij.openapi.editor.ex.util.EditorUtil;
+import com.intellij.openapi.editor.Caret;
+import com.intellij.openapi.editor.markup.CustomHighlighterOrder;
 import com.intellij.openapi.editor.markup.CustomHighlighterRenderer;
 import com.intellij.openapi.editor.markup.HighlighterLayer;
 import com.intellij.openapi.editor.markup.HighlighterTargetArea;
@@ -38,9 +40,11 @@ import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.geom.Arc2D;
+import java.awt.geom.Area;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.PathIterator;
 import java.awt.geom.Path2D;
+import java.awt.geom.Rectangle2D;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -73,6 +77,12 @@ import java.util.Map;
  * in the text area; a {@link LineMarkerRendererEx} at {@code Position.CUSTOM} paints the same paths shifted by the gutter
  * width, so negative x lands in the gutter (whose right edge touches the text area's x = 0).
  *
+ * <p>Class background (optional, see {@link #classTint}): painted under everything else, in the text area by a
+ * {@link CustomHighlighterRenderer} with {@code BEFORE_BACKGROUND} order (the editor fills the default background
+ * first and then the caret row, selection and highlight backgrounds over it), in the gutter by a line marker
+ * renderer on the lowest layer (gutter line markers are painted in layer order, before icons, folding markers and
+ * line numbers).
+ *
  * <p>Copied from Twig Arcs' {@code TwigArcsHighlighter}: painting and inference unchanged, Twig PSI and tag
  * backgrounds removed, conditions / scopes / assignments now come from the language adapter.
  */
@@ -81,6 +91,10 @@ final class CodeBlockArcsHighlighter {
     private static final Key<State> STATE_KEY = Key.create("io.github.donquixote.codeblockarcs.state");
 
     private static final int LAYER = HighlighterLayer.SELECTION - 1;
+    /** Class background painters: below every other highlighter (in the gutter: under VCS change markers too). */
+    private static final int TINT_LAYER = 0;
+    /** Right edge of the class background (content coordinates; clipped by the component). */
+    private static final float FAR_RIGHT = 1_000_000f;
     /** Greying of excluded branches must beat syntax colors. */
     private static final int EXCLUDED_TEXT_LAYER = HighlighterLayer.ADDITIONAL_SYNTAX;
 
@@ -136,6 +150,8 @@ final class CodeBlockArcsHighlighter {
      *
      * <p>{@code openStart} / {@code openEnd}: the first / last tag is a placeholder for a missing tag (see
      * {@link ArcsBlock#openStart()}); it has no tag area.
+     *
+     * <p>{@code docLine}: the first of the comment lines directly above the block (its doc comment), or -1.
      */
     private record Block(TextRange range, ArcsBlock.Kind kind, int parent, int depth, int scope, List<TextRange> tags,
                          int[] tagLines, boolean @Nullable [] fallsThrough, int @Nullable [] alsoActive,
@@ -144,7 +160,7 @@ final class CodeBlockArcsHighlighter {
                          List<TextRange> highlights, TextRange caretRange, List<TextRange> tagAreas, int[] bounds,
                          List<TextRange> gaps, int[] endLines, int @Nullable [] @Nullable [] openLines,
                          int @Nullable [] @Nullable [] openEnds, boolean caseGroups, List<TextRange> labelAreas,
-                         boolean openStart, boolean openEnd, boolean classLike) {
+                         boolean openStart, boolean openEnd, boolean classLike, int docLine) {
         int branchCount() {
             return tags.size() - 1;
         }
@@ -252,6 +268,21 @@ final class CodeBlockArcsHighlighter {
     private record Curve(Path2D path, Style style, float top, float bottom, Line line) {
     }
 
+    /**
+     * The left edge of a block's arc (all branches, top to bottom, without connectors and counter arcs), for the
+     * class background: the area right of it, from {@code top} to {@code bottom}.
+     */
+    private record Region(Block block, Path2D boundary, float top, float bottom) {
+        Area area() {
+            Path2D p = new Path2D.Float();
+            p.moveTo(FAR_RIGHT, top);
+            p.append(boundary, true);
+            p.lineTo(FAR_RIGHT, bottom);
+            p.closePath();
+            return new Area(p);
+        }
+    }
+
     /** Per-editor state. */
     private static final class State {
         /** Last model built (background cache, reused while the document is unchanged). */
@@ -267,6 +298,8 @@ final class CodeBlockArcsHighlighter {
         @Nullable RangeHighlighter textPainter;
         @Nullable RangeHighlighter gutterPainter;
         @Nullable RangeHighlighter areaProbe;
+        @Nullable RangeHighlighter textTint;
+        @Nullable RangeHighlighter gutterTint;
         /** Highlighters that depend on the caret: matched tags, matched conditions, greyed branches. */
         final List<RangeHighlighter> caretHighlighters = new ArrayList<>();
     }
@@ -750,7 +783,8 @@ final class CodeBlockArcsHighlighter {
             }
             blocks.add(new Block(b.range(), b.kind(), parent, depth, scope, b.tags(), tagLines, b.fallsThrough(),
                     b.alsoActive(), b.alwaysRuns(), b.conditions(), b.highlights(), caretRange, matchAreas, bounds, gaps,
-                    endLines, openLines, openEnds, b.caseGroups(), labelAreas, b.openStart(), b.openEnd(), b.classLike()));
+                    endLines, openLines, openEnds, b.caseGroups(), labelAreas, b.openStart(), b.openEnd(), b.classLike(),
+                    lead < firstLine && !b.openStart() ? lead : -1));
             open.push(blocks.size() - 1);
             maxDepth = Math.max(maxDepth, depth);
         }
@@ -851,13 +885,46 @@ final class CodeBlockArcsHighlighter {
     }
 
     private static List<Curve> testCurves(ArcsLanguage language, PsiFile root, Editor editor, int offset) {
+        return curves(editor, testState(language, root, editor, offset));
+    }
+
+    private static State testState(ArcsLanguage language, PsiFile root, Editor editor, int offset) {
         Document document = editor.getDocument();
         State state = new State();
         Model model = buildModel(language, root, document, document.getModificationStamp());
         state.applied = model;
         state.states = branchStates(model, offset, new ArrayList<>());
         state.details = details(model, document, offset);
-        return curves(editor, state);
+        return state;
+    }
+
+    /**
+     * Test hook for the class background: per line, whether it covers the upper and the lower half far right
+     * ("T" / "."), then whether it covers the point just left of the line's first character ("-": blank line).
+     */
+    static String describeTint(ArcsLanguage language, PsiFile root, Editor editor) {
+        State state = testState(language, root, editor, 0);
+        Area tint = classTint(editor, state);
+        Layout layout = state.layout;
+        Document doc = editor.getDocument();
+        float lh = editor.getLineHeight();
+        float tagGap = JBUIScale.scale((float) TAG_GAP);
+        StringBuilder out = new StringBuilder();
+        for (int l = 0; l < doc.getLineCount(); l++) {
+            float top = editor.logicalPositionToXY(new LogicalPosition(l, 0)).y;
+            out.append(l + 1).append(": ");
+            out.append(tint != null && tint.contains(FAR_RIGHT / 2, top + lh / 4) ? 'T' : '.');
+            out.append(tint != null && tint.contains(FAR_RIGHT / 2, top + 3 * lh / 4) ? 'T' : '.');
+            out.append(' ');
+            if (indentColumn(editor, doc, l) < 0 || layout == null) {
+                out.append('-');
+            } else {
+                float x = layout.tagX(editor, l) + tagGap - 1;
+                out.append(tint != null && tint.contains(x, top + lh / 4) ? 'T' : '.');
+            }
+            out.append('\n');
+        }
+        return out.toString().trim();
     }
 
     // ---------------------------------------------------------------- apply (UI thread)
@@ -940,10 +1007,24 @@ final class CodeBlockArcsHighlighter {
             h.setLineMarkerRenderer(new AreaProbe(state));
             state.areaProbe = h;
         }
+        if (state.textTint == null || !state.textTint.isValid()) {
+            RangeHighlighter h = wholeDocument(editor, markup, HighlighterTargetArea.EXACT_RANGE, TINT_LAYER);
+            h.setCustomRenderer(new TextTintPainter(state));
+            state.textTint = h;
+        }
+        if (state.gutterTint == null || !state.gutterTint.isValid()) {
+            RangeHighlighter h = wholeDocument(editor, markup, HighlighterTargetArea.LINES_IN_RANGE, TINT_LAYER);
+            h.setLineMarkerRenderer(new GutterTintPainter(state));
+            state.gutterTint = h;
+        }
     }
 
     private static RangeHighlighter wholeDocument(Editor editor, MarkupModel markup, HighlighterTargetArea area) {
-        RangeHighlighter h = markup.addRangeHighlighter(null, 0, editor.getDocument().getTextLength(), LAYER, area);
+        return wholeDocument(editor, markup, area, LAYER);
+    }
+
+    private static RangeHighlighter wholeDocument(Editor editor, MarkupModel markup, HighlighterTargetArea area, int layer) {
+        RangeHighlighter h = markup.addRangeHighlighter(null, 0, editor.getDocument().getTextLength(), layer, area);
         h.setGreedyToLeft(true);
         h.setGreedyToRight(true);
         return h;
@@ -1003,6 +1084,15 @@ final class CodeBlockArcsHighlighter {
 
     /** All branch curves, in content coordinates (negative x = in the gutter). */
     private static List<Curve> curves(Editor editor, State state) {
+        return curves(editor, state, null);
+    }
+
+    /**
+     * All branch curves, in content coordinates (negative x = in the gutter). With {@code regions}: also collects the
+     * left edges of the arcs of classes and of the functions directly in a class (in pre-order), for the class
+     * background.
+     */
+    private static List<Curve> curves(Editor editor, State state, @Nullable List<Region> regions) {
         Layout layout = layout(editor, state);
         if (layout == null || !(editor instanceof EditorEx ex)) {
             return List.of();
@@ -1119,6 +1209,9 @@ final class CodeBlockArcsHighlighter {
             }
 
             lefts[i] = new float[nb];
+            boolean region = regions != null && (b.classLike()
+                    || (b.kind() == ArcsBlock.Kind.SCOPE && b.parent() >= 0 && blocks.get(b.parent()).classLike()));
+            Path2D boundary = region ? new Path2D.Float() : null;
             for (int k = 0; k < nb; k++) {
                 float t0 = layout.tagX(editor, lines[k]);
                 float t1 = layout.tagX(editor, ends[k + 1]);
@@ -1138,6 +1231,9 @@ final class CodeBlockArcsHighlighter {
                         : (jt || jb) ? outlineXY(xTop, y0[k], xBot, y1[k], limit)
                         : outline(tx, y0[k], y1[k], limit);
                 lefts[i][k] = sh.left();
+                if (boundary != null) {
+                    appendRange(boundary, sh.pieces(), y0[k], y1[k]);
+                }
                 Style base = st == null ? Style.DEFAULT : style(st[k]);
                 float[] topConn = jt || openTop ? null : new float[]{t0, xTop, y0[k]};
                 float[] botConn = jb || openBottom ? null : new float[]{xBot, t1, y1[k]};
@@ -1157,6 +1253,9 @@ final class CodeBlockArcsHighlighter {
                     multiCurves(editor, layout, curves, sh.pieces(), open, y0[k], y1[k], topConn, botConn, base,
                             d != null && d.k() == k ? d : null, lineStyle);
                 }
+            }
+            if (boundary != null && boundary.getCurrentPoint() != null) {
+                regions.add(new Region(b, boundary, y0[0], y1[nb - 1]));
             }
             for (int k = 1; k < nb; k++) {
                 if (!Float.isNaN(jointX[k])) {
@@ -1437,6 +1536,84 @@ final class CodeBlockArcsHighlighter {
     // ---------------------------------------------------------------- painting
 
     /**
+     * Class background (user design, see AGENTS.md): the area inside the arcs of classes, without the arcs of the
+     * functions directly in a class and without the doc comments of both (comment lines directly above; from the
+     * least indented of their lines to the right, down to the arc's top). In pre-order, so a class inside a method
+     * is tinted again. Null if there is no class arc.
+     */
+    private static @Nullable Area classTint(Editor editor, State state) {
+        List<Region> regions = new ArrayList<>();
+        curves(editor, state, regions);
+        Layout layout = state.layout;
+        if (regions.isEmpty() || layout == null) {
+            return null;
+        }
+        Document doc = editor.getDocument();
+        float tagGap = JBUIScale.scale((float) TAG_GAP);
+        Area tint = new Area();
+        boolean any = false;
+        for (Region r : regions) {
+            Block b = r.block();
+            int docLine = b.docLine();
+            if (docLine >= 0 && docLine < doc.getLineCount()) {
+                float x = Float.MAX_VALUE;
+                for (int l = docLine; l < b.tagLines()[0] && l < doc.getLineCount(); l++) {
+                    if (indentColumn(editor, doc, l) >= 0) {
+                        x = Math.min(x, layout.tagX(editor, l) + tagGap);
+                    }
+                }
+                float top = editor.logicalPositionToXY(new LogicalPosition(docLine, 0)).y;
+                if (x < Float.MAX_VALUE && r.top() > top) {
+                    tint.subtract(new Area(new Rectangle2D.Float(x, top, FAR_RIGHT - x, r.top() - top)));
+                }
+            }
+            if (b.classLike()) {
+                tint.add(r.area());
+                any = true;
+            } else {
+                tint.subtract(r.area());
+            }
+        }
+        return any ? tint : null;
+    }
+
+    /**
+     * Fills the class background, if enabled; {@code dx} shifts content coordinates into the target component. In the
+     * gutter, the caret row is left out: the gutter paints it before the line markers.
+     */
+    private static void paintTint(Editor editor, State state, Graphics g, int dx, boolean gutter) {
+        if (!CodeBlockArcsSettings.getInstance().isClassBackground()) {
+            return;
+        }
+        Color color = editor.getColorsScheme().getColor(CodeBlockArcsColors.CLASS_BACKGROUND);
+        if (color == null) {
+            return;
+        }
+        Area tint = classTint(editor, state);
+        if (tint == null) {
+            return;
+        }
+        if (gutter && editor.getSettings().isCaretRowShown()) {
+            int lineHeight = editor.getLineHeight();
+            for (Caret caret : editor.getCaretModel().getAllCarets()) {
+                if (!caret.hasSelection()) {
+                    int y = editor.visualLineToY(caret.getVisualPosition().line);
+                    tint.subtract(new Area(new Rectangle2D.Float(-FAR_RIGHT, y, 2 * FAR_RIGHT, lineHeight)));
+                }
+            }
+        }
+        Graphics2D g2 = (Graphics2D) g.create();
+        try {
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.translate(dx, 0);
+            g2.setColor(color);
+            g2.fill(tint);
+        } finally {
+            g2.dispose();
+        }
+    }
+
+    /**
      * Draws the curves in round dots (SCOPE blocks: a thin faint solid line); {@code dx} shifts content coordinates
      * into the target component.
      */
@@ -1530,6 +1707,37 @@ final class CodeBlockArcsHighlighter {
         @Override
         public void paint(@NotNull Editor editor, @NotNull RangeHighlighter highlighter, @NotNull Graphics g) {
             paintCurves(editor, state, g, 0);
+        }
+    }
+
+    /**
+     * Paints the class background in the text area, before any other background (caret row, selection, search
+     * results, ...). {@link CustomHighlighterOrder} is experimental API (verifyPlugin: "Compatible", 3 experimental
+     * usages); it is the replacement of {@code isForeground()}, which is deprecated for removal and could only place
+     * it after the other backgrounds (an opaque tint would hide them).
+     */
+    private record TextTintPainter(State state) implements CustomHighlighterRenderer {
+        @Override
+        public void paint(@NotNull Editor editor, @NotNull RangeHighlighter highlighter, @NotNull Graphics g) {
+            paintTint(editor, state, g, 0, false);
+        }
+
+        @Override
+        public @NotNull CustomHighlighterOrder getOrder() {
+            return CustomHighlighterOrder.BEFORE_BACKGROUND;
+        }
+    }
+
+    /** Paints the class background where it lies in the gutter (lowest layer: under the other line markers). */
+    private record GutterTintPainter(State state) implements LineMarkerRendererEx {
+        @Override
+        public @NotNull Position getPosition() {
+            return Position.CUSTOM;
+        }
+
+        @Override
+        public void paint(@NotNull Editor editor, @NotNull Graphics g, @NotNull Rectangle r) {
+            paintTint(editor, state, g, r.x + r.width, true);
         }
     }
 
