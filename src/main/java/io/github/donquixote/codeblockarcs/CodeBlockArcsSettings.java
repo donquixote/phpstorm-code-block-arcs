@@ -34,6 +34,9 @@ public final class CodeBlockArcsSettings implements PersistentStateComponent<Cod
          * attribute) or {@link #ATTRIBUTES_EXCLUDE} (not part of the arc).
          */
         public String attributes = ATTRIBUTES_SEPARATE;
+
+        /** A faint background inside class arcs, around the methods (default on). */
+        public boolean classBackground = true;
     }
 
     public static final String ATTRIBUTES_SEPARATE = "separate";
@@ -53,6 +56,14 @@ public final class CodeBlockArcsSettings implements PersistentStateComponent<Cod
 
     public void setAttributes(@NotNull String value) {
         data.attributes = value;
+    }
+
+    public boolean isClassBackground() {
+        return data.classBackground;
+    }
+
+    public void setClassBackground(boolean value) {
+        data.classBackground = value;
     }
 
     public boolean isCaseJoints() {

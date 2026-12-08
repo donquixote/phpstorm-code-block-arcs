@@ -67,6 +67,7 @@ public final class CodeBlockArcsColorSettingsPage implements ColorSettingsPage {
                 new ColorDescriptor("Curves//Branch with the caret", CodeBlockArcsColors.ACTIVE, ColorDescriptor.Kind.FOREGROUND),
                 new ColorDescriptor("Curves//Excluded branches", CodeBlockArcsColors.OPPOSITE, ColorDescriptor.Kind.FOREGROUND),
                 new ColorDescriptor("Curves//Branch taken if reached (same condition elsewhere)", CodeBlockArcsColors.INFERRED, ColorDescriptor.Kind.FOREGROUND),
+                new ColorDescriptor("Class background (inside class arcs)", CodeBlockArcsColors.CLASS_BACKGROUND, ColorDescriptor.Kind.BACKGROUND),
         };
     }
 

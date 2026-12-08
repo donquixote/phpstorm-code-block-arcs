@@ -29,6 +29,8 @@ public final class CodeBlockArcsConfigurable implements Configurable {
     /** Id of a color settings sub-page: the Color Scheme page's id + "." + the page's display name. */
     private static final String COLOR_PAGE_ID = "reference.settingsdialog.IDE.editor.colors.Code Block Arcs";
 
+    private JBRadioButton classBackground;
+    private JBRadioButton classNoBackground;
     private JBRadioButton casesSeparate;
     private JBRadioButton casesJoined;
     /** In the order of {@link #ATTRIBUTE_VALUES}. */
@@ -55,6 +57,16 @@ public final class CodeBlockArcsConfigurable implements Configurable {
         }
         if (languages.isEmpty()) {
             form.addComponent(comment("No supported language plugin is installed."));
+        }
+
+        // classes: PHP, JavaScript / TypeScript
+        if (languages.containsKey("php") || languages.containsKey("javascript")) {
+            section(form, "Classes");
+            classBackground = radio(form, "Background inside class arcs",
+                    "A faint background from the class arc to the right edge, around the methods. Methods and "
+                            + "doc comments keep the regular background. Color: Color Scheme | Code Block Arcs.");
+            classNoBackground = radio(form, "No background", "Only the class arc.");
+            group(classBackground, classNoBackground);
         }
 
         if (languages.containsKey("php")) {
@@ -142,6 +154,9 @@ public final class CodeBlockArcsConfigurable implements Configurable {
     @Override
     public boolean isModified() {
         CodeBlockArcsSettings settings = CodeBlockArcsSettings.getInstance();
+        if (classBackground != null && classBackground.isSelected() != settings.isClassBackground()) {
+            return true;
+        }
         if (attributes != null && (casesJoined.isSelected() != settings.isCaseJoints()
                 || !selectedAttributes().equals(settings.getAttributes()))) {
             return true;
@@ -157,6 +172,9 @@ public final class CodeBlockArcsConfigurable implements Configurable {
     @Override
     public void apply() {
         CodeBlockArcsSettings settings = CodeBlockArcsSettings.getInstance();
+        if (classBackground != null) {
+            settings.setClassBackground(classBackground.isSelected());
+        }
         if (attributes != null) {
             settings.setCaseJoints(casesJoined.isSelected());
             settings.setAttributes(selectedAttributes());
@@ -168,6 +186,9 @@ public final class CodeBlockArcsConfigurable implements Configurable {
     @Override
     public void reset() {
         CodeBlockArcsSettings settings = CodeBlockArcsSettings.getInstance();
+        if (classBackground != null) {
+            (settings.isClassBackground() ? classBackground : classNoBackground).setSelected(true);
+        }
         if (attributes != null) {
             (settings.isCaseJoints() ? casesJoined : casesSeparate).setSelected(true);
             attributes[java.util.Arrays.asList(ATTRIBUTE_VALUES).indexOf(settings.getAttributes())].setSelected(true);
@@ -177,6 +198,8 @@ public final class CodeBlockArcsConfigurable implements Configurable {
 
     @Override
     public void disposeUIResources() {
+        classBackground = null;
+        classNoBackground = null;
         casesSeparate = null;
         casesJoined = null;
         attributes = null;

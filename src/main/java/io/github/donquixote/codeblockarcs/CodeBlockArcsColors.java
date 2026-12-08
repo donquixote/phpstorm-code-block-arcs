@@ -42,6 +42,13 @@ public final class CodeBlockArcsColors {
     public static final TextAttributesKey MATCHED_CONDITION =
             TextAttributesKey.createTextAttributesKey("CODE_BLOCK_ARCS_MATCHED_CONDITION");
 
+    /**
+     * Background inside class arcs (methods and doc comments keep the regular background). Opaque (user decision):
+     * #a8eeff at 11% on the default light / Darcula background.
+     */
+    public static final ColorKey CLASS_BACKGROUND = ColorKey.createColorKey("CODE_BLOCK_ARCS_CLASS_BACKGROUND",
+            new JBColor(new Color(0xF5FDFF), new Color(0x2D363A)));
+
     private CodeBlockArcsColors() {
     }
 }
