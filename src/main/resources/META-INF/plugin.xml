@@ -24,6 +24,7 @@
           braces are highlighted (<code>if</code>, <code>{</code>, <code>}</code>, <code>else</code>, ...), also when
           the <code>{</code> sits at the end of a long line. In Twig: all tags of the block
           (<code>{% if %}</code>, <code>{% else %}</code>, <code>{% endif %}</code>).</li>
+      <li><b>Class background</b> (optional): a faint background inside class arcs, around the methods.</li>
     </ul>
     <p>Colors: <i>Settings | Editor | Color Scheme | Code Block Arcs</i>. Languages can be switched off in
     <i>Settings | Editor | Code Block Arcs</i>. Folding is not touched.</p>

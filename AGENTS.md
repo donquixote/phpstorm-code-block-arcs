@@ -219,6 +219,20 @@ least indented of their lines) to the right edge, down to the method's arc (user
 with white background"). Color: one opaque color key, opacity worked into it (user decision: IntelliJ convention, the
 picker shows the real color; nested classes don't get darker): `#a8eeff` at 11% = `#f5fdff` on white, `#2d363a` on
 Darcula's `#1e1f22`.
+**In the plugin (2026-12-08):** setting `CodeBlockArcsSettings.classBackground` (default on; radio buttons under
+"Classes", shown with PHP or JavaScript), color key `CodeBlockArcsColors.CLASS_BACKGROUND` (JBColor default, no
+scheme XML). Engine: `curves(editor, state, regions)` collects each class / direct-SCOPE-child arc's left edge
+(`Region`: pieces of all branches, without connectors); `classTint` builds an `Area` in pre-order (class: add,
+function in a class: subtract, doc comment `Block.docLine` rect: subtract). Painting (verified with `javap` on
+PS-261): text area `TextTintPainter` with `CustomHighlighterOrder.BEFORE_BACKGROUND` (the editor fills its default
+background, then this, then caret row / selection / highlight backgrounds, which skip the default color; this order
+is **experimental API**: verifyPlugin "Compatible, 3 usages of experimental API"; the stable `isForeground()` is
+deprecated for removal and would paint after the other backgrounds, so an opaque tint would hide them); gutter
+`GutterTintPainter` on `TINT_LAYER` 0 (gutter line markers are painted sorted by layer, before icons, folding
+markers and line numbers; the gutter's caret row is painted before them, so it is left out of the tint). Test hook
+`describeTint` (per line: upper / lower half far right, point left of the first character). Rendering the test
+editor into an image (`gutter.paint` / `contentComponent.paint` on a `BufferedImage`, after installing the
+painters) works headless for a real look.
 
 ## Attributes (decided 2026-11-29, in the plugin)
 
@@ -425,6 +439,8 @@ Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi
 - Missing tags added 2026-12-06: 85 tests (PHP and Twig detection, curves, caret), `verifyPlugin` compatible.
 - Twig and missing tags tried in the real IDE by the user 2026-12-07: looks fine.
 - Class arcs fainter 2026-12-08.
+- Class background 2026-12-08: 106 tests, `verifyPlugin` compatible (3 experimental API usages, see "Class
+  background"). Not yet tried in the IDE.
 - JavaScript / TypeScript adapter added 2026-12-07: 103 tests (+ `JsBlocksTest` 13, `CodeBlockArcsHighlighterJsTest`
   5), `buildPlugin`, `verifyPlugin` compatible. Not yet tried in the IDE.
 

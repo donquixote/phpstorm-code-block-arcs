@@ -39,6 +39,8 @@ For backgrounds on Twig's `{% %}`, `{{ }}` and `{# #}` tags, see
 - **Several cases, one group:** stacked or falling-through `case`s (and match arms with conditions on several lines)
   get one opening arc each and a shared closing arc.
 - **Attributes** above functions and classes get their own arc, joined to the declaration's (setting).
+- **Class background:** a faint background inside class arcs, around the methods; methods and doc comments keep the
+  regular background (setting).
 - **While typing:** a block without its end (`if (...) {` without `}`, `{% if %}` without `{% endif %}`) still gets
   its arc, which runs down as an open vertical line to where the block's content ends; a stray end tag (`}`,
   `endif;`, `{% endif %}`) gets one coming down from where the enclosing code starts.
@@ -47,11 +49,11 @@ Folding is not touched.
 
 ## Settings
 
-- Settings → Editor → **Code Block Arcs**: switch languages on/off; for PHP: switch cases / match arms each on their own or
+- Settings → Editor → **Code Block Arcs**: switch languages on/off; class background on/off; for PHP: switch cases / match arms each on their own or
   connected like if / else, attributes (own arc / part of the declaration's arc / not part).
 - Settings → Editor → Color Scheme → **Code Block Arcs**: curve colors (block without the caret, branch with the caret,
-  excluded branches, branch taken if reached), matching keywords, the condition that decided another block, and the
-  greyed-out text style. Clearing a color turns that effect off.
+  excluded branches, branch taken if reached), class background, matching keywords, the condition that decided
+  another block, and the greyed-out text style. Clearing a color turns that effect off.
 
 ## Build
 
