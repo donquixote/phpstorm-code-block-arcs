@@ -42,13 +42,15 @@ import java.util.List;
  *                     top of that line as a vertical line. The placeholder is not highlighted or caret-sensitive.
  * @param openEnd      the end tag is missing (unclosed block): the last tag is an empty placeholder where the block's
  *                     content ends; the last branch's curve runs down to the bottom of that line without closing.
+ * @param classLike    a class (interface, enum, ...) rather than a function: drawn with a fainter line (see
+ *                     {@link #asClass()}).
  */
 public record ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull List<TextRange> tags,
                         int @NotNull [] anchors, boolean @Nullable [] fallsThrough, int @Nullable [] alsoActive,
                         boolean @Nullable [] alwaysRuns,
                         @Nullable List<@Nullable ArcsCondition> conditions, @NotNull List<TextRange> highlights,
                         int @Nullable [] endAnchors, @Nullable List<List<TextRange>> labels, boolean caseGroups,
-                        boolean openStart, boolean openEnd) {
+                        boolean openStart, boolean openEnd, boolean classLike) {
 
     /** Role in condition inference. */
     public enum Kind {
@@ -69,7 +71,7 @@ public record ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull L
                      @Nullable List<@Nullable ArcsCondition> conditions, @NotNull List<TextRange> highlights,
                      int @Nullable [] endAnchors, @Nullable List<List<TextRange>> labels, boolean caseGroups) {
         this(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights, endAnchors, labels,
-                caseGroups, false, false);
+                caseGroups, false, false, false);
     }
 
     /** Without end anchors, labels and case groups. */
@@ -78,13 +80,19 @@ public record ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull L
                      boolean @Nullable [] alwaysRuns,
                      @Nullable List<@Nullable ArcsCondition> conditions, @NotNull List<TextRange> highlights) {
         this(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights, null, null, false,
-                false, false);
+                false, false, false);
     }
 
     /** The same block with a missing start or end tag, see {@link #openStart} / {@link #openEnd}. */
     public ArcsBlock withOpen(boolean openStart, boolean openEnd) {
         return new ArcsBlock(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights,
-                endAnchors, labels, caseGroups, openStart, openEnd);
+                endAnchors, labels, caseGroups, openStart, openEnd, classLike);
+    }
+
+    /** The same block marked as a class (see {@link #classLike}). */
+    public ArcsBlock asClass() {
+        return new ArcsBlock(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights,
+                endAnchors, labels, caseGroups, openStart, openEnd, true);
     }
 
     public ArcsBlock {

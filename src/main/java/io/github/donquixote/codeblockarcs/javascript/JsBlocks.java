@@ -146,6 +146,7 @@ final class JsBlocks {
         } else if (e instanceof JSClass c && classes > 1) {
             PsiElement[] braces = braces(c);
             block = braces == null ? null : declaration(c, braces[0], braces[1]);
+            block = block == null ? null : block.asClass();
         }
         return block == null ? List.of() : List.of(block);
     }
@@ -457,7 +458,7 @@ final class JsBlocks {
         }
         return new ArcsBlock(union(construct.getTextRange(), tags), kind, tags, toArray(anchors), through, alsoActive,
                 alwaysRuns, kind == Kind.CONDITIONAL ? conditions : null, highlights, toArray(endAnchors), null, false,
-                false, openEnd);
+                false, openEnd, false);
     }
 
     /** The {@code }} closing a braced block, or null (incomplete code). */

@@ -197,7 +197,7 @@ final class PhpBlocks {
         if (keyword == null || open == null || close == open) {
             return null;
         }
-        return declarationBlock(c, keyword, open, close, attributes);
+        return declarationBlock(c, keyword, open, close, attributes).asClass();
     }
 
     /**
@@ -669,7 +669,7 @@ final class PhpBlocks {
         return new ArcsBlock(union(construct.getTextRange(), tags), kind, tags,
                 anchors.stream().mapToInt(Integer::intValue).toArray(), through, alsoActive, alwaysRuns,
                 kind == Kind.CONDITIONAL ? conditions : null, highlights,
-                endAnchors.stream().mapToInt(Integer::intValue).toArray(), null, false, false, openEnd);
+                endAnchors.stream().mapToInt(Integer::intValue).toArray(), null, false, false, openEnd, false);
     }
 
     /**

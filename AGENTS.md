@@ -198,7 +198,27 @@ at 100% scaling; at 200% it is a crisp full-color device pixel, at 150% in betwe
 curves. Perceived weight is about the same either way (user: below acuity, width × contrast is what counts); the technical
 argument decided it. **Plugin (2026-11-29): SCOPE blocks (functions, methods, closures, classes) are drawn as a solid
 line, 1px (1.5px with the caret inside), the branch's color at 60% opacity** (`SCOPE_LINE`, `SCOPE_LINE_ACTIVE`,
-`SCOPE_ALPHA`, `Curve.thin` in `CodeBlockArcsHighlighter`). Fixed, not configurable (user decision).
+`SCOPE_ALPHA`, `Curve.line` in `CodeBlockArcsHighlighter`). Fixed, not configurable (user decision).
+**Classes vs functions (2026-12-08, user decisions):** class arcs are fainter (`CLASS_ALPHA` 35% vs 60%; adapters
+mark classes with `ArcsBlock.asClass()`, `classLike`), same round curve. Tried in the prototype and rejected: corners
+of one line height with horizontal ends (also square / smaller radii; square: the arcs' curves were added to stand out
+from the editor's straight lines; a class inside a function would also cross its round curve, since a nested curve
+only keeps right of its parent's *leftmost* x), dashes, double line, an own color for class arcs, side hooks
+(`__|__|__` along the class arc), a `)` / `]` curve along a doc comment, arcs ending between lines instead of in the
+middle of the first / last line.
+
+## Class background (decided 2026-12-08)
+
+Optional, default on: a faint background inside class arcs that wraps the methods (user idea, replaced the side
+hooks). From the middle of the class line to the middle of the closing line, from the class arc to the right edge;
+the code on those two lines gets the half-height tint too (user: tried with the code cut out, not taken). Inside
+the class arc, its direct SCOPE children (methods, closures) get the regular background inside their own arc
+(again half of their first / last line); a class inside a method is tinted again. Doc comments (comment lines
+directly above a class / method, no blank line between) get the regular background from their `/` column (the
+least indented of their lines) to the right edge, down to the method's arc (user: "doc comments always look better
+with white background"). Color: one opaque color key, opacity worked into it (user decision: IntelliJ convention, the
+picker shows the real color; nested classes don't get darker): `#a8eeff` at 11% = `#f5fdff` on white, `#2d363a` on
+Darcula's `#1e1f22`.
 
 ## Attributes (decided 2026-11-29, in the plugin)
 
@@ -404,6 +424,7 @@ Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi
   `CodeBlockArcsHighlighterTwigTest` 6), `buildPlugin` and `verifyPlugin` (compatible) too. Not yet tried in the IDE.
 - Missing tags added 2026-12-06: 85 tests (PHP and Twig detection, curves, caret), `verifyPlugin` compatible.
 - Twig and missing tags tried in the real IDE by the user 2026-12-07: looks fine.
+- Class arcs fainter 2026-12-08.
 - JavaScript / TypeScript adapter added 2026-12-07: 103 tests (+ `JsBlocksTest` 13, `CodeBlockArcsHighlighterJsTest`
   5), `buildPlugin`, `verifyPlugin` compatible. Not yet tried in the IDE.
 
@@ -453,6 +474,9 @@ Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi
   and "Twig: missing tags". Samples whose name starts with "JavaScript" (under "JavaScript") use `tokenizeJs` and the
   PHP parser with the flag `JS` set (mimicking `JsBlocks`: arrow functions and methods via `jsFunction`, identifiers
   as variables, `!a.b` negated, no braced-namespace rule; no regex literals, no destructuring assignments).
+  Samples "JavaScript: nested classes" (class as static field, class in a method, mixin) and setting
+  "Class arcs (vs functions)" / "Class arcs: opacity" (defaults = the plugin's), the class background (`paintClassBackgrounds`,
+  `findDocs`; color "Class background" per theme, setting "Class background"). Color settings show a hex field.
   Screenshots without a desktop browser: `npm i playwright` +
   `npx playwright install --with-deps chromium` in a scratch directory, then load the file and screenshot `#c`. Settings "Joint" compare the `}`/`else` variants. Adapted from Twig Arcs' prototype
   (which also holds the rejected Twig-era variants: gutter columns, directional connectors, ...). Not part of the

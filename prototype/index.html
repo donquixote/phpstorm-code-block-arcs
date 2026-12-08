@@ -11,6 +11,8 @@
   fieldset { border: 1px solid #c9ccd2; border-radius: 6px; margin: 0 0 10px; padding: 6px 10px 8px; background: #fff; }
   legend { font-weight: 600; padding: 0 4px; }
   label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 3px 0; }
+  .colorBox { display: flex; align-items: center; gap: 4px; }
+  .colorBox .hex { width: 6.5em; font: 12px ui-monospace, monospace; padding: 1px 3px; }
   label span.v { width: 34px; text-align: right; font-variant-numeric: tabular-nums; color: #555; }
   input[type=range] { width: 120px; }
   select { width: 150px; }
@@ -693,6 +695,46 @@ const handlers = {
 };
 `,
 
+  'JavaScript: nested classes': `// Classes inside classes: a class as a static field, a class declared inside a method, and a class
+// expression returned by a function (a mixin). Indented classes have less room on the left.
+
+export class Shop {
+  static Item = class {
+    constructor(name, price) {
+      this.name = name;
+      this.price = price;
+    }
+
+    label() {
+      return this.name + ': ' + this.price;
+    }
+  };
+
+  createCart() {
+    class Cart {
+      constructor() {
+        this.items = [];
+      }
+
+      add(item) {
+        if (item.price > 0) {
+          this.items.push(item);
+        }
+      }
+    }
+    return new Cart();
+  }
+}
+
+function withLogging(Base) {
+  return class extends Base {
+    log(message) {
+      console.log(message);
+    }
+  };
+}
+`,
+
   'JavaScript: TypeScript': `// TypeScript: decorators are not part of the arc; the arc starts at the first modifier.
 
 interface Order {
@@ -733,6 +775,7 @@ export class OrderList {
 const isTwig = name => name.startsWith('Twig');
 const isJs = name => name.startsWith('JavaScript');
 const langOf = name => isTwig(name) ? 'Twig' : isJs(name) ? 'JavaScript' : 'PHP';
+let collectBg = false, classShapes = []; // class background: shapes recorded by a drawCurves() run that draws nothing
 let JS = false; // the current sample is JavaScript / TypeScript (parse() then mimics JsBlocks)
 
 // ------------------------------------------------------------------ settings
@@ -749,6 +792,12 @@ const DEFAULTS = {
   caseJoints: 'separate',
   multiOpen: 'parallel opening arcs',
   scopeLine: 'thin solid',
+  classLine: 'same as functions',
+  classAlpha: 0.35,
+  classColorMode: 'state colors',
+  classColor: '#9a6fc4',
+  classBg: true,
+  classBgCodeCut: false,
   attrMode: 'separate arc + joint',
   scopeDot: 1,
   scopeDotActive: 1.5,
@@ -772,8 +821,9 @@ const DEFAULTS = {
   indentGuides: true,
   indentUnit: 2,
   colors: {
-    light: { def: '#7b8fe6', act: '#2da44e', exc: '#e5484d', matched: '#c7e3ff', cond: '#fff0b3' },
-    dark:  { def: '#6878c8', act: '#4ebe6a', exc: '#f06a6a', matched: '#2f4a6a', cond: '#4a4220' },
+    // classBg: opaque (user decision: #a8eeff at 11% worked into the color, on the theme's background)
+    light: { def: '#7b8fe6', act: '#2da44e', exc: '#e5484d', matched: '#c7e3ff', cond: '#fff0b3', classBg: '#f5fdff' },
+    dark:  { def: '#6878c8', act: '#4ebe6a', exc: '#f06a6a', matched: '#2f4a6a', cond: '#4a4220', classBg: '#2d363a' },
   },
 };
 
@@ -797,6 +847,12 @@ const CONTROLS = [
     ['scopeDot', 'Thin: line width / dot size', 'range', 0.25, 2.5, 0.25],
     ['scopeDotActive', '… with the caret inside', 'range', 0.25, 3, 0.25],
     ['scopeAlpha', 'Thin solid / faint dots: opacity', 'range', 0.1, 1, 0.05],
+    ['classLine', 'Class arcs (vs functions)', 'select', ['same as functions', 'corner radius = line height', 'dashes', 'double line']],
+    ['classAlpha', 'Class arcs: opacity', 'range', 0.1, 1, 0.05],
+    ['classColorMode', 'Class arcs: color', 'select', ['state colors', 'own color when not active', 'own color always']],
+    ['classColor', 'Class arcs: own color', 'color'],
+    ['classBg', 'Class background (inside the arc)', 'check'],
+    ['classBgCodeCut', 'Class background: code on the class / method lines keeps the regular background', 'check'],
   ]],
   ['Curves', [
     ['curveWidth', 'Dot size', 'range', 1, 4, 0.5],
@@ -826,6 +882,7 @@ const CONTROLS = [
     ['c.exc', 'Excluded branches', 'color'],
     ['c.matched', 'Matching keywords', 'color'],
     ['c.cond', 'Matching conditions', 'color'],
+    ['c.classBg', 'Class background', 'color'],
   ]],
 ];
 
@@ -879,9 +936,17 @@ function buildControls() {
         input.onchange = () => { setVal(key, input.checked); changed(); };
         l.append(input);
       } else if (type === 'color') {
+        // the picker plus its hex code in a text field (select / copy it, or type a code)
         input = Object.assign(document.createElement('input'), { type: 'color', value: getVal(key) });
-        input.oninput = () => { setVal(key, input.value); changed(); };
-        l.append(input);
+        const hex = Object.assign(document.createElement('input'), { type: 'text', value: getVal(key), size: 7, spellcheck: false });
+        hex.className = 'hex';
+        hex.onfocus = () => hex.select();
+        input.oninput = () => { setVal(key, input.value); hex.value = input.value; changed(); };
+        hex.oninput = () => {
+          const v = hex.value.trim();
+          if (/^#[0-9a-fA-F]{6}$/.test(v)) { setVal(key, v.toLowerCase()); input.value = v.toLowerCase(); changed(); }
+        };
+        const box = document.createElement('span'); box.className = 'colorBox'; box.append(hex, input); l.append(box);
       }
       fs.append(l);
     }
@@ -923,7 +988,28 @@ function setText(t) {
     tokens = tokenize(text);
     ({ blocks, assignments } = parse(tokens));
   }
+  if (!isTwig(sampleName)) findDocs(blocks, tokens);
   caret = Math.min(caret, text.length);
+}
+
+/**
+ * b.doc = {first, last}: the comment lines directly above a function / class (no blank line between, nothing else on
+ * those lines): they keep the regular background inside a class background (see paintClassBackgrounds).
+ */
+function findDocs(blocks, tokens) {
+  const comments = tokens.filter(x => x.t === 'comment');
+  const onlyComment = (c, l) => !lines[l].slice(0, c.a - lineStarts[l] < 0 ? 0 : Math.max(0, c.a - lineStarts[l])).trim();
+  for (const b of blocks) {
+    if (b.kind !== 'scope' && b.kind !== 'class') continue;
+    let l = b.tags[0].startLine, first = null;
+    for (;;) {
+      const c = comments.find(c => lineOf(Math.max(c.a, c.b - 1)) === l - 1);
+      if (!c || !onlyComment(c, lineOf(c.a)) || lines[l - 1].slice(c.b - lineStarts[l - 1] >= 0 ? c.b - lineStarts[l - 1] : 0).trim()) break;
+      first = lineOf(c.a);
+      l = first;
+    }
+    b.doc = first === null ? null : { first, last: b.tags[0].startLine - 1 };
+  }
 }
 
 function lineOf(offset) {
@@ -1788,6 +1874,7 @@ function render() {
   // ---- background, caret row, indent guides
   ctx.fillStyle = T.bg; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = T.caretRow; ctx.fillRect(textX - 4, rowY(caretLine), W, lh);
+  if (S.classBg) paintClassBackgrounds();
   if (S.indentGuides) {
     ctx.fillStyle = T.guide;
     for (let l = 0; l < lines.length; l++) {
@@ -1855,12 +1942,95 @@ function render() {
 
   drawCurves();
 
+  /*
+   * Class background: a faint tint inside each class arc, from the middle of the class line to the middle of its
+   * closing line (where the arc's ends point), up to the right edge. Methods (blocks directly inside the class) keep
+   * the regular background: their area inside their own arc is cleared again. The code on these boundary lines keeps
+   * its usual background, so the half-height tint shows only in the white space around it. Blocks in pre-order, so a
+   * class inside a method is tinted again. The arc shapes come from a run of drawCurves() that draws nothing (empty
+   * clip) and only records the branches of classes and their methods (classShapes).
+   */
+  function paintClassBackgrounds() {
+    classShapes = [];
+    collectBg = true;
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, 0, 0); ctx.clip();
+    drawCurves();
+    ctx.restore();
+    collectBg = false;
+    const xAt = (p, y) => p.x !== undefined ? p.x : p.cx - Math.sqrt(Math.max(0, p.r * p.r - (y - p.cy) ** 2));
+    const theta = (p, y) => Math.PI - Math.asin(Math.max(-1, Math.min(1, (y - p.cy) / p.r)));
+    // the area inside a block's curves, up to the right edge (between branches, e.g. a joint: straight down)
+    const regionPath = shapes => {
+      ctx.beginPath();
+      ctx.moveTo(W, shapes[0].yA);
+      for (const sh of shapes) {
+        const P = sh.P.filter(p => !p.h && p.b > p.a);
+        if (!P.length) continue;
+        ctx.lineTo(xAt(P[0], Math.max(P[0].a, sh.yA)), sh.yA);
+        for (const p of P) {
+          const a = Math.max(p.a, sh.yA), z = Math.min(p.b, sh.yB);
+          if (z <= a) continue;
+          if (p.x !== undefined) { ctx.lineTo(p.x, a); ctx.lineTo(p.x, z); } else ctx.arc(p.cx, p.cy, p.r, theta(p, a), theta(p, z), true);
+        }
+        ctx.lineTo(xAt(P[P.length - 1], Math.min(P[P.length - 1].b, sh.yB)), sh.yB);
+      }
+      ctx.lineTo(W, shapes[shapes.length - 1].yB);
+      ctx.closePath();
+    };
+    // the regular background in the current clip: editor background, caret row
+    const plain = () => {
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = T.bg; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = T.caretRow; ctx.fillRect(textX - 4, rowY(caretLine), W, lh);
+    };
+    // the code on line l between y0 and y1 gets the regular background
+    const plainText = (l, y0, y1) => {
+      const m = /^(\s*)(.*?)\s*$/.exec(lines[l]);
+      if (!S.classBgCodeCut || !m[2] || y1 <= y0) return;
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = l === caretLine ? T.caretRow : T.bg;
+      ctx.fillRect(textX + m[1].length * cw, y0, m[2].length * cw, y1 - y0);
+    };
+    const byBlock = new Map();
+    for (const sh of classShapes) { if (!byBlock.has(sh.b)) byBlock.set(sh.b, []); byBlock.get(sh.b).push(sh); }
+    ctx.save();
+    for (const b of blocks) { // pre-order
+      const shapes = byBlock.get(b);
+      if (!shapes) continue;
+      shapes.sort((p, q) => p.yA - q.yA);
+      const top = b.tags[0].startLine, bot = b.tags[b.tags.length - 1].endLine;
+      const y0 = shapes[0].yA, y1 = shapes[shapes.length - 1].yB;
+      // a doc comment (comment lines directly above a class or method) keeps the regular background: from its "/" (the
+      // least indented of its lines) to the right edge, down to the arc's top (inside an enclosing class's tint;
+      // elsewhere it is plain anyway)
+      if (b.doc) {
+        let col = Infinity;
+        for (let l = b.doc.first; l <= b.doc.last; l++) if (indentOf(l) >= 0) col = Math.min(col, indentOf(l));
+        const x = textX + (col === Infinity ? 0 : col) * cw;
+        ctx.save(); ctx.beginPath(); ctx.rect(x, rowY(b.doc.first), W - x, y0 - rowY(b.doc.first)); ctx.clip(); plain(); ctx.restore();
+      }
+      regionPath(shapes);
+      if (b.kind === 'class') {
+        ctx.fillStyle = C.classBg; ctx.globalAlpha = 1; ctx.fill(); // opaque (no stacking for nested classes)
+        plainText(top, y0, rowY(top) + lh); // the tinted lower half of the class line
+        plainText(bot, rowY(bot), y1);       // the tinted upper half of the closing line
+      } else { // a method: regular background inside its arc
+        ctx.save(); ctx.clip(); plain(); ctx.restore();
+        plainText(top, rowY(top), y0);       // its first line's upper half is in the class's tint
+        plainText(bot, y1, rowY(bot) + lh);  // its last line's lower half too
+      }
+    }
+    ctx.restore();
+  }
+
   // ---- curves: half circle if it fits, else vertical line with quarter circles; round dots
   function drawCurves() {
     const targetX = l => textX + Math.max(0, indentOf(l)) * cw - S.tagGap;
     const leftmost = new Map();
     let alternate = 0;
     let variant = null; // line style of function / method / class arcs (S.scopeLine), set per block
+    let classMode = 'same as functions'; // how class arcs differ from function arcs (S.classLine), set per block
+    let isClass = false; // class arcs are fainter (S.classAlpha), set per block
     const strokeStyle = style => {
       alternate = 0;
       ctx.globalAlpha = 1;
@@ -1878,6 +2048,12 @@ function render() {
       else if (variant === 'thin solid') { ctx.lineCap = 'butt'; ctx.setLineDash([]); ctx.globalAlpha = S.scopeAlpha; }
       else if (variant === 'sparse dots') ctx.setLineDash([0, 2 * period]);
       else if (variant === 'faint dots') ctx.globalAlpha = S.scopeAlpha;
+      if (isClass) {
+        ctx.globalAlpha = S.classAlpha;
+        // own color: always, or only where it would be blue (no caret in the class)
+        if (S.classColorMode === 'own color always' || (S.classColorMode === 'own color when not active' && style === 'def')) ctx.strokeStyle = S.classColor;
+      }
+      if (classMode === 'dashes') { ctx.lineCap = 'butt'; ctx.setLineDash([5, 3]); }
     };
     function stroke() {
       ctx.stroke();
@@ -1892,6 +2068,10 @@ function render() {
     const strokeRange = (pieces, ya, yb) => {
       for (const p of pieces) {
         const a = Math.max(p.a, ya), b = Math.min(p.b, yb);
+        if (p.h) { // horizontal piece (square corners): drawn if its y is in the range
+          if (p.y >= ya - 0.01 && p.y <= yb + 0.01) { ctx.beginPath(); ctx.moveTo(p.x0, p.y); ctx.lineTo(p.x1, p.y); stroke(); }
+          continue;
+        }
         if (b <= a) continue;
         ctx.beginPath();
         if (p.x !== undefined) { ctx.moveTo(p.x, a); ctx.lineTo(p.x, b); }
@@ -1902,6 +2082,12 @@ function render() {
     const hstroke = (x0, x1, y) => { if (x1 > x0 + 0.5) { ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); stroke(); } };
     const shape = (tx, y0, y1, limit) => {
       const r = (y1 - y0) / 2;
+      if (classMode === 'corner radius = line height') { // as wide as the arc would be, corners of one line height, horizontal ends
+        const W = Math.max(0, Math.min(r, tx - limit)), rc = Math.min(lh, W), x = tx - W;
+        return { left: x, pieces: [{ h: true, x0: x + rc, x1: tx, y: y0 }, { cx: x + rc, cy: y0 + rc, r: rc, a: y0, b: y0 + rc },
+                                   { x, a: y0 + rc, b: y1 - rc },
+                                   { cx: x + rc, cy: y1 - rc, r: rc, a: y1 - rc, b: y1 }, { h: true, x0: x + rc, x1: tx, y: y1 }] };
+      }
       if (tx - r >= limit) return { left: tx - r, pieces: [{ cx: tx, cy: (y0 + y1) / 2, r, a: y0, b: y1 }] };
       const R = Math.max(0, Math.min(r, tx - limit));
       return { left: tx - R, pieces: [{ cx: tx, cy: y0 + R, r: R, a: y0, b: y0 + R },
@@ -2036,6 +2222,12 @@ function render() {
       const limit = limitFor(b);
       const lefts = [];
       variant = (b.kind === 'scope' || b.kind === 'class') && S.scopeLine !== 'dots (same)' ? S.scopeLine : null;
+      // Only classes with a single arc (not with a separate attribute arc, whose joint needs round arcs), and not
+      // inside a function: its round arc and the class's corners would cross (the limit is the parent's leftmost x).
+      isClass = b.kind === 'class';
+      let inFunction = false;
+      for (let p = b.parent; p; p = p.parent) if (p.kind === 'scope') inFunction = true;
+      classMode = isClass && n === 2 && !inFunction ? S.classLine : 'same as functions';
       const caseLike = b.kind === 'cases' || b.kind === 'arms';
       const parallel = caseLike && S.multiOpen === 'parallel opening arcs';
       const mode = caseLike && S.caseJoints === 'separate' ? 'separate arcs' : S.joint;
@@ -2084,6 +2276,7 @@ function render() {
        */
       const strokeBranch = (k, P, yA, yB, topConn, botConn) => {
         pieces[k] = P;
+        if (collectBg && (b.kind === 'class' || (b.kind === 'scope' && b.parent && b.parent.kind === 'class'))) classShapes.push({ b, k, P, yA, yB });
         const base = stateOf(b, k);
         const opens = parallel ? (tg[k].opens || []) : [];
         if (opens.length < 2) {
@@ -2091,6 +2284,9 @@ function render() {
           strokeRange(P, yA, yB);
           if (topConn) hstroke(...topConn);
           if (botConn) hstroke(...botConn);
+          if (classMode === 'double line') { // a second line 2.5px further left
+            ctx.save(); ctx.translate(-2.5, 0); strokeRange(P, yA, yB); ctx.restore();
+          }
           return;
         }
         const d = b.detail && b.detail.k === k ? b.detail : null;
