@@ -7,7 +7,13 @@ plugins {
 }
 
 group = "io.github.donquixote"
-version = "0.1.0"
+// Version from the git tag (v1.2.3 → 1.2.3). Between tags or with uncommitted changes, git describe adds a suffix
+// (0.2.0-3-gabc1234, 0.2.0-dirty), which ends up in the zip's name: only a zip with a plain number is a release.
+val gitVersion = providers.exec {
+    commandLine("git", "describe", "--tags", "--match", "v[0-9]*", "--dirty")
+    isIgnoreExitValue = true
+}.standardOutput.asText.map { it.trim().removePrefix("v") }
+version = gitVersion.get().ifEmpty { "0.0.0-dev" }
 
 java {
     toolchain {

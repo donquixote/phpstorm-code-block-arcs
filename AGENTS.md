@@ -422,6 +422,9 @@ Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi
 - Build: Gradle 9.9.2 wrapper, IntelliJ Platform Gradle Plugin 2.20.1 (settings plugin), Java toolchain 21,
   `phpstorm("2026.1.4")`, `bundledPlugin("com.jetbrains.php")` + `("com.jetbrains.twig")` + `("JavaScript")`, `testFramework(Platform)` + JUnit 4,
   `sinceBuild = 261`, no `untilBuild`.
+- Version = git tag (`build.gradle.kts`: `git describe --tags --match "v[0-9]*" --dirty`, `v` stripped). Release:
+  tag `vX.Y.Z`, then `buildPlugin`; a zip name with a suffix (`-3-gabc1234`, `-dirty`) is not a release. `v0.1.0` =
+  `0c6b388`, the Marketplace upload of 2026-12-04.
 - yolobox: the image had no JDK; `sudo apt-get install -y openjdk-21-jdk-headless` made Gradle work. The PhpStorm
   download is cached in `~/.gradle` (shared with Twig Arcs).
 
