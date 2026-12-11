@@ -423,6 +423,115 @@ function always_run($type, $items) {
 }
 `,
 
+  'Multi-line parameters and conditions': `<?php
+
+// Parameter lists and conditions over several lines. Try "Function / method / class arcs" →
+// "Multi-line parameter list / condition": one arc, an own arc for the parameters / condition joined to the
+// body's arc, or the heart.
+
+// 1. The parameter list is longer than the body.
+function create_node(
+  string $type,
+  string $title,
+  array $fields = [],
+  ?int $uid = NULL,
+  bool $published = TRUE,
+): Node {
+  return Node::create(['type' => $type, 'title' => $title] + $fields);
+}
+
+// 2. The body is longer than the parameter list.
+function render_teaser(
+  Node $node,
+  string $view_mode = 'teaser',
+): array {
+  $build = ['#theme' => 'node', '#node' => $node];
+  if ($node->isPublished()) {
+    $build['#view_mode'] = $view_mode;
+  }
+  else {
+    $build['#access'] = FALSE;
+  }
+  foreach ($node->getFields() as $name => $field) {
+    $build[$name] = $field->view($view_mode);
+  }
+  return $build;
+}
+
+// 3. Conditions over several lines: if / elseif (Drupal style, else on its own line) ...
+function access($node, $account) {
+  if (
+    $node->isPublished()
+    && $node->access('view', $account)
+  ) {
+    return 'allowed';
+  }
+  elseif (
+    $account->hasPermission('bypass node access')
+    || $node->getOwnerId() === $account->id()
+  ) {
+    log_access($node, $account);
+    $result = 'allowed';
+    notify($account);
+    return $result;
+  }
+  else {
+    return 'denied';
+  }
+}
+
+// ... and loops; also "} elseif (" on one line.
+function process(array $items, int $limit) {
+  foreach (
+    array_slice($items, 0, $limit, TRUE) as $key => $item
+  ) {
+    $item->save();
+  }
+  for (
+    $i = 0;
+    $i < $limit;
+    $i++
+  ) {
+    tick($i);
+  }
+  while (
+    ($item = array_shift($items)) !== NULL
+    && $limit-- > 0
+  ) {
+    $item->delete();
+  }
+  if ($limit > 10) {
+    warn($limit);
+  } elseif (
+    $limit < 0
+    || empty($items)
+  ) {
+    reset_all();
+  }
+}
+
+// 4. Methods: an attribute above, and a constructor whose body "{}" is on the parameters' last line (one arc).
+final class TeaserBuilder {
+
+  public function __construct(
+    private EntityTypeManager $entityTypeManager,
+    private Renderer $renderer,
+  ) {}
+
+  #[Pure]
+  public function build(
+    array $ids,
+    string $view_mode,
+  ): array {
+    $nodes = $this->entityTypeManager->load($ids);
+    return array_map(fn($node) => render_teaser($node, $view_mode), $nodes);
+  }
+
+}
+
+final class Other {}
+`,
+
   'Missing tags (while typing)': `<?php
 
 // While typing, a block often lacks its "}" or there is a "}" too many. Instead of no arc, the arc stays open
@@ -787,6 +896,10 @@ let JS = false; // the current sample is JavaScript / TypeScript (parse() then m
 
 // ------------------------------------------------------------------ settings
 
+// S.headArcs: a multi-line parameter list / condition and the body get their own arcs, each cut where they would
+// meet, so that both arrive at 45° and together form a right angle (a heart turned sideways), short of the code.
+const HEART = 'own arcs meeting at 90° (heart)';
+
 const DEFAULTS = {
   theme: 'light',
   zoom: 1,
@@ -808,6 +921,7 @@ const DEFAULTS = {
   classBg: true,
   classBgCodeCut: false,
   attrMode: 'separate arc + joint',
+  headArcs: 'one arc',
   scopeDot: 1,
   scopeDotActive: 1.5,
   scopeAlpha: 0.6,
@@ -853,6 +967,7 @@ const CONTROLS = [
   ]],
   ['Function / method / class arcs', [
     ['attrMode', 'Attributes #[...]', 'select', ['not part of the arc', 'one arc including attributes', 'separate arc + joint']],
+    ['headArcs', 'Multi-line parameter list / condition (function, if, elseif, loops)', 'select', ['one arc', 'own arc + joint', HEART]],
     ['scopeLine', 'Line style', 'select', ['thin solid', 'thin dots', 'dots (same)', 'dashes', 'sparse dots', 'faint dots']],
     ['scopeDot', 'Thin: line width / dot size', 'range', 0.25, 2.5, 0.25],
     ['scopeDotActive', '… with the caret inside', 'range', 0.25, 3, 0.25],
@@ -1167,7 +1282,7 @@ function parse(tk) {
     }
     if (start < 0) return null;
     const a = code[start].a;
-    return { block: { kind: 'scope', tags: [], hl: [], start: a }, tag: { a, endLine: line(a), startLine: line(a), hl, cond: null } };
+    return { block: { kind: 'scope', tags: [], hl: [], start: a }, tag: { a, endLine: line(a), startLine: line(a), hl, cond: null }, from: start };
   };
   const declHeader = i => {
     let mod = i;
@@ -1323,7 +1438,7 @@ function parse(tk) {
           : { block: { kind, tags: [], hl: [], start: x.a }, tag: { a: x.a, endLine: line(x.a), startLine: line(x.a), hl: [[x.a, x.b]], cond: null } };
         if (k === 'if' && code[i + 1] && code[i + 1].s === '(') { const c = matchParen(i + 1); tag.cond = condOf(i + 1, c); }
         if (k === 'do') block.isDo = true;
-        pending = { block, tag, paren }; // a "{" inside its parentheses (a default value {}) is not the body
+        pending = { block, tag, paren, from: i }; // a "{" inside its parentheses (a default value {}) is not the body
         cont = null;
         continue;
       }
@@ -1341,7 +1456,7 @@ function parse(tk) {
         let j = i;
         if (k === 'else' && code[i + 1] && code[i + 1].s === 'if') { j = i + 1; tag.hl.push([code[j].a, code[j].b]); tag.isElse = false; }
         if ((k === 'elseif' || j !== i) && code[j + 1] && code[j + 1].s === '(') { const c = matchParen(j + 1); tag.cond = condOf(j + 1, c); }
-        pending = { block: cont.block, tag };
+        pending = { block: cont.block, tag, from: j };
         cont = null;
         i = j;
         continue;
@@ -1351,6 +1466,18 @@ function parse(tk) {
       if (!pending && JS) pending = jsFunction(i);
       if (pending && pending.paren !== undefined && paren > pending.paren) { frames.push(null); continue; }
       if (pending) {
+        // A head over several lines: a function's parameter list, the condition of an if / elseif / loop ("(" on
+        // another line than ")"). The branch stays one branch; only its curve is drawn in two parts (S.headArcs):
+        // keyword through "(", then ")" through "{". Not when the body is on the "{" line (undone at "}").
+        if (['scope', 'if', 'loop'].includes(pending.block.kind) && pending.from !== undefined) {
+          let o = -1;
+          for (let j = pending.from; j < i; j++) if (code[j].s === '(') { o = j; break; }
+          const c = o >= 0 ? matchParen(o) : -1;
+          if (c > o && c < i && line(code[c].a) > pending.tag.startLine) {
+            pending.tag.head = { endLine: line(code[c].a), startLine: line(x.a), hl: [[code[o].a, code[o].b], [code[c].a, code[c].b]] };
+            if (S.headArcs !== 'one arc') pending.tag.hl.push(...pending.tag.head.hl);
+          }
+        }
         pending.tag.b = x.b;
         pending.tag.hl.push([x.a, x.b]);
         pending.block.tags.push(pending.tag);
@@ -1382,6 +1509,8 @@ function parse(tk) {
       cont = null;
       if (!block) continue;
       if (block.isDo) doCloses.add(i);
+      const lastTag = block.tags[block.tags.length - 1]; // ") {}": the body is on the head's last line, one arc
+      if (lastTag && lastTag.head && lastTag.head.startLine === line(x.a)) delete lastTag.head;
       // inner block of a switch / match: its end tag is the last group's break / return (or last token), or the
       // last arm's comma (or a virtual one after its last token)
       if (block.inner && block.inner.tags.length) {
@@ -2170,6 +2299,24 @@ function render() {
                                  { x: L, a: y0 + ro, b: y1 - rc },
                                  { cx: xBot, cy: y1 - rc, r: rc, a: y1 - rc, b: y1 }] };
     };
+    /*
+     * Heart joint (S.headArcs): a branch curve whose top / bottom end (pTop / pBot: x of the heart's point, else null)
+     * is cut at 45°: the end's circle touches the vertical line at L and passes through the point at 45°, so its
+     * radius is (p - L) / (1 - 1/√2) and it takes radius / √2 of the height. The other ends turn horizontal at
+     * xTop / xBot as in shapeXY. L is as far left as the height allows, but not left of the nesting limit.
+     */
+    const K = Math.SQRT1_2, G = 1 / (1 - Math.SQRT1_2);
+    const shapeHeart = (xTop, y0, xBot, y1, limit, pTop, pBot) => {
+      const cT = pTop !== null ? G * K : 1, eT = pTop ?? xTop, cB = pBot !== null ? G * K : 1, eB = pBot ?? xBot;
+      let L = Math.max(limit, (cT * eT + cB * eB - (y1 - y0)) / (cT + cB));
+      L = Math.min(L, eT - 0.5, eB - 0.5);
+      let top, bot;
+      if (pTop !== null) { const R = (pTop - L) * G; top = { cx: L + R, cy: y0 + R * K, r: R, a: y0, b: y0 + R * K }; }
+      else { const r = xTop - L; top = { cx: xTop, cy: y0 + r, r, a: y0, b: y0 + r }; }
+      if (pBot !== null) { const R = (pBot - L) * G; bot = { cx: L + R, cy: y1 - R * K, r: R, a: y1 - R * K, b: y1 }; }
+      else { const r = xBot - L; bot = { cx: xBot, cy: y1 - r, r, a: y1 - r, b: y1 }; }
+      return { left: L, pieces: [top, { x: L, a: top.b, b: bot.a }, bot] };
+    };
     // Right-bulging counter arc from (x, ya) to (x, yb), full 180°: half circle, or quarter + vertical + quarter
     // when the gap is more than one line (radius capped at half a line).
     const counterFull = (style, x, ya, yb) => {
@@ -2228,7 +2375,18 @@ function render() {
     };
 
     for (const b of blocks) {
-      const tg = b.tags, n = tg.length;
+      // Drawn branches: with S.headArcs, a branch with a multi-line head (parameters / condition) is drawn as two:
+      // the head (from its keyword to the ")" line) and the body (from the "{" line); both in the branch's state.
+      // vk[k]: the real branch of drawn branch k.
+      const tg = [], vk = [];
+      b.tags.forEach((t, k) => {
+        tg.push(t);
+        if (k === b.tags.length - 1) return;
+        vk.push(k);
+        if (t.head && S.headArcs !== 'one arc') { tg.push({ endLine: t.head.endLine, startLine: t.head.startLine, head: true }); vk.push(k); }
+      });
+      const n = tg.length;
+      const st = k => stateOf(b, vk[k]);
       const limit = limitFor(b);
       const lefts = [];
       variant = (b.kind === 'scope' || b.kind === 'class') && S.scopeLine !== 'dots (same)' ? S.scopeLine : null;
@@ -2271,9 +2429,21 @@ function render() {
                              - Math.max(S.curveWidth, S.curveWidthActive) / 2;
       // missing start / end tag: branch k's curve is open at the top / bottom (no turn, no connector there)
       const openTop = k => k === 0 && !!b.openStart, openBot = k => k === n - 2 && !!b.openEnd;
+      /*
+       * Heart joint i (S.headArcs, ")" and "{" on one line): x of the point where the head's arc and the body's
+       * arc meet, else null. Both are cut from arcs with the radius R they would have there (at most the room to the
+       * left, and leaving room in each branch's height), so the point is R / √2 left of where they would touch.
+       */
+      const heartX = tg.map((t, i) => {
+        if (S.headArcs !== HEART || t.head !== true || i === 0 || i >= n - 1 || t.endLine !== t.startLine || openBot(i)) return null;
+        const R = Math.min(bx - limit, (Y1[i - 1] - Y0[i - 1]) / (1 + K), (Y1[i] - Y0[i]) / (1 + K));
+        return R >= 2 ? bx - R * K : null;
+      });
+      const hearted = k => heartX[k] !== null || heartX[k + 1] !== null;
       const geomK = k => {
         const g = geom(L0[k], L1[k], Y0[k], Y1[k], limit, bx);
-        if (openTop(k) || openBot(k)) g.sh = shapeOpen(g.tx, Y0[k], Y1[k], limit, openTop(k));
+        if (hearted(k)) g.sh = shapeHeart(g.tx, Y0[k], g.tx, Y1[k], limit, heartX[k], heartX[k + 1]);
+        else if (openTop(k) || openBot(k)) g.sh = shapeOpen(g.tx, Y0[k], Y1[k], limit, openTop(k));
         else if (lastY[k] !== null) g.sh = shapeMulti(g.tx, Y0[k], g.tx, Y1[k], lastY[k], limit);
         return g;
       };
@@ -2287,7 +2457,7 @@ function render() {
       const strokeBranch = (k, P, yA, yB, topConn, botConn) => {
         pieces[k] = P;
         if (collectBg && (b.kind === 'class' || (b.kind === 'scope' && b.parent && b.parent.kind === 'class'))) classShapes.push({ b, k, P, yA, yB });
-        const base = stateOf(b, k);
+        const base = st(k);
         const opens = parallel ? (tg[k].opens || []) : [];
         if (opens.length < 2) {
           strokeStyle(base);
@@ -2299,7 +2469,7 @@ function render() {
           }
           return;
         }
-        const d = b.detail && b.detail.k === k ? b.detail : null;
+        const d = b.detail && b.detail.k === vk[k] ? b.detail : null;
         const openSt = j => d ? d.opens[j] : base, segSt = j => d ? d.segs[j] : base;
         const joins = opens.slice(1).map(o => openingGeom(P, o.line, yB));
         const topEnd = Math.max(yA, Math.min(P[0].r !== undefined ? P[0].b : yA, yB));
@@ -2340,12 +2510,12 @@ function render() {
         }
         gs.forEach((g, k) => {
           strokeBranch(k, g.sh.pieces, cutTop[k] ?? g.y0, cutBottom[k] ?? g.y1,
-                       cutTop[k] === null && !openTop(k) ? [g.tx, g.t0, g.y0] : null,
-                       cutBottom[k] === null && !openBot(k) ? [g.tx, g.t1, g.y1] : null);
+                       cutTop[k] === null && !openTop(k) && heartX[k] === null ? [g.tx, g.t0, g.y0] : null,
+                       cutBottom[k] === null && !openBot(k) && heartX[k + 1] === null ? [g.tx, g.t1, g.y1] : null);
           lefts.push(g.sh.left);
         });
         for (const [i, c] of joints) {
-          strokeStyle(jointStyle(stateOf(b, i - 1), stateOf(b, i)));
+          strokeStyle(jointStyle(st(i - 1), st(i)));
           ctx.beginPath();
           ctx.arc(c.cx, c.cy, c.r, Math.atan2(c.p1.y - c.cy, c.p1.x - c.cx), Math.atan2(c.p3.y - c.cy, c.p3.x - c.cx), false);
           stroke();
@@ -2358,28 +2528,33 @@ function render() {
           let xTop = jointX[k] ?? tx, xBot = jointX[k + 1] ?? tx;
           const joined = jointX[k] !== null || jointX[k + 1] !== null;
           if (joined && y1 - y0 <= 2 * q + 0.5) xTop = xBot = Math.min(xTop, xBot); // one-line branch: half circle
-          const sh = openTop(k) || openBot(k) ? shapeOpen(openTop(k) ? xBot : xTop, y0, y1, limit, openTop(k))
+          const sh = hearted(k) ? shapeHeart(xTop, y0, xBot, y1, limit, heartX[k], heartX[k + 1])
+                   : openTop(k) || openBot(k) ? shapeOpen(openTop(k) ? xBot : xTop, y0, y1, limit, openTop(k))
                    : lastY[k] !== null ? shapeMulti(xTop, y0, xBot, y1, lastY[k], limit)
                    : joined ? shapeXY(xTop, y0, xBot, y1, limit) : shape(tx, y0, y1, limit);
-          strokeBranch(k, sh.pieces, y0, y1, jointX[k] === null && !openTop(k) ? [joined ? xTop : tx, t0, y0] : null,
-                       jointX[k + 1] === null && !openBot(k) ? [joined ? xBot : tx, t1, y1] : null);
+          strokeBranch(k, sh.pieces, y0, y1, jointX[k] === null && !openTop(k) && heartX[k] === null ? [joined ? xTop : tx, t0, y0] : null,
+                       jointX[k + 1] === null && !openBot(k) && heartX[k + 1] === null ? [joined ? xBot : tx, t1, y1] : null);
           lefts.push(sh.left);
         }
         for (let i = 1; i < n - 1; i++) {
-          if (jointX[i] !== null) counterFull(jointStyle(stateOf(b, i - 1), stateOf(b, i)), jointX[i], Y1[i - 1], Y0[i]);
+          if (jointX[i] !== null) counterFull(jointStyle(st(i - 1), st(i)), jointX[i], Y1[i - 1], Y0[i]);
         }
       } else {
         for (let k = 0; k + 1 < n; k++) {
           const g = geomK(k);
-          strokeBranch(k, g.sh.pieces, g.y0, g.y1, openTop(k) ? null : [g.tx, g.t0, g.y0], openBot(k) ? null : [g.tx, g.t1, g.y1]);
+          strokeBranch(k, g.sh.pieces, g.y0, g.y1, openTop(k) || heartX[k] !== null ? null : [g.tx, g.t0, g.y0],
+                       openBot(k) || heartX[k + 1] !== null ? null : [g.tx, g.t1, g.y1]);
           lefts.push(g.sh.left);
           const i = k + 1;
           if (mode === 'small arc' && split(i)) {
-            strokeCurve(jointStyle(stateOf(b, k), stateOf(b, i)), geom(tg[i].endLine, tg[i].startLine, Y1[k], Y0[i], limit));
+            strokeCurve(jointStyle(st(k), st(i)), geom(tg[i].endLine, tg[i].startLine, Y1[k], Y0[i], limit));
           }
         }
       }
-      leftmost.set(b, lefts);
+      // per real branch: the leftmost x of its drawn parts (the nesting limit of blocks inside it)
+      const realLefts = [];
+      lefts.forEach((x, k) => { realLefts[vk[k]] = Math.min(realLefts[vk[k]] ?? Infinity, x); });
+      leftmost.set(b, realLefts);
     }
     ctx.setLineDash([]);
     ctx.lineCap = 'butt';
