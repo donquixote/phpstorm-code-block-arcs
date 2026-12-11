@@ -2,6 +2,8 @@ package io.github.donquixote.codeblockarcs;
 
 import java.util.List;
 import com.intellij.openapi.editor.Document;
+import com.intellij.openapi.editor.Editor;
+import com.intellij.openapi.editor.LogicalPosition;
 import com.intellij.psi.PsiFile;
 import com.intellij.testFramework.fixtures.BasePlatformTestCase;
 import io.github.donquixote.codeblockarcs.php.PhpArcsLanguage;
@@ -551,6 +553,49 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
         assertEquals(curves, 3, lefts.size()); // the switch, case 1, case 2
         assertTrue(curves + "\n" + lefts, lefts.get(1) > lefts.get(0)); // half circles, not at the left limit
         assertEquals(curves + "\n" + lefts, lefts.get(1), lefts.get(2), 0.01f);
+    }
+
+    public void testCurvesFitToVisibleCode() {
+        // "arcs follow the code": laid out as if the columns scrolled out of view weren't there (shift = scroll
+        // position). Connectors end at the text's left edge at most, nested arcs stay nested and move left.
+        String php = """
+                <?php
+                function f($a, $b) {
+                        if ($a) {
+                                if ($b) {
+                                        x();
+                                }
+                        }
+                }
+                """;
+        PsiFile file = myFixture.configureByText("test.php", php);
+        PhpArcsLanguage language = new PhpArcsLanguage();
+        Editor editor = myFixture.getEditor();
+        List<Float> lefts = CodeBlockArcsHighlighter.describeCurveLefts(language, language.root(file), editor, 0);
+        List<float[]> none = CodeBlockArcsHighlighter.describeCurveSpans(language, language.root(file), editor, 0, 0);
+        float textStart = none.get(none.size() - 1)[0];
+        assertEquals(3, lefts.size()); // function, outer if, inner if
+        for (int i = 0; i < lefts.size(); i++) {
+            assertEquals(lefts.get(i), none.get(i)[0], 0.01f); // no shift: the same as without the setting
+        }
+        float space = editor.logicalPositionToXY(new LogicalPosition(0, 1)).x - textStart;
+
+        // scrolled by 8 columns: the inner if's lines (16 and 24 columns) still show their indentation partly
+        List<float[]> some = CodeBlockArcsHighlighter.describeCurveSpans(language, language.root(file), editor, 0,
+                Math.round(8 * space));
+        for (int i = 0; i < 3; i++) {
+            assertTrue(i + ": " + some.get(i)[1] + " vs " + none.get(i)[1], some.get(i)[1] <= none.get(i)[1] + 0.01f);
+        }
+        assertTrue(some.get(2)[1] < none.get(2)[1] - space); // the inner if's connectors moved left
+        assertTrue(some.get(2)[1] > textStart); // its code is still visible: not clamped
+
+        // scrolled far: every connector ends at the text's left edge, and no arc is further right than before (the test
+        // editor has no gutter, so here they are all squeezed at the edge, like unindented code)
+        List<float[]> far = CodeBlockArcsHighlighter.describeCurveSpans(language, language.root(file), editor, 0, 10000);
+        for (int i = 0; i < 3; i++) {
+            assertTrue(i + ": " + far.get(i)[1], far.get(i)[1] <= textStart);
+            assertTrue(i + ": " + far.get(i)[0], far.get(i)[0] <= none.get(i)[0] + 0.01f);
+        }
     }
 
     public void testCurvesOutsideClipSkipped() {

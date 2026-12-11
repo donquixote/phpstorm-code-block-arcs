@@ -2,6 +2,7 @@ package io.github.donquixote.codeblockarcs;
 
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.editor.Editor;
+import com.intellij.openapi.editor.ex.EditorEx;
 import com.intellij.openapi.editor.event.CaretEvent;
 import com.intellij.openapi.editor.event.CaretListener;
 import com.intellij.openapi.editor.event.DocumentEvent;
@@ -14,8 +15,10 @@ import com.intellij.openapi.util.Key;
 import com.intellij.openapi.vfs.VirtualFile;
 import org.jetbrains.annotations.NotNull;
 
+import java.awt.Rectangle;
+
 /**
- * Attaches caret and document listeners to every editor of a file that a language adapter handles (enabled or not:
+ * Attaches caret, document and scrolling listeners to every editor of a file that a language adapter handles (enabled or not:
  * the language can be switched on later; {@link CodeBlockArcsHighlighter} checks whether it is enabled).
  */
 public final class CodeBlockArcsEditorListener implements EditorFactoryListener {
@@ -52,6 +55,19 @@ public final class CodeBlockArcsEditorListener implements EditorFactoryListener 
             @Override
             public void documentChanged(@NotNull DocumentEvent e) {
                 CodeBlockArcsHighlighter.schedule(editor, disposable);
+            }
+        }, disposable);
+
+        // Re-fitted arcs (setting) change with the horizontal scroll position: repaint the text area and the gutter
+        // (otherwise the gutter doesn't repaint and the text area only paints the strip scrolled into view).
+        editor.getScrollingModel().addVisibleAreaListener(e -> {
+            Rectangle before = e.getOldRectangle();
+            if (before != null && before.x != e.getNewRectangle().x
+                    && CodeBlockArcsSettings.getInstance().isFitWhenScrolled()) {
+                editor.getContentComponent().repaint();
+                if (editor instanceof EditorEx ex) {
+                    ex.getGutterComponentEx().repaint();
+                }
             }
         }, disposable);
 

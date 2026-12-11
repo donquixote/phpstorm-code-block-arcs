@@ -216,15 +216,19 @@ final class CodeBlockArcsHighlighter {
 
     /**
      * Where connectors end (content coordinates): per line, {@code TAG_GAP} before its first character. Depends on the
-     * font; computed on demand per line (UI thread only).
+     * font; computed on demand per line (UI thread only). With {@code shift} (the horizontal scroll position, when the
+     * arcs are re-fitted to the visible code), the curves are laid out as if the columns scrolled out of view weren't
+     * there: every line's x moves left by the shift, but not past the start of the text. The text area's painters
+     * then shift the drawing right by the same amount, so the curves land where the code is on screen.
      */
-    private record Layout(Model model, int spaceWidth, int textStart, Map<Integer, Float> lineX) {
+    private record Layout(Model model, int spaceWidth, int textStart, Map<Integer, Float> lineX, int shift) {
         float tagX(Editor editor, int line) {
-            return lineX.computeIfAbsent(line, l -> {
+            float x = lineX.computeIfAbsent(line, l -> {
                 Document doc = editor.getDocument();
                 int column = l < doc.getLineCount() ? Math.max(0, indentColumn(editor, doc, l)) : 0;
                 return textStart + column * spaceWidth - JBUIScale.scale((float) TAG_GAP);
             });
+            return shift == 0 ? x : Math.max(textStart - JBUIScale.scale((float) TAG_GAP), x - shift);
         }
     }
 
@@ -863,7 +867,7 @@ final class CodeBlockArcsHighlighter {
     static String describeCurvesIn(ArcsLanguage language, PsiFile root, Editor editor, int offset, Rectangle clip,
                                    boolean skip) {
         StringBuilder out = new StringBuilder();
-        for (Curve c : curves(editor, testState(language, root, editor, offset), null, skip ? clip : null)) {
+        for (Curve c : curves(editor, testState(language, root, editor, offset), null, skip ? clip : null, 0)) {
             if (c.bottom() < clip.y - 4 || c.top() > clip.y + clip.height + 4) {
                 continue;
             }
@@ -880,6 +884,21 @@ final class CodeBlockArcsHighlighter {
         for (Curve c : testCurves(language, root, editor, offset)) {
             out.add((float) c.path().getBounds2D().getMinX());
         }
+        return out;
+    }
+
+    /**
+     * Test hook for re-fitting the arcs to the visible code: per curve (order of {@link #describeCurves}) its leftmost
+     * and rightmost x, laid out for the horizontal scroll position {@code shift} (as the curves are built, before the
+     * text area's painter shifts them back), followed by the x where the text starts.
+     */
+    static List<float[]> describeCurveSpans(ArcsLanguage language, PsiFile root, Editor editor, int offset, int shift) {
+        List<float[]> out = new ArrayList<>();
+        for (Curve c : curves(editor, testState(language, root, editor, offset), null, null, shift)) {
+            java.awt.geom.Rectangle2D r = c.path().getBounds2D();
+            out.add(new float[]{(float) r.getMinX(), (float) r.getMaxX()});
+        }
+        out.add(new float[]{editor.logicalPositionToXY(new LogicalPosition(0, 0)).x});
         return out;
     }
 
@@ -925,7 +944,7 @@ final class CodeBlockArcsHighlighter {
      */
     static String describeTint(ArcsLanguage language, PsiFile root, Editor editor) {
         State state = testState(language, root, editor, 0);
-        Area tint = classTint(editor, state, null);
+        Area tint = classTint(editor, state, null, 0);
         Layout layout = state.layout;
         Document doc = editor.getDocument();
         float lh = editor.getLineHeight();
@@ -1075,7 +1094,7 @@ final class CodeBlockArcsHighlighter {
 
     // ---------------------------------------------------------------- geometry (UI thread, at paint time)
 
-    private static @Nullable Layout layout(Editor editor, State state) {
+    private static @Nullable Layout layout(Editor editor, State state, int shift) {
         Model model = state.applied;
         if (model == null) {
             return null;
@@ -1083,12 +1102,26 @@ final class CodeBlockArcsHighlighter {
         int space = EditorUtil.getPlainSpaceWidth(editor);
         Layout layout = state.layout;
         if (layout != null && layout.model() == model && layout.spaceWidth() == space) {
+            if (layout.shift() != shift) {
+                layout = new Layout(model, space, layout.textStart(), layout.lineX(), shift); // same per-line cache
+                state.layout = layout;
+            }
             return layout;
         }
         int textStart = editor.logicalPositionToXY(new LogicalPosition(0, 0)).x;
-        layout = new Layout(model, space, textStart, new HashMap<>());
+        layout = new Layout(model, space, textStart, new HashMap<>(), shift);
         state.layout = layout;
         return layout;
+    }
+
+    /**
+     * How far the curves are shifted for the horizontal scroll position: the visible area's x when the arcs are
+     * re-fitted to the visible code (setting), else 0 (the gutter part of the arcs stays, the rest scrolls with the
+     * text).
+     */
+    static int horizontalShift(Editor editor) {
+        return CodeBlockArcsSettings.getInstance().isFitWhenScrolled()
+                ? Math.max(0, editor.getScrollingModel().getVisibleArea().x) : 0;
     }
 
     /** Logical column of the first non-whitespace character on the line, or -1 for a blank line. */
@@ -1105,7 +1138,7 @@ final class CodeBlockArcsHighlighter {
 
     /** All branch curves, in content coordinates (negative x = in the gutter). */
     private static List<Curve> curves(Editor editor, State state) {
-        return curves(editor, state, null, null);
+        return curves(editor, state, null, null, 0);
     }
 
     /**
@@ -1114,11 +1147,11 @@ final class CodeBlockArcsHighlighter {
      * for those blocks is the same: a curve depends only on its own lines and its parent's curve, and the parent of a
      * block that reaches into the clip reaches into it too (it contains the block). With {@code regions}: also
      * collects the left edges of the arcs of classes and of the functions directly in a class (in pre-order), for the
-     * class background.
+     * class background. {@code shift}: see {@link Layout}.
      */
     private static List<Curve> curves(Editor editor, State state, @Nullable List<Region> regions,
-                                      @Nullable Rectangle clip) {
-        Layout layout = layout(editor, state);
+                                      @Nullable Rectangle clip, int shift) {
+        Layout layout = layout(editor, state, shift);
         if (layout == null || !(editor instanceof EditorEx ex)) {
             return List.of();
         }
@@ -1574,9 +1607,9 @@ final class CodeBlockArcsHighlighter {
      * least indented of their lines to the right, down to the arc's top). In pre-order, so a class inside a method
      * is tinted again. Null if there is no class arc.
      */
-    private static @Nullable Area classTint(Editor editor, State state, @Nullable Rectangle clip) {
+    private static @Nullable Area classTint(Editor editor, State state, @Nullable Rectangle clip, int shift) {
         List<Region> regions = new ArrayList<>();
-        curves(editor, state, regions, clip);
+        curves(editor, state, regions, clip, shift);
         Layout layout = state.layout;
         if (regions.isEmpty() || layout == null) {
             return null;
@@ -1612,9 +1645,10 @@ final class CodeBlockArcsHighlighter {
 
     /**
      * Fills the class background, if enabled; {@code dx} shifts content coordinates into the target component. In the
-     * gutter, the caret row is left out: the gutter paints it before the line markers.
+     * gutter, the caret row is left out: the gutter paints it before the line markers. {@code shift}: see
+     * {@link Layout}.
      */
-    private static void paintTint(Editor editor, State state, Graphics g, int dx, boolean gutter) {
+    private static void paintTint(Editor editor, State state, Graphics g, int dx, int shift, boolean gutter) {
         if (!CodeBlockArcsSettings.getInstance().isClassBackground()) {
             return;
         }
@@ -1622,7 +1656,7 @@ final class CodeBlockArcsHighlighter {
         if (color == null) {
             return;
         }
-        Area tint = classTint(editor, state, g.getClipBounds());
+        Area tint = classTint(editor, state, g.getClipBounds(), shift);
         if (tint == null) {
             return;
         }
@@ -1648,11 +1682,11 @@ final class CodeBlockArcsHighlighter {
 
     /**
      * Draws the curves in round dots (SCOPE blocks: a thin faint solid line); {@code dx} shifts content coordinates
-     * into the target component.
+     * into the target component. {@code shift}: see {@link Layout}.
      */
-    private static void paintCurves(Editor editor, State state, Graphics g, int dx) {
+    private static void paintCurves(Editor editor, State state, Graphics g, int dx, int shift) {
         Rectangle clip = g.getClipBounds();
-        List<Curve> curves = curves(editor, state, null, clip);
+        List<Curve> curves = curves(editor, state, null, clip, shift);
         if (curves.isEmpty()) {
             return;
         }
@@ -1739,7 +1773,8 @@ final class CodeBlockArcsHighlighter {
     private record TextPainter(State state) implements CustomHighlighterRenderer {
         @Override
         public void paint(@NotNull Editor editor, @NotNull RangeHighlighter highlighter, @NotNull Graphics g) {
-            paintCurves(editor, state, g, 0);
+            int shift = horizontalShift(editor);
+            paintCurves(editor, state, g, shift, shift);
         }
     }
 
@@ -1752,7 +1787,8 @@ final class CodeBlockArcsHighlighter {
     private record TextTintPainter(State state) implements CustomHighlighterRenderer {
         @Override
         public void paint(@NotNull Editor editor, @NotNull RangeHighlighter highlighter, @NotNull Graphics g) {
-            paintTint(editor, state, g, 0, false);
+            int shift = horizontalShift(editor);
+            paintTint(editor, state, g, shift, shift, false);
         }
 
         @Override
@@ -1770,7 +1806,7 @@ final class CodeBlockArcsHighlighter {
 
         @Override
         public void paint(@NotNull Editor editor, @NotNull Graphics g, @NotNull Rectangle r) {
-            paintTint(editor, state, g, r.x + r.width, true);
+            paintTint(editor, state, g, r.x + r.width, horizontalShift(editor), true);
         }
     }
 
@@ -1783,7 +1819,7 @@ final class CodeBlockArcsHighlighter {
 
         @Override
         public void paint(@NotNull Editor editor, @NotNull Graphics g, @NotNull Rectangle r) {
-            paintCurves(editor, state, g, r.x + r.width);
+            paintCurves(editor, state, g, r.x + r.width, horizontalShift(editor));
         }
     }
 

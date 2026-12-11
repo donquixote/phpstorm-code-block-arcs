@@ -37,6 +37,12 @@ public final class CodeBlockArcsSettings implements PersistentStateComponent<Cod
 
         /** A faint background inside class arcs, around the methods (default on). */
         public boolean classBackground = true;
+
+        /**
+         * When the code is scrolled horizontally: re-fit the arcs to the visible code (they stay joined to it), instead
+         * of the default, where the gutter part stays and the rest scrolls away with the code.
+         */
+        public boolean fitWhenScrolled = false;
     }
 
     public static final String ATTRIBUTES_SEPARATE = "separate";
@@ -64,6 +70,14 @@ public final class CodeBlockArcsSettings implements PersistentStateComponent<Cod
 
     public void setClassBackground(boolean value) {
         data.classBackground = value;
+    }
+
+    public boolean isFitWhenScrolled() {
+        return data.fitWhenScrolled;
+    }
+
+    public void setFitWhenScrolled(boolean value) {
+        data.fitWhenScrolled = value;
     }
 
     public boolean isCaseJoints() {
