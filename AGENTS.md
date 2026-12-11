@@ -507,6 +507,16 @@ Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi
   Samples "JavaScript: nested classes" (class as static field, class in a method, mixin) and setting
   "Class arcs (vs functions)" / "Class arcs: opacity" (defaults = the plugin's), the class background (`paintClassBackgrounds`,
   `findDocs`; color "Class background" per theme, setting "Class background"). Color settings show a hex field.
+  Horizontal scrolling (2026-12-11): the canvas shows only the visible part (sticky in a content-wide `#inner`,
+  native scrollbar); text area shifted by the scroll position, gutter fixed; the resize handle right of the editor
+  makes the view narrow enough to scroll. Setting "Horizontal scrolling: arcs in the gutter": `stay` (what the plugin
+  does now: the gutter painter draws at a fixed offset, so the gutter part of the arcs stays while the text-area part
+  scrolls away), `scroll away` (the whole curves shifted in the gutter too, so the text-area part that scrolled out
+  is redrawn in the gutter: the arcs move as one picture; clipped at the left edge of the arcs' area) or `re-fit to
+  the visible area` (curves laid out in screen coordinates as if the hidden columns didn't exist: tag targets shifted
+  left by the scroll, not past the text area's left edge; `curveShift` in `render`). User (2026-12-11): `scroll away`
+  looks funny (arcs move into the gutter while their code disappears), `stay` is maybe still the best; `re-fit` only
+  to look at, probably not for the plugin. Not decided.
   Screenshots without a desktop browser: `npm i playwright` +
   `npx playwright install --with-deps chromium` in a scratch directory, then load the file and screenshot `#c`. Settings "Joint" compare the `}`/`else` variants. Adapted from Twig Arcs' prototype
   (which also holds the rejected Twig-era variants: gutter columns, directional connectors, ...). Not part of the

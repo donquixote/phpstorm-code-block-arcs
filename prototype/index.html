@@ -22,7 +22,7 @@
   #resizer { flex: none; width: 8px; cursor: ew-resize; position: relative; }
   #resizer::after { content: ''; position: absolute; left: 3px; top: 50%; width: 2px; height: 40px; margin-top: -20px; border-radius: 1px; background: #9aa0aa; }
   #resizer:hover::after, #resizer.drag::after { background: #4a6fd8; }
-  canvas { display: block; outline: none; cursor: text; }
+  canvas { display: block; outline: none; cursor: text; position: sticky; left: 0; }
   .hint { color: #555; margin: 6px 0; }
   .row { display: flex; gap: 12px; margin-top: 8px; }
   .row > div { flex: 1; min-width: 0; }
@@ -38,13 +38,16 @@
   <button id="reset">Reset settings</button>
 </div>
 <div id="stage">
-  <div id="editorBox"><div id="wrap"><canvas id="c" tabindex="0"></canvas></div><div id="resizer" title="Drag to change the editor width"></div></div>
+  <div id="editorBox"><div id="wrap"><div id="inner"><canvas id="c" tabindex="0"></canvas></div></div><div id="resizer" title="Drag to change the editor width"></div></div>
   <p class="hint">Click in the code or use the arrow keys to move the caret. Settings and the edited sample are kept in
     this browser. "Joint" = how the arcs meet when <code>}</code> and <code>else</code> are on different lines
     (Drupal style). "Counter arc": a circle bulging right that touches both arcs (so the curve runs on without a
     kink), reaching up to "space to code" px before the text (dot edge to text); the arcs stop where they touch it.
     "Counter arc (full 180°)": nothing is cut; the arcs end in smaller quarter circles at the <code>}</code> /
-    <code>else</code> lines, joined by a right-bulging half circle.</p>
+    <code>else</code> lines, joined by a right-bulging half circle. Horizontal scrolling (scrollbar, shift + wheel; make
+    the editor narrower with the handle at its right edge if the code fits): the text area scrolls, the gutter stays; "Horizontal scrolling:
+    arcs in the gutter" decides whether the part of the arcs in the gutter stays (the plugin now) or scrolls away
+    with the text.</p>
   <div class="row">
     <div><b id="langLabel">PHP</b> (editable) <select id="sampleSel"></select> <button id="resetSample">Reset sample</button><textarea id="src" spellcheck="false"></textarea></div>
     <div><b>Settings</b> (paste this to Claude) <button id="copy">Copy</button><pre id="json"></pre></div>
@@ -790,6 +793,7 @@ const DEFAULTS = {
   fontSize: 13,
   lineHeight: 18,
   viewWidth: 1600,
+  gutterScroll: 'stay',
   // joints: } and else on different lines
   joint: 'counter arc (full 180°)',
   jointColor: 'blue unless both same',
@@ -838,6 +842,7 @@ const CONTROLS = [
     ['zoom', 'Pixel zoom', 'select', [1, 2, 3, 4]],
     ['fontSize', 'Font size', 'range', 10, 20, 1],
     ['lineHeight', 'Line height', 'range', 14, 28, 1],
+    ['gutterScroll', 'Horizontal scrolling: arcs in the gutter', 'select', ['stay', 'scroll away', 're-fit to the visible area']],
   ]],
   ['Joint: } and else on separate lines', [
     ['joint', 'Shape', 'select', ['small arc', 'counter arc (cut arcs)', 'counter arc (full 180°)', 'separate arcs', 'arc to else (current)']],
@@ -1743,6 +1748,8 @@ const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
 let geo = null;
 const wrap = document.getElementById('wrap');
+const inner = document.getElementById('inner');
+let hScroll = 0; // horizontal scroll position of the text area (unscaled px), from wrap.scrollLeft
 
 function render() {
   setText(src.value);
@@ -1767,12 +1774,17 @@ function render() {
   const maxLen = lines.reduce((m, l) => Math.max(m, l.length), 0);
   const W = Math.max(640, Math.ceil(textX + (maxLen + 4) * cw));
   const H = lines.length * lh + 8;
-  geo = { lh, cw, textX };
+  // The canvas shows the visible part only (viewW wide, kept in place by position: sticky); #inner is as wide as the
+  // whole content, so #wrap gets a native horizontal scrollbar. The text area is shifted by sx, the gutter is not.
   const avail = document.getElementById('stage').clientWidth - document.getElementById('resizer').offsetWidth;
   wrap.style.maxWidth = Math.min(S.viewWidth * z, avail) + 'px';
+  inner.style.width = W * z + 'px'; inner.style.height = H * z + 'px';
+  const viewW = Math.min(W, Math.floor(wrap.clientWidth / z));
+  const sx = Math.max(0, Math.min(hScroll, W - viewW));
+  geo = { lh, cw, textX, gutterW, sx, viewW };
 
-  canvas.width = W * z * dpr; canvas.height = H * z * dpr;
-  canvas.style.width = W * z + 'px'; canvas.style.height = H * z + 'px';
+  canvas.width = viewW * z * dpr; canvas.height = H * z * dpr;
+  canvas.style.width = viewW * z + 'px'; canvas.style.height = H * z + 'px';
   ctx.setTransform(z * dpr, 0, 0, z * dpr, 0, 0);
   ctx.font = font;
   ctx.textBaseline = 'middle';
@@ -1879,10 +1891,22 @@ function render() {
   let matched = null, best = Infinity;
   for (const b of blocks) if (holds(b, caret)) for (const tg of b.tags) for (const [ma, mb] of tg.match) if (ma <= caret && caret <= mb && mb - ma < best) { matched = b; best = mb - ma; }
 
+  // "re-fit to the visible area": the arcs are laid out in screen coordinates as if the hidden columns didn't exist
+  // (curveShift = sx moves every tag's target left by the scroll, but not past the text area's left edge), so they stay
+  // whole and connected, squeezed like unindented code; a line whose code start is hidden points at the left edge.
+  const refit = S.gutterScroll === 're-fit to the visible area';
+  let curveShift = 0;
+  const shifted = paint => { ctx.save(); ctx.translate(sx, 0); curveShift = sx; paint(); curveShift = 0; ctx.restore(); };
+
+  // ---- text area: right of the gutter, scrolled horizontally (content coordinates shifted by -sx)
+  ctx.save();
+  ctx.beginPath(); ctx.rect(gutterW, 0, viewW - gutterW, H); ctx.clip();
+  ctx.translate(-sx, 0);
+
   // ---- background, caret row, indent guides
   ctx.fillStyle = T.bg; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = T.caretRow; ctx.fillRect(textX - 4, rowY(caretLine), W, lh);
-  if (S.classBg) paintClassBackgrounds();
+  if (S.classBg) { if (refit) shifted(paintClassBackgrounds); else paintClassBackgrounds(); }
   if (S.indentGuides) {
     ctx.fillStyle = T.guide;
     for (let l = 0; l < lines.length; l++) {
@@ -1926,29 +1950,7 @@ function render() {
     }
   }
 
-  // ---- gutter: line numbers, fold arrows
-  ctx.textAlign = 'right';
-  ctx.font = `${Math.max(9, S.fontSize - 1)}px "JetBrains Mono", ui-monospace, monospace`;
-  for (let l = 0; l < lines.length; l++) {
-    ctx.fillStyle = l === caretLine ? T.lineNoCur : T.lineNo;
-    ctx.fillText(String(l + 1), lnW, midY(l) + 1);
-  }
-  ctx.textAlign = 'left';
-  ctx.font = font;
-  ctx.strokeStyle = T.fold; ctx.lineWidth = 1;
-  for (const b of blocks) {
-    const first = b.tags[0].startLine, last = b.tags[b.tags.length - 1].endLine;
-    for (const [l, up] of [[first, false], [last, true]]) {
-      if (up ? b.openEnd : b.openStart) continue;
-      const cx = foldX + foldW / 2, cy = midY(l);
-      ctx.beginPath();
-      if (up) { ctx.moveTo(cx - 3.5, cy + 2); ctx.lineTo(cx, cy - 1.5); ctx.lineTo(cx + 3.5, cy + 2); }
-      else { ctx.moveTo(cx - 3.5, cy - 2); ctx.lineTo(cx, cy + 1.5); ctx.lineTo(cx + 3.5, cy - 2); }
-      ctx.stroke();
-    }
-  }
-
-  drawCurves();
+  if (!refit) drawCurves();
 
   /*
    * Class background: a faint tint inside each class arc, from the middle of the class line to the middle of its
@@ -1997,7 +1999,7 @@ function render() {
       if (!S.classBgCodeCut || !m[2] || y1 <= y0) return;
       ctx.globalAlpha = 1;
       ctx.fillStyle = l === caretLine ? T.caretRow : T.bg;
-      ctx.fillRect(textX + m[1].length * cw, y0, m[2].length * cw, y1 - y0);
+      ctx.fillRect(textX + m[1].length * cw - curveShift, y0, m[2].length * cw, y1 - y0);
     };
     const byBlock = new Map();
     for (const sh of classShapes) { if (!byBlock.has(sh.b)) byBlock.set(sh.b, []); byBlock.get(sh.b).push(sh); }
@@ -2014,7 +2016,7 @@ function render() {
       if (b.doc) {
         let col = Infinity;
         for (let l = b.doc.first; l <= b.doc.last; l++) if (indentOf(l) >= 0) col = Math.min(col, indentOf(l));
-        const x = textX + (col === Infinity ? 0 : col) * cw;
+        const x = textX + (col === Infinity ? 0 : col) * cw - curveShift;
         ctx.save(); ctx.beginPath(); ctx.rect(x, rowY(b.doc.first), W - x, y0 - rowY(b.doc.first)); ctx.clip(); plain(); ctx.restore();
       }
       regionPath(shapes);
@@ -2033,7 +2035,7 @@ function render() {
 
   // ---- curves: half circle if it fits, else vertical line with quarter circles; round dots
   function drawCurves() {
-    const targetX = l => textX + Math.max(0, indentOf(l)) * cw - S.tagGap;
+    const targetX = l => Math.max(textX, textX + Math.max(0, indentOf(l)) * cw - curveShift) - S.tagGap;
     const leftmost = new Map();
     let alternate = 0;
     let variant = null; // line style of function / method / class arcs (S.scopeLine), set per block
@@ -2388,6 +2390,57 @@ function render() {
   const cc = caret - lineStarts[caretLine];
   ctx.fillStyle = T.caret;
   ctx.fillRect(Math.round(textX + cc * cw), rowY(caretLine) + 1, 2, lh - 2);
+  ctx.restore(); // end of the text area
+
+  // ---- gutter: does not scroll. The part of the arcs (and of the class background) that lies in the gutter either
+  // stays (like the plugin now: the gutter painter draws the curves at a fixed offset) or scrolls away with the text:
+  // then the whole curves are drawn shifted by -sx, so the part that scrolled out of the text area is drawn in the
+  // gutter (the arcs move as one picture); clipped at the left edge of the arcs' area (areaX) instead of sliding over
+  // the line numbers.
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, 0, gutterW, H); ctx.clip();
+  ctx.fillStyle = T.bg; ctx.fillRect(0, 0, gutterW, H);
+  const gutterPart = paint => {
+    // re-fit: laid out in screen coordinates; the gutter is not translated, so no translate(sx) like `shifted`
+    if (refit) { curveShift = sx; paint(); curveShift = 0; return; }
+    ctx.save();
+    if (S.gutterScroll === 'scroll away') {
+      ctx.beginPath(); ctx.rect(areaX, 0, gutterW - areaX, H); ctx.clip();
+      ctx.translate(-sx, 0);
+    }
+    paint();
+    ctx.restore();
+  };
+  if (S.classBg) gutterPart(paintClassBackgrounds);
+  // ---- gutter: line numbers, fold arrows
+  ctx.textAlign = 'right';
+  ctx.font = `${Math.max(9, S.fontSize - 1)}px "JetBrains Mono", ui-monospace, monospace`;
+  for (let l = 0; l < lines.length; l++) {
+    ctx.fillStyle = l === caretLine ? T.lineNoCur : T.lineNo;
+    ctx.fillText(String(l + 1), lnW, midY(l) + 1);
+  }
+  ctx.textAlign = 'left';
+  ctx.font = font;
+  ctx.strokeStyle = T.fold; ctx.lineWidth = 1;
+  for (const b of blocks) {
+    const first = b.tags[0].startLine, last = b.tags[b.tags.length - 1].endLine;
+    for (const [l, up] of [[first, false], [last, true]]) {
+      if (up ? b.openEnd : b.openStart) continue;
+      const cx = foldX + foldW / 2, cy = midY(l);
+      ctx.beginPath();
+      if (up) { ctx.moveTo(cx - 3.5, cy + 2); ctx.lineTo(cx, cy - 1.5); ctx.lineTo(cx + 3.5, cy + 2); }
+      else { ctx.moveTo(cx - 3.5, cy - 2); ctx.lineTo(cx, cy + 1.5); ctx.lineTo(cx + 3.5, cy - 2); }
+      ctx.stroke();
+    }
+  }
+
+  if (!refit) gutterPart(drawCurves);
+  ctx.restore(); // end of the gutter
+  if (refit) { // the curves over the whole view, in screen coordinates
+    ctx.save(); ctx.beginPath(); ctx.rect(areaX, 0, viewW - areaX, H); ctx.clip();
+    curveShift = sx; drawCurves(); curveShift = 0;
+    ctx.restore();
+  }
 
   document.getElementById('json').textContent = JSON.stringify(S, null, 1);
 }
@@ -2396,7 +2449,8 @@ function render() {
 
 canvas.addEventListener('mousedown', e => {
   const r = canvas.getBoundingClientRect();
-  const x = (e.clientX - r.left) / S.zoom, y = (e.clientY - r.top) / S.zoom;
+  const vx = (e.clientX - r.left) / S.zoom, y = (e.clientY - r.top) / S.zoom;
+  const x = vx < geo.gutterW ? vx : vx + geo.sx; // the text area is scrolled
   const l = Math.max(0, Math.min(lines.length - 1, Math.floor((y - 4) / geo.lh)));
   const c = Math.max(0, Math.min(lines[l].length, Math.round((x - geo.textX) / geo.cw)));
   caret = lineStarts[l] + c;
@@ -2415,6 +2469,21 @@ canvas.addEventListener('keydown', e => {
   else return;
   e.preventDefault();
   render();
+  revealCaret();
+});
+// Scroll the text area horizontally so that the caret stays visible (two characters of margin).
+function revealCaret() {
+  const cx = geo.textX + (caret - lineStarts[lineOf(caret)]) * geo.cw, m = 2 * geo.cw;
+  let sx = geo.sx;
+  if (cx - m < sx + geo.gutterW) sx = Math.max(0, cx - m - geo.gutterW);
+  else if (cx + m > sx + geo.viewW) sx = cx + m - geo.viewW;
+  if (sx !== geo.sx) wrap.scrollLeft = sx * S.zoom; // the scroll event renders
+}
+let scrollFrame = 0;
+wrap.addEventListener('scroll', () => {
+  const x = wrap.scrollLeft / S.zoom;
+  if (x === hScroll || scrollFrame) return;
+  scrollFrame = requestAnimationFrame(() => { scrollFrame = 0; hScroll = wrap.scrollLeft / S.zoom; render(); });
 });
 window.addEventListener('resize', () => render());
 // Resize handle right of the editor: sets the editor width (S.viewWidth, unscaled px, kept with the settings).
