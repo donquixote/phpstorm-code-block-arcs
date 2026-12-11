@@ -31,6 +31,14 @@
     ]]></description>
 
     <change-notes><![CDATA[
+    <p>0.3.0</p>
+    <ul>
+      <li>Add an option for horizontal scrolling: the arcs can now follow the code, so they stay connected to the
+          visible code instead of only partly scrolling away with it (Settings | Editor | Code Block Arcs).</li>
+      <li>Fix a method with attributes above it being shown as active while the caret is in a later method of the
+          same class.</li>
+      <li>Speed up painting in long files: only the arcs in the visible part of the editor are calculated.</li>
+    </ul>
     <p>0.2.0</p>
     <ul>
       <li>Add support for Twig templates, including tags the Twig plugin doesn't know, such as Drupal's
