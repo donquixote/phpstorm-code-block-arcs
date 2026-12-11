@@ -227,7 +227,9 @@ function in a class: subtract, doc comment `Block.docLine` rect: subtract). Pain
 PS-261): text area `TextTintPainter` with `CustomHighlighterOrder.BEFORE_BACKGROUND` (the editor fills its default
 background, then this, then caret row / selection / highlight backgrounds, which skip the default color; this order
 is **experimental API**: verifyPlugin "Compatible, 3 usages of experimental API"; the stable `isForeground()` is
-deprecated for removal and would paint after the other backgrounds, so an opaque tint would hide them); gutter
+deprecated for removal and would paint after the other backgrounds, so an opaque tint would hide them; the
+Marketplace report for 0.2.0 shows the same 3 usages: kept, user decision 2026-12-11, no guard / no translucent
+fallback); gutter
 `GutterTintPainter` on `TINT_LAYER` 0 (gutter line markers are painted sorted by layer, before icons, folding
 markers and line numbers; the gutter's caret row is painted before them, so it is left out of the tint). Test hook
 `describeTint` (per line: upper / lower half far right, point left of the first character). Rendering the test
@@ -448,6 +450,9 @@ Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi
   background"). Not yet tried in the IDE.
 - JavaScript / TypeScript adapter added 2026-12-07: 103 tests (+ `JsBlocksTest` 13, `CodeBlockArcsHighlighterJsTest`
   5), `buildPlugin`, `verifyPlugin` compatible. Not yet tried in the IDE.
+- Painting skips blocks outside the painted area 2026-12-11 (see "Painting" under Architecture): 107 tests,
+  `verifyPlugin` compatible. Not yet tried in the IDE: scroll through a long file (e.g. `examples/php/main.php`,
+  untracked) and check that no arc or class background is cut off or missing at the window's top / bottom edge.
 
 ## Possible future work
 
