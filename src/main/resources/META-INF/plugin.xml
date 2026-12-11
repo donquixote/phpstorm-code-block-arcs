@@ -31,7 +31,18 @@
     ]]></description>
 
     <change-notes><![CDATA[
-    <p>0.1.0: first version, PHP, Twig, JavaScript and TypeScript.</p>
+    <p>0.2.0</p>
+    <ul>
+      <li>Add support for Twig templates, including tags the Twig plugin doesn't know, such as Drupal's
+          <code>{% trans %}</code>.</li>
+      <li>Add support for JavaScript and TypeScript files, including JSX and TSX.</li>
+      <li>Draw an open arc for a block whose start or end tag is missing, e.g. while the code is being typed,
+          instead of no arc at all.</li>
+      <li>Draw class arcs fainter, to distinguish them from method/function arcs.</li>
+      <li>Add an optional faint background inside class arcs, around the methods (on by default).<br>
+          (This only happens in a file with more than one class.)</li>
+    </ul>
+    <p>0.1.0: First version, with support for PHP.</p>
     ]]></change-notes>
 
     <depends>com.intellij.modules.platform</depends>
