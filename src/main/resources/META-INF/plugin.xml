@@ -25,6 +25,9 @@
           the <code>{</code> sits at the end of a long line. In Twig: all tags of the block
           (<code>{% if %}</code>, <code>{% else %}</code>, <code>{% endif %}</code>).</li>
       <li><b>Class background</b> (optional): a faint background inside class arcs, around the methods.</li>
+      <li><b>Long parameter lists and conditions</b> (optional): a function's parameter list or an
+          <code>if</code> / loop condition over several lines gets its own arc, meeting the body's arc in a
+          point.</li>
     </ul>
     <p>Colors: <i>Settings | Editor | Color Scheme | Code Block Arcs</i>. Languages can be switched off in
     <i>Settings | Editor | Code Block Arcs</i>. Folding is not touched.</p>
@@ -38,6 +41,10 @@
       <li>Fix a method with attributes above it being shown as active while the caret is in a later method of the
           same class.</li>
       <li>Speed up painting in long files: only the arcs in the visible part of the editor are calculated.</li>
+      <li>Give a parameter list or condition over several lines its own arc (functions, <code>if</code> /
+          <code>elseif</code> and loops in PHP, JavaScript and TypeScript). The two arcs of the parameters /
+          condition and the body meet in a point, so the start of the body is easy to find. To go back to one arc,
+          switch it off in Settings | Editor | Code Block Arcs.</li>
     </ul>
     <p>0.2.0</p>
     <ul>

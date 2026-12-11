@@ -46,6 +46,7 @@ import io.github.donquixote.codeblockarcs.ArcsAssignment;
 import io.github.donquixote.codeblockarcs.ArcsBlock;
 import io.github.donquixote.codeblockarcs.ArcsBlock.Kind;
 import io.github.donquixote.codeblockarcs.ArcsCondition;
+import io.github.donquixote.codeblockarcs.ArcsHeads;
 import io.github.donquixote.codeblockarcs.ArcsStructure;
 import io.github.donquixote.codeblockarcs.CodeBlockArcsSettings;
 import com.intellij.openapi.util.text.StringUtil;
@@ -310,7 +311,10 @@ final class PhpBlocks {
         if (keyword == null || body == null || !hasOpenBrace(body)) {
             return null;
         }
-        return declarationBlock(e, keyword, body.getFirstChild(), hasBraces(body) ? body.getLastChild() : null, attributes);
+        ArcsBlock b = declarationBlock(e, keyword, body.getFirstChild(), hasBraces(body) ? body.getLastChild() : null, attributes);
+        // a parameter list over several lines: the declaration's branch (the last one; the first is the attributes')
+        return b.withHead(b.branchCount() - 1, ArcsHeads.find(e, keyword.getTextRange().getEndOffset(),
+                body.getFirstChild().getTextRange().getStartOffset()));
     }
 
     private static @Nullable ArcsBlock toBlock(PsiElement e) {
@@ -618,12 +622,18 @@ final class PhpBlocks {
         List<Integer> endAnchors = new ArrayList<>(); // the } closing the previous branch, where its curve ends
         List<TextRange> highlights = new ArrayList<>();
         List<ArcsCondition> conditions = new ArrayList<>();
+        // if / elseif / loops: a condition over several lines is a head (not catch: try is OTHER)
+        boolean withHeads = kind == Kind.CONDITIONAL || kind == Kind.LOOP;
+        List<ArcsBlock.Head> heads = new ArrayList<>();
         PsiElement previousClose = null;
         for (Part part : parts) {
             PsiElement opener = opener(part.owner(), part.body());
             if (opener == null) {
                 return null;
             }
+            PsiElement lastKeyword = part.keywords().get(part.keywords().size() - 1);
+            heads.add(withHeads ? ArcsHeads.find(construct, lastKeyword.getTextRange().getEndOffset(),
+                    opener.getTextRange().getStartOffset()) : null);
             int start = previousClose != null ? previousClose.getTextRange().getStartOffset() : start(part.keyword());
             tags.add(new TextRange(start, end(opener)));
             anchors.add(part.keyword().getTextRange().getStartOffset());
@@ -669,7 +679,8 @@ final class PhpBlocks {
         return new ArcsBlock(union(construct.getTextRange(), tags), kind, tags,
                 anchors.stream().mapToInt(Integer::intValue).toArray(), through, alsoActive, alwaysRuns,
                 kind == Kind.CONDITIONAL ? conditions : null, highlights,
-                endAnchors.stream().mapToInt(Integer::intValue).toArray(), null, false, false, openEnd, false);
+                endAnchors.stream().mapToInt(Integer::intValue).toArray(), null, false, false, openEnd, false)
+                .withHeads(heads);
     }
 
     /**

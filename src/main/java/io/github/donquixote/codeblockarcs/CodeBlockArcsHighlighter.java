@@ -152,6 +152,9 @@ final class CodeBlockArcsHighlighter {
      * {@link ArcsBlock#openStart()}); it has no tag area.
      *
      * <p>{@code docLine}: the first of the comment lines directly above the block (its doc comment), or -1.
+     *
+     * <p>{@code heads}: null, or per branch null or {line of the head's {@code )}, line of the body's {@code {}}: the
+     * branch is drawn in two parts (see {@link ArcsBlock.Head}; only with the setting).
      */
     private record Block(TextRange range, ArcsBlock.Kind kind, int parent, int depth, int scope, List<TextRange> tags,
                          int[] tagLines, boolean @Nullable [] fallsThrough, int @Nullable [] alsoActive,
@@ -160,7 +163,8 @@ final class CodeBlockArcsHighlighter {
                          List<TextRange> highlights, TextRange caretRange, List<TextRange> tagAreas, int[] bounds,
                          List<TextRange> gaps, int[] endLines, int @Nullable [] @Nullable [] openLines,
                          int @Nullable [] @Nullable [] openEnds, boolean caseGroups, List<TextRange> labelAreas,
-                         boolean openStart, boolean openEnd, boolean classLike, int docLine) {
+                         boolean openStart, boolean openEnd, boolean classLike, int docLine,
+                         int @Nullable [] @Nullable [] heads) {
         int branchCount() {
             return tags.size() - 1;
         }
@@ -687,6 +691,7 @@ final class CodeBlockArcsHighlighter {
         List<TextRange> comments = new ArrayList<>(structure.comments());
         comments.sort(Comparator.comparingInt(TextRange::getStartOffset));
         List<Block> blocks = new ArrayList<>();
+        boolean headArcs = CodeBlockArcsSettings.getInstance().isHeadArcs();
         Deque<Integer> open = new ArrayDeque<>(); // indices of the blocks enclosing the current one
         int maxDepth = 0;
         for (ArcsBlock b : raw) {
@@ -788,10 +793,34 @@ final class CodeBlockArcsHighlighter {
                     }
                 }
             }
+            // heads (setting): a branch whose head ends on a later line than the branch starts, and whose body goes on
+            // past the line it starts on (not ") {}"); its parentheses join the matching highlights
+            int[][] heads = null;
+            List<TextRange> highlights = b.highlights();
+            if (b.heads() != null && headArcs) {
+                highlights = new ArrayList<>(highlights);
+                for (int k = 0; k < n - 1; k++) {
+                    ArcsBlock.Head h = b.heads().get(k);
+                    if (h == null || h.bodyStart() > length) {
+                        continue;
+                    }
+                    int closeLine = doc.getLineNumber(Math.min(h.close().getStartOffset(), length));
+                    int bodyLine = doc.getLineNumber(h.bodyStart());
+                    if (closeLine > tagLines[k] && bodyLine >= closeLine && bodyLine < endLines[k + 1]) {
+                        if (heads == null) {
+                            heads = new int[n - 1][];
+                        }
+                        heads[k] = new int[]{closeLine, bodyLine};
+                        highlights.add(h.open());
+                        highlights.add(h.close());
+                    }
+                }
+                highlights.sort(Comparator.comparingInt(TextRange::getStartOffset));
+            }
             blocks.add(new Block(b.range(), b.kind(), parent, depth, scope, b.tags(), tagLines, b.fallsThrough(),
-                    b.alsoActive(), b.alwaysRuns(), b.conditions(), b.highlights(), caretRange, matchAreas, bounds, gaps,
+                    b.alsoActive(), b.alwaysRuns(), b.conditions(), highlights, caretRange, matchAreas, bounds, gaps,
                     endLines, openLines, openEnds, b.caseGroups(), labelAreas, b.openStart(), b.openEnd(), b.classLike(),
-                    lead < firstLine && !b.openStart() ? lead : -1));
+                    lead < firstLine && !b.openStart() ? lead : -1, heads));
             open.push(blocks.size() - 1);
             maxDepth = Math.max(maxDepth, depth);
         }
@@ -921,6 +950,28 @@ final class CodeBlockArcsHighlighter {
             double end = c.path().getCurrentPoint().getX();
             out.add((first[0] - left > 0.5 ? "turn" : "open") + "-" + (end - left > 0.5 ? "turn" : "open"));
         }
+        return out;
+    }
+
+    /**
+     * Test hook: per curve (order of {@link #describeCurves}) its start and end point {x0, y0, x1, y1}, followed by
+     * the x where the text starts.
+     */
+    static List<float[]> describeCurvePoints(ArcsLanguage language, PsiFile root, Editor editor, int offset) {
+        List<float[]> out = new ArrayList<>();
+        for (Curve c : testCurves(language, root, editor, offset)) {
+            double[] first = null;
+            double[] point = new double[6];
+            for (PathIterator it = c.path().getPathIterator(null); !it.isDone(); it.next()) {
+                it.currentSegment(point);
+                if (first == null) {
+                    first = new double[]{point[0], point[1]};
+                }
+            }
+            java.awt.geom.Point2D end = c.path().getCurrentPoint();
+            out.add(new float[]{(float) first[0], (float) first[1], (float) end.getX(), (float) end.getY()});
+        }
+        out.add(new float[]{editor.logicalPositionToXY(new LogicalPosition(0, 0)).x});
         return out;
     }
 
@@ -1214,44 +1265,75 @@ final class CodeBlockArcsHighlighter {
             }
 
             int nb = b.branchCount();
-            // Per branch: top and bottom y. A branch on one line gets a small half circle (a quarter line above and
-            // below the middle). With parallel opening arcs: close at least half a line below the last opening.
-            float[] y0 = new float[nb];
-            float[] y1 = new float[nb];
-            float[] lastOpen = new float[nb];
-            float half = lineHeight / 2f;
-            for (int k = 0; k < nb; k++) {
-                y0[k] = lineY(editor, lines[k]);
-                y1[k] = lineY(editor, ends[k + 1]);
-                // missing start / end tag: from the top / to the bottom of the placeholder's line
-                if (k == 0 && b.openStart()) {
-                    y0[k] -= half;
-                }
-                if (k == nb - 1 && b.openEnd()) {
-                    y1[k] += half;
-                }
-                if (y1[k] - y0[k] < 1) {
-                    y0[k] -= q;
-                    y1[k] += q;
-                }
-                int[] open = b.openLines() == null ? null : b.openLines()[k];
-                lastOpen[k] = open == null ? Float.NaN : lineY(editor, open[open.length - 1]);
-                if (open != null && y1[k] - lastOpen[k] < 2 * q) {
-                    y1[k] = lastOpen[k] + 2 * q;
+            // Drawn parts: one per branch, two for a branch with a head (setting, see ArcsBlock.Head): the head from
+            // its tag to the ")" line, the body from the "{" line. pk[v]: branch of part v; pl[v] / pe[v]: the lines
+            // where part v starts / ends; body[v]: part v is the body after a head.
+            int nv = nb;
+            if (b.heads() != null) {
+                for (int[] h : b.heads()) {
+                    nv += h == null ? 0 : 1;
                 }
             }
-            // Joints (user decision: counter arc, full 180°): where a branch ends on another line than the next
-            // starts (} / else, break; / case, comma / arm), a right-bulging half circle (radius at most half a line,
-            // a vertical middle if longer) whose dots keep COUNTER_GAP from the code; the neighbouring curves turn
-            // horizontal at its x. Case groups / match arms only with the setting.
+            int[] pk = new int[nv];
+            int[] pl = new int[nv];
+            int[] pe = new int[nv];
+            boolean[] body = new boolean[nv];
+            for (int k = 0, v = 0; k < nb; k++) {
+                int[] h = b.heads() == null ? null : b.heads()[k];
+                pk[v] = k;
+                pl[v] = lines[k];
+                if (h != null) {
+                    pe[v] = h[0];
+                    v++;
+                    pk[v] = k;
+                    pl[v] = h[1];
+                    body[v] = true;
+                }
+                pe[v] = ends[k + 1];
+                v++;
+            }
+            // Per part: top and bottom y. A part on one line gets a small half circle (a quarter line above and
+            // below the middle). With parallel opening arcs: close at least half a line below the last opening.
+            float[] y0 = new float[nv];
+            float[] y1 = new float[nv];
+            float[] lastOpen = new float[nv];
+            int[][] opens = new int[nv][];
+            float half = lineHeight / 2f;
+            for (int v = 0; v < nv; v++) {
+                y0[v] = lineY(editor, pl[v]);
+                y1[v] = lineY(editor, pe[v]);
+                // missing start / end tag: from the top / to the bottom of the placeholder's line
+                if (v == 0 && b.openStart()) {
+                    y0[v] -= half;
+                }
+                if (v == nv - 1 && b.openEnd()) {
+                    y1[v] += half;
+                }
+                if (y1[v] - y0[v] < 1) {
+                    y0[v] -= q;
+                    y1[v] += q;
+                }
+                // (a branch split into head and body has no labels)
+                boolean split = b.heads() != null && b.heads()[pk[v]] != null;
+                int[] open = b.openLines() == null || split ? null : b.openLines()[pk[v]];
+                opens[v] = open;
+                lastOpen[v] = open == null ? Float.NaN : lineY(editor, open[open.length - 1]);
+                if (open != null && y1[v] - lastOpen[v] < 2 * q) {
+                    y1[v] = lastOpen[v] + 2 * q;
+                }
+            }
+            // Joints (user decision: counter arc, full 180°): where a part ends on another line than the next
+            // starts (} / else, break; / case, comma / arm, ")" / "{"), a right-bulging half circle (radius at most
+            // half a line, a vertical middle if longer) whose dots keep COUNTER_GAP from the code; the neighbouring
+            // curves turn horizontal at its x. Case groups / match arms only with the setting.
             boolean joints = !b.caseGroups() || caseJoints;
-            float[] jointX = new float[nb + 1];
+            float[] jointX = new float[nv + 1];
             Arrays.fill(jointX, Float.NaN);
-            for (int k = 1; k < nb; k++) {
-                if (joints && y0[k] - y1[k - 1] > 1) {
-                    float r = Math.min((y0[k] - y1[k - 1]) / 2, lineHeight / 2f);
-                    float text = Math.min(layout.tagX(editor, ends[k]), layout.tagX(editor, lines[k])) + tagGap;
-                    jointX[k] = text - counterGap - r;
+            for (int v = 1; v < nv; v++) {
+                if (joints && y0[v] - y1[v - 1] > 1) {
+                    float r = Math.min((y0[v] - y1[v - 1]) / 2, lineHeight / 2f);
+                    float text = Math.min(layout.tagX(editor, pe[v - 1]), layout.tagX(editor, pl[v])) + tagGap;
+                    jointX[v] = text - counterGap - r;
                 }
             }
 
@@ -1259,77 +1341,95 @@ final class CodeBlockArcsHighlighter {
             // tag / end / opening lines; a more indented tag (e.g. one case indented further) gets a longer connector.
             // A placeholder for a missing tag doesn't count.
             float blockX = Float.MAX_VALUE;
-            for (int k = 0; k < nb; k++) {
-                if (k > 0 || !b.openStart()) {
-                    blockX = Math.min(blockX, layout.tagX(editor, lines[k]));
+            for (int v = 0; v < nv; v++) {
+                if (v > 0 || !b.openStart()) {
+                    blockX = Math.min(blockX, layout.tagX(editor, pl[v]));
                 }
-                if (k < nb - 1 || !b.openEnd()) {
-                    blockX = Math.min(blockX, layout.tagX(editor, ends[k + 1]));
+                if (v < nv - 1 || !b.openEnd()) {
+                    blockX = Math.min(blockX, layout.tagX(editor, pe[v]));
                 }
-                int[] open = b.openLines() == null ? null : b.openLines()[k];
-                if (open != null) {
-                    for (int line : open) {
+                if (opens[v] != null) {
+                    for (int line : opens[v]) {
                         blockX = Math.min(blockX, layout.tagX(editor, line));
+                    }
+                }
+            }
+            // Heart (user design): where a head's ")" and the body's "{" are on one line, the two parts are cut from
+            // arcs with the radius R they would have there (at most the room to the left, leaving room in each part's
+            // height for its other end), where they cross: each arrives at 45°, together at a right angle, in a point
+            // R / sqrt(2) left of where they would touch. heartX[v]: x of the point between part v-1 and v, or NaN.
+            float[] heartX = new float[nv + 1];
+            Arrays.fill(heartX, Float.NaN);
+            for (int v = 1; v < nv; v++) {
+                if (body[v] && pe[v - 1] == pl[v] && !(v == nv - 1 && b.openEnd())) {
+                    float r = Math.min(blockX - limit, Math.min(y1[v - 1] - y0[v - 1], y1[v] - y0[v]) / (1 + HALF_SQRT2));
+                    if (r >= JBUIScale.scale(2f)) {
+                        heartX[v] = blockX - r * HALF_SQRT2;
                     }
                 }
             }
 
             lefts[i] = new float[nb];
+            Arrays.fill(lefts[i], Float.MAX_VALUE);
             boolean region = regions != null && (b.classLike()
                     || (b.kind() == ArcsBlock.Kind.SCOPE && b.parent() >= 0 && blocks.get(b.parent()).classLike()));
             Path2D boundary = region ? new Path2D.Float() : null;
-            for (int k = 0; k < nb; k++) {
-                float t0 = layout.tagX(editor, lines[k]);
-                float t1 = layout.tagX(editor, ends[k + 1]);
+            for (int v = 0; v < nv; v++) {
+                int k = pk[v];
+                float t0 = layout.tagX(editor, pl[v]);
+                float t1 = layout.tagX(editor, pe[v]);
                 float tx = blockX;
-                boolean jt = !Float.isNaN(jointX[k]);
-                boolean jb = !Float.isNaN(jointX[k + 1]);
-                float xTop = jt ? jointX[k] : tx;
-                float xBot = jb ? jointX[k + 1] : tx;
-                if ((jt || jb) && y1[k] - y0[k] <= 2 * q + 0.5f) {
-                    xTop = xBot = Math.min(xTop, xBot); // one-line branch between joints: half circle
+                boolean jt = !Float.isNaN(jointX[v]);
+                boolean jb = !Float.isNaN(jointX[v + 1]);
+                boolean ht = !Float.isNaN(heartX[v]);
+                boolean hb = !Float.isNaN(heartX[v + 1]);
+                float xTop = jt ? jointX[v] : tx;
+                float xBot = jb ? jointX[v + 1] : tx;
+                if ((jt || jb) && y1[v] - y0[v] <= 2 * q + 0.5f) {
+                    xTop = xBot = Math.min(xTop, xBot); // one-line part between joints: half circle
                 }
-                int[] open = b.openLines() == null ? null : b.openLines()[k];
-                boolean openTop = k == 0 && b.openStart();
-                boolean openBottom = k == nb - 1 && b.openEnd();
-                Outline sh = openTop || openBottom ? outlineOpen(openTop ? xBot : xTop, y0[k], y1[k], limit, openTop)
-                        : open != null ? outlineMulti(xTop, y0[k], xBot, y1[k], lastOpen[k], limit, lineHeight)
-                        : (jt || jb) ? outlineXY(xTop, y0[k], xBot, y1[k], limit)
-                        : outline(tx, y0[k], y1[k], limit);
-                lefts[i][k] = sh.left();
+                int[] open = opens[v];
+                boolean openTop = v == 0 && b.openStart();
+                boolean openBottom = v == nv - 1 && b.openEnd();
+                Outline sh = ht || hb ? outlineHeart(xTop, y0[v], xBot, y1[v], limit, heartX[v], heartX[v + 1])
+                        : openTop || openBottom ? outlineOpen(openTop ? xBot : xTop, y0[v], y1[v], limit, openTop)
+                        : open != null ? outlineMulti(xTop, y0[v], xBot, y1[v], lastOpen[v], limit, lineHeight)
+                        : (jt || jb) ? outlineXY(xTop, y0[v], xBot, y1[v], limit)
+                        : outline(tx, y0[v], y1[v], limit);
+                lefts[i][k] = Math.min(lefts[i][k], sh.left());
                 if (boundary != null) {
-                    appendRange(boundary, sh.pieces(), y0[k], y1[k]);
+                    appendRange(boundary, sh.pieces(), y0[v], y1[v]);
                 }
                 Style base = st == null ? Style.DEFAULT : style(st[k]);
-                float[] topConn = jt || openTop ? null : new float[]{t0, xTop, y0[k]};
-                float[] botConn = jb || openBottom ? null : new float[]{xBot, t1, y1[k]};
+                float[] topConn = jt || ht || openTop ? null : new float[]{t0, xTop, y0[v]};
+                float[] botConn = jb || hb || openBottom ? null : new float[]{xBot, t1, y1[v]};
                 if (open == null) {
                     Path2D path = new Path2D.Float();
                     if (topConn != null) {
                         path.moveTo(topConn[0], topConn[2]);
                         path.lineTo(topConn[1], topConn[2]);
                     }
-                    appendRange(path, sh.pieces(), y0[k], y1[k]);
+                    appendRange(path, sh.pieces(), y0[v], y1[v]);
                     if (botConn != null) {
                         path.lineTo(botConn[1], botConn[2]);
                     }
-                    curves.add(new Curve(path, base, y0[k], y1[k], lineStyle));
+                    curves.add(new Curve(path, base, y0[v], y1[v], lineStyle));
                 } else {
                     Detail d = details.get(b);
-                    multiCurves(editor, layout, curves, sh.pieces(), open, y0[k], y1[k], topConn, botConn, base,
+                    multiCurves(editor, layout, curves, sh.pieces(), open, y0[v], y1[v], topConn, botConn, base,
                             d != null && d.k() == k ? d : null, lineStyle);
                 }
             }
             if (boundary != null && boundary.getCurrentPoint() != null) {
-                regions.add(new Region(b, boundary, y0[0], y1[nb - 1]));
+                regions.add(new Region(b, boundary, y0[0], y1[nv - 1]));
             }
-            for (int k = 1; k < nb; k++) {
-                if (!Float.isNaN(jointX[k])) {
-                    Style above = st == null ? Style.DEFAULT : style(st[k - 1]);
-                    Style below = st == null ? Style.DEFAULT : style(st[k]);
+            for (int v = 1; v < nv; v++) {
+                if (!Float.isNaN(jointX[v])) {
+                    Style above = st == null ? Style.DEFAULT : style(st[pk[v - 1]]);
+                    Style below = st == null ? Style.DEFAULT : style(st[pk[v]]);
                     // user decision: blue unless both neighbours have the same state
                     Style style = above == below ? above : Style.DEFAULT;
-                    curves.add(new Curve(counterPath(jointX[k], y1[k - 1], y0[k], lineHeight / 2f), style, y1[k - 1], y0[k], lineStyle));
+                    curves.add(new Curve(counterPath(jointX[v], y1[v - 1], y0[v], lineHeight / 2f), style, y1[v - 1], y0[v], lineStyle));
                 }
             }
         }
@@ -1411,6 +1511,46 @@ final class CodeBlockArcsHighlighter {
         float left = Math.max(limit, Math.max(xTop, xBot) - Math.min(lineHeight, room));
         left = Math.min(left, Math.min(xTop, xBot) - 0.5f);
         return quarters(xTop, y0, xBot, y1, left);
+    }
+
+    /** sin 45°: a heart end's circle reaches the point R * HALF_SQRT2 above / below its center, as far right. */
+    private static final float HALF_SQRT2 = (float) Math.sqrt(0.5);
+
+    /**
+     * A curve with a heart end at the top / bottom ({@code pTop} / {@code pBot}: x of the heart's point, NaN for a
+     * plain end turning horizontal at {@code xTop} / {@code xBot}): the end's circle touches the vertical line at L
+     * and passes through the point at 45°, so its radius is (p - L) / (1 - sin 45°) and it takes radius * sin 45° of
+     * the height. L as far left as the ends fit the height, not left of the limit (if it does not fit at all: the
+     * limit gives way).
+     */
+    private static Outline outlineHeart(float xTop, float y0, float xBot, float y1, float limit, float pTop, float pBot) {
+        boolean ht = !Float.isNaN(pTop);
+        boolean hb = !Float.isNaN(pBot);
+        float g = 1 / (1 - HALF_SQRT2);
+        // height used by an end, as a function of L: c * (e - L)
+        float cTop = ht ? g * HALF_SQRT2 : 1;
+        float eTop = ht ? pTop : xTop;
+        float cBot = hb ? g * HALF_SQRT2 : 1;
+        float eBot = hb ? pBot : xBot;
+        float left = Math.max(limit, (cTop * eTop + cBot * eBot - (y1 - y0)) / (cTop + cBot));
+        left = Math.min(left, Math.min(eTop, eBot) - 0.5f);
+        Piece top;
+        if (ht) {
+            float r = (pTop - left) * g;
+            top = Piece.arc(left + r, y0 + r * HALF_SQRT2, r, y0, y0 + r * HALF_SQRT2);
+        } else {
+            float r = xTop - left;
+            top = Piece.arc(xTop, y0 + r, r, y0, y0 + r);
+        }
+        Piece bottom;
+        if (hb) {
+            float r = (pBot - left) * g;
+            bottom = Piece.arc(left + r, y1 - r * HALF_SQRT2, r, y1 - r * HALF_SQRT2, y1);
+        } else {
+            float r = xBot - left;
+            bottom = Piece.arc(xBot, y1 - r, r, y1 - r, y1);
+        }
+        return new Outline(left, List.of(top, Piece.line(left, top.b(), bottom.a()), bottom));
     }
 
     private static Outline quarters(float xTop, float y0, float xBot, float y1, float left) {

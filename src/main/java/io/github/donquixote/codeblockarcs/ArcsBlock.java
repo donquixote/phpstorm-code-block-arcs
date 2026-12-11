@@ -44,13 +44,37 @@ import java.util.List;
  *                     content ends; the last branch's curve runs down to the bottom of that line without closing.
  * @param classLike    a class (interface, enum, ...) rather than a function: drawn with a fainter line (see
  *                     {@link #asClass()}).
+ * @param heads        null, or per branch its {@link Head} (a parameter list or condition over several lines), or null.
+ *                     With the setting, such a branch is drawn as two arcs: the head and the body (see {@link Head}).
  */
 public record ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull List<TextRange> tags,
                         int @NotNull [] anchors, boolean @Nullable [] fallsThrough, int @Nullable [] alsoActive,
                         boolean @Nullable [] alwaysRuns,
                         @Nullable List<@Nullable ArcsCondition> conditions, @NotNull List<TextRange> highlights,
                         int @Nullable [] endAnchors, @Nullable List<List<TextRange>> labels, boolean caseGroups,
-                        boolean openStart, boolean openEnd, boolean classLike) {
+                        boolean openStart, boolean openEnd, boolean classLike, @Nullable List<@Nullable Head> heads) {
+
+    /**
+     * A branch's head over several lines: a function's parameter list or the condition of an if / elseif / loop, from
+     * {@code open} ({@code (}) to {@code close} ({@code )}); {@code bodyStart}: the {@code {} (or {@code :}) after it.
+     * With the setting, the branch's curve is drawn in two parts: from its tag to the line of {@code close}, and from
+     * the line of {@code bodyStart} to the branch's end. Where both lines are the same, the parts meet in a point at
+     * 45° each (a sideways heart); otherwise they are joined like {@code }} / {@code else}. The branch stays one
+     * branch for its states. {@code open} and {@code close} are highlighted with the block's keywords.
+     */
+    public record Head(@NotNull TextRange open, @NotNull TextRange close, int bodyStart) {
+    }
+
+    /** Without heads. */
+    public ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull List<TextRange> tags,
+                     int @NotNull [] anchors, boolean @Nullable [] fallsThrough, int @Nullable [] alsoActive,
+                     boolean @Nullable [] alwaysRuns,
+                     @Nullable List<@Nullable ArcsCondition> conditions, @NotNull List<TextRange> highlights,
+                     int @Nullable [] endAnchors, @Nullable List<List<TextRange>> labels, boolean caseGroups,
+                     boolean openStart, boolean openEnd, boolean classLike) {
+        this(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights, endAnchors, labels,
+                caseGroups, openStart, openEnd, classLike, null);
+    }
 
     /** Role in condition inference. */
     public enum Kind {
@@ -86,13 +110,32 @@ public record ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull L
     /** The same block with a missing start or end tag, see {@link #openStart} / {@link #openEnd}. */
     public ArcsBlock withOpen(boolean openStart, boolean openEnd) {
         return new ArcsBlock(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights,
-                endAnchors, labels, caseGroups, openStart, openEnd, classLike);
+                endAnchors, labels, caseGroups, openStart, openEnd, classLike, heads);
     }
 
     /** The same block marked as a class (see {@link #classLike}). */
     public ArcsBlock asClass() {
         return new ArcsBlock(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights,
-                endAnchors, labels, caseGroups, openStart, openEnd, true);
+                endAnchors, labels, caseGroups, openStart, openEnd, true, heads);
+    }
+
+    /** The same block with the given heads (see {@link #heads}); unchanged if none of them is non-null. */
+    public ArcsBlock withHeads(@NotNull List<@Nullable Head> heads) {
+        if (heads.stream().allMatch(java.util.Objects::isNull)) {
+            return this;
+        }
+        return new ArcsBlock(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights,
+                endAnchors, labels, caseGroups, openStart, openEnd, classLike, heads);
+    }
+
+    /** The same block with a head for branch {@code branch} only (null: unchanged). */
+    public ArcsBlock withHead(int branch, @Nullable Head head) {
+        if (head == null) {
+            return this;
+        }
+        List<Head> list = new java.util.ArrayList<>(java.util.Collections.nCopies(branchCount(), null));
+        list.set(branch, head);
+        return withHeads(list);
     }
 
     public ArcsBlock {
@@ -122,6 +165,9 @@ public record ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull L
         }
         if (conditions != null && conditions.size() != tags.size() - 1) {
             throw new IllegalArgumentException("one condition per branch");
+        }
+        if (heads != null && heads.size() != tags.size() - 1) {
+            throw new IllegalArgumentException("one head per branch");
         }
     }
 

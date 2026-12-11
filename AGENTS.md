@@ -236,6 +236,26 @@ markers and line numbers; the gutter's caret row is painted before them, so it i
 editor into an image (`gutter.paint` / `contentComponent.paint` on a `BufferedImage`, after installing the
 painters) works headless for a real look.
 
+## Parameter lists and conditions over several lines (2026-12-11, in the plugin)
+
+User idea, tried in the prototype first (sample "Multi-line parameters and conditions"). Setting: one checkbox
+(user decision) "Own arc for a parameter list or condition over several lines" (`CodeBlockArcsSettings.headArcs`,
+default on (user decision; first off); section "Parameter Lists and Conditions", shown with PHP or JavaScript). Covers functions / methods /
+closures (JS: also arrow functions and methods), if / elseif and while / for / foreach (not do, catch, switch, match,
+classes, Twig). A branch whose head (`(` … `)`) spans several lines is **drawn** as two parts, the head (tag to the
+`)` line) and the body (`{` line to the end); it stays **one branch** for states, exclusion and inference (an own
+condition branch would break them), so both parts take the branch's state. Where `)` and `{` share a line, the parts
+meet in a point (**heart**): both are cut from arcs with radius R where their circles cross, each arriving at 45°,
+the point R/√2 left of where they would touch (short of the code); R = the room to the left, at most what both parts'
+heights allow. Where `)` and `{` are on different lines: the usual counter arc. No split when the body is on the
+`{` line (`) {}`). With the setting, `(` and `)` join the matching highlights.
+Code: adapters report `ArcsBlock.Head` per branch (`heads`, `withHeads` / `withHead`), found by `ArcsHeads.find`
+(first `(` after the keyword and its `)` by leaf text); the engine keeps per branch {`)` line, `{` line}
+(`Block.heads`, only with the setting) and lays out drawn parts in `curves()` (`pk` / `pl` / `pe` / `body`,
+`heartX`, `outlineHeart`). Tests: `CodeBlockArcsHeadsTest` (hook `describeCurvePoints`). Prototype: setting
+"Multi-line parameter list / condition" has a third option `own arc + joint` (joint even on one line), not in the
+plugin.
+
 ## Attributes (decided 2026-11-29, in the plugin)
 
 Setting "Attributes above functions and classes" (`CodeBlockArcsSettings.attributes`): **own arc, joined to the
@@ -462,6 +482,8 @@ Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi
   background"). Not yet tried in the IDE.
 - JavaScript / TypeScript adapter added 2026-12-07: 103 tests (+ `JsBlocksTest` 13, `CodeBlockArcsHighlighterJsTest`
   5), `buildPlugin`, `verifyPlugin` compatible. Not yet tried in the IDE.
+- Own arcs for parameter lists and conditions over several lines (heart) 2026-12-11: 116 tests, `verifyPlugin`
+  compatible. Not yet tried in the IDE.
 - Painting skips blocks outside the painted area 2026-12-11 (see "Painting" under Architecture): 107 tests,
   `verifyPlugin` compatible. Not yet tried in the IDE: scroll through a long file (e.g. `examples/php/main.php`,
   untracked) and check that no arc or class background is cut off or missing at the window's top / bottom edge.
@@ -525,7 +547,7 @@ Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi
   left by the scroll, not past the text area's left edge; `curveShift` in `render`). User (2026-12-11): `scroll away`
   looks funny (arcs move into the gutter while their code disappears), `stay` is maybe still the best; `re-fit` only
   to look at, probably not for the plugin. Not decided.
-  Multi-line parameter lists and conditions (2026-12-11, user idea, prototype only, not decided): sample "Multi-line
+  Multi-line parameter lists and conditions (2026-12-11; the heart is in the plugin, see its section): sample "Multi-line
   parameters and conditions", setting "Multi-line parameter list / condition" (functions, if / elseif, while / for /
   foreach): `one arc` (default, what the plugin does), `own arc + joint` (the head, keyword through `(`, and the body,
   `)` through `{`, are drawn as two arcs joined like `} else {`) or `own arcs meeting at 90° (heart)` (with `)` and

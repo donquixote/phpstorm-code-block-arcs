@@ -43,6 +43,12 @@ public final class CodeBlockArcsSettings implements PersistentStateComponent<Cod
          * of the default, where the gutter part stays and the rest scrolls away with the code.
          */
         public boolean fitWhenScrolled = false;
+
+        /**
+         * A function's parameter list or an if / elseif / loop condition over several lines gets its own arc, meeting
+         * the body's arc in a point (see {@link ArcsBlock.Head}). Default on (user decision).
+         */
+        public boolean headArcs = true;
     }
 
     public static final String ATTRIBUTES_SEPARATE = "separate";
@@ -78,6 +84,14 @@ public final class CodeBlockArcsSettings implements PersistentStateComponent<Cod
 
     public void setFitWhenScrolled(boolean value) {
         data.fitWhenScrolled = value;
+    }
+
+    public boolean isHeadArcs() {
+        return data.headArcs;
+    }
+
+    public void setHeadArcs(boolean value) {
+        data.headArcs = value;
     }
 
     public boolean isCaseJoints() {

@@ -44,6 +44,7 @@ import io.github.donquixote.codeblockarcs.ArcsAssignment;
 import io.github.donquixote.codeblockarcs.ArcsBlock;
 import io.github.donquixote.codeblockarcs.ArcsBlock.Kind;
 import io.github.donquixote.codeblockarcs.ArcsCondition;
+import io.github.donquixote.codeblockarcs.ArcsHeads;
 import io.github.donquixote.codeblockarcs.ArcsStructure;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -143,6 +144,9 @@ final class JsBlocks {
             return switchBlocks(s);
         } else if (e instanceof JSFunction f) {
             block = f.getBlock() == null ? null : declaration(f, f.getBlock().getFirstChild(), closeOf(f.getBlock()));
+            // a parameter list over several lines (also an arrow function's: its tag starts at the "(")
+            block = block == null ? null : block.withHead(0, ArcsHeads.find(f, block.tags().get(0).getStartOffset(),
+                    f.getBlock().getTextRange().getStartOffset()));
         } else if (e instanceof JSClass c && classes > 1) {
             PsiElement[] braces = braces(c);
             block = braces == null ? null : declaration(c, braces[0], braces[1]);
@@ -410,6 +414,9 @@ final class JsBlocks {
         List<Integer> endAnchors = new ArrayList<>();
         List<TextRange> highlights = new ArrayList<>();
         List<ArcsCondition> conditions = new ArrayList<>();
+        // if / else if / loops: a condition over several lines is a head (not catch: try is OTHER)
+        boolean withHeads = kind == Kind.CONDITIONAL || kind == Kind.LOOP;
+        List<ArcsBlock.Head> heads = new ArrayList<>();
         PsiElement previousClose = null;
         for (int i = 0; i < parts.size(); i++) {
             Part part = parts.get(i);
@@ -417,6 +424,9 @@ final class JsBlocks {
             if (PsiUtilCore.getElementType(open) != JSTokenTypes.LBRACE) {
                 return null;
             }
+            PsiElement lastKeyword = part.keywords().get(part.keywords().size() - 1);
+            heads.add(withHeads ? ArcsHeads.find(construct, lastKeyword.getTextRange().getEndOffset(),
+                    open.getTextRange().getStartOffset()) : null);
             if (i > 0 && previousClose == null) {
                 return null; // an unclosed branch followed by another one: broken beyond repair
             }
@@ -458,7 +468,7 @@ final class JsBlocks {
         }
         return new ArcsBlock(union(construct.getTextRange(), tags), kind, tags, toArray(anchors), through, alsoActive,
                 alwaysRuns, kind == Kind.CONDITIONAL ? conditions : null, highlights, toArray(endAnchors), null, false,
-                false, openEnd, false);
+                false, openEnd, false).withHeads(heads);
     }
 
     /** The {@code }} closing a braced block, or null (incomplete code). */

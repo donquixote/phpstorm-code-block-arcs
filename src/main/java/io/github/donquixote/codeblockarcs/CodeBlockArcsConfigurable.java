@@ -33,6 +33,7 @@ public final class CodeBlockArcsConfigurable implements Configurable {
     private JBRadioButton classNoBackground;
     private JBRadioButton scrollStay;
     private JBRadioButton scrollFit;
+    private JBCheckBox headArcs;
     private JBRadioButton casesSeparate;
     private JBRadioButton casesJoined;
     /** In the order of {@link #ATTRIBUTE_VALUES}. */
@@ -66,8 +67,14 @@ public final class CodeBlockArcsConfigurable implements Configurable {
         scrollFit = radio(form, "Arcs follow the code", "The arcs are redrawn to stay connected to the visible code.");
         group(scrollStay, scrollFit);
 
-        // classes: PHP, JavaScript / TypeScript
+        // parameter lists, conditions and classes: PHP, JavaScript / TypeScript
         if (languages.containsKey("php") || languages.containsKey("javascript")) {
+            section(form, "Parameter Lists and Conditions");
+            headArcs = new JBCheckBox("Own arc for a parameter list or condition over several lines");
+            form.addComponent(headArcs);
+            form.addComponent(comment("Functions, if / elseif and loops: the part in ( ) and the body get one arc each. "
+                    + "Where ) and { are on the same line, the two arcs meet in a point."), 0);
+
             section(form, "Classes");
             classBackground = radio(form, "Background inside class arcs",
                     "A faint background from the class arc to the right edge, around the methods. Methods and "
@@ -167,6 +174,9 @@ public final class CodeBlockArcsConfigurable implements Configurable {
         if (scrollFit != null && scrollFit.isSelected() != settings.isFitWhenScrolled()) {
             return true;
         }
+        if (headArcs != null && headArcs.isSelected() != settings.isHeadArcs()) {
+            return true;
+        }
         if (attributes != null && (casesJoined.isSelected() != settings.isCaseJoints()
                 || !selectedAttributes().equals(settings.getAttributes()))) {
             return true;
@@ -188,6 +198,9 @@ public final class CodeBlockArcsConfigurable implements Configurable {
         if (scrollFit != null) {
             settings.setFitWhenScrolled(scrollFit.isSelected());
         }
+        if (headArcs != null) {
+            settings.setHeadArcs(headArcs.isSelected());
+        }
         if (attributes != null) {
             settings.setCaseJoints(casesJoined.isSelected());
             settings.setAttributes(selectedAttributes());
@@ -205,6 +218,9 @@ public final class CodeBlockArcsConfigurable implements Configurable {
         if (scrollFit != null) {
             (settings.isFitWhenScrolled() ? scrollFit : scrollStay).setSelected(true);
         }
+        if (headArcs != null) {
+            headArcs.setSelected(settings.isHeadArcs());
+        }
         if (attributes != null) {
             (settings.isCaseJoints() ? casesJoined : casesSeparate).setSelected(true);
             attributes[java.util.Arrays.asList(ATTRIBUTE_VALUES).indexOf(settings.getAttributes())].setSelected(true);
@@ -218,6 +234,7 @@ public final class CodeBlockArcsConfigurable implements Configurable {
         classNoBackground = null;
         scrollStay = null;
         scrollFit = null;
+        headArcs = null;
         casesSeparate = null;
         casesJoined = null;
         attributes = null;
