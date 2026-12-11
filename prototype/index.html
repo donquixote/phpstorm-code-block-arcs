@@ -17,7 +17,11 @@
   input[type=range] { width: 120px; }
   select { width: 150px; }
   #stage { flex: 1; min-width: 0; }
-  #wrap { overflow: auto; max-height: calc(100vh - 330px); border-radius: 4px; box-shadow: 0 1px 4px rgba(0,0,0,.25); display: inline-block; max-width: 100%; }
+  #editorBox { display: inline-flex; align-items: stretch; max-width: 100%; }
+  #wrap { overflow: auto; max-height: calc(100vh - 330px); border-radius: 4px; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+  #resizer { flex: none; width: 8px; cursor: ew-resize; position: relative; }
+  #resizer::after { content: ''; position: absolute; left: 3px; top: 50%; width: 2px; height: 40px; margin-top: -20px; border-radius: 1px; background: #9aa0aa; }
+  #resizer:hover::after, #resizer.drag::after { background: #4a6fd8; }
   canvas { display: block; outline: none; cursor: text; }
   .hint { color: #555; margin: 6px 0; }
   .row { display: flex; gap: 12px; margin-top: 8px; }
@@ -34,7 +38,7 @@
   <button id="reset">Reset settings</button>
 </div>
 <div id="stage">
-  <div id="wrap"><canvas id="c" tabindex="0"></canvas></div>
+  <div id="editorBox"><div id="wrap"><canvas id="c" tabindex="0"></canvas></div><div id="resizer" title="Drag to change the editor width"></div></div>
   <p class="hint">Click in the code or use the arrow keys to move the caret. Settings and the edited sample are kept in
     this browser. "Joint" = how the arcs meet when <code>}</code> and <code>else</code> are on different lines
     (Drupal style). "Counter arc": a circle bulging right that touches both arcs (so the curve runs on without a
@@ -785,6 +789,7 @@ const DEFAULTS = {
   zoom: 1,
   fontSize: 13,
   lineHeight: 18,
+  viewWidth: 1600,
   // joints: } and else on different lines
   joint: 'counter arc (full 180°)',
   jointColor: 'blue unless both same',
@@ -1737,6 +1742,7 @@ const THEME = {
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
 let geo = null;
+const wrap = document.getElementById('wrap');
 
 function render() {
   setText(src.value);
@@ -1762,6 +1768,8 @@ function render() {
   const W = Math.max(640, Math.ceil(textX + (maxLen + 4) * cw));
   const H = lines.length * lh + 8;
   geo = { lh, cw, textX };
+  const avail = document.getElementById('stage').clientWidth - document.getElementById('resizer').offsetWidth;
+  wrap.style.maxWidth = Math.min(S.viewWidth * z, avail) + 'px';
 
   canvas.width = W * z * dpr; canvas.height = H * z * dpr;
   canvas.style.width = W * z + 'px'; canvas.style.height = H * z + 'px';
@@ -2407,6 +2415,24 @@ canvas.addEventListener('keydown', e => {
   else return;
   e.preventDefault();
   render();
+});
+window.addEventListener('resize', () => render());
+// Resize handle right of the editor: sets the editor width (S.viewWidth, unscaled px, kept with the settings).
+const resizer = document.getElementById('resizer');
+resizer.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  resizer.setPointerCapture(e.pointerId);
+  resizer.classList.add('drag');
+  const x0 = e.clientX, w0 = wrap.offsetWidth / S.zoom;
+  const move = ev => { S.viewWidth = Math.round(Math.max(300, Math.min(1600, w0 + (ev.clientX - x0) / S.zoom))); render(); };
+  const up = () => {
+    resizer.removeEventListener('pointermove', move);
+    resizer.removeEventListener('pointerup', up);
+    resizer.classList.remove('drag');
+    save();
+  };
+  resizer.addEventListener('pointermove', move);
+  resizer.addEventListener('pointerup', up);
 });
 src.addEventListener('input', () => { try { localStorage.setItem(templateKey(sampleName), src.value); } catch (e) { /* ignore */ } render(); });
 document.getElementById('resetSample').onclick = () => { src.value = SAMPLES[sampleName]; try { localStorage.removeItem(templateKey(sampleName)); } catch (e) { /* ignore */ } render(); };
