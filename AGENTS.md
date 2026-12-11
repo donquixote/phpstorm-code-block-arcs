@@ -309,7 +309,9 @@ rejected before; "shell" means a terminal), Menorah (religious / national symbol
   greedy highlighters per editor: `CustomHighlighterRenderer` (text area), `LineMarkerRendererEx` at `Position.CUSTOM`
   (gutter, translated by gutter width), `AreaProbe` at `Position.LEFT` (paints nothing, makes the left free painters
   area appear and reports its x). Dots placed along each `Path2D` by `paintDots` (SCOPE blocks: thin solid line).
-  Curves recomputed per paint; only connector x positions cached per line (`Layout.lineX`).
+  Curves recomputed per paint, only for blocks whose lines reach into the paint's clip (one line of margin, from the
+  doc comment; exact, since a curve depends only on its own lines and its parent's, and the parent contains the
+  block; test `testCurvesOutsideClipSkipped`); only connector x positions cached per line (`Layout.lineX`).
 - Gutter width: the default (user decision 2026-11-30). Widening the left free painters area for deep nesting
   needed `EditorGutterComponentEx.reserveLeftFreePaintersAreaWidth` (internal + experimental API, the only
   `verifyPlugin` problem); it only helps with nested blocks at the same column (unindented code, templates with

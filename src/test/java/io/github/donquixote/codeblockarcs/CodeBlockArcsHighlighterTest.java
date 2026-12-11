@@ -531,6 +531,37 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
         assertEquals(curves + "\n" + lefts, lefts.get(1), lefts.get(2), 0.01f);
     }
 
+    public void testCurvesOutsideClipSkipped() {
+        // painting builds only the curves of blocks that reach into the painted area: for every window of lines, the
+        // curves drawn there must be the same as when building them for the whole file
+        StringBuilder php = new StringBuilder("<?php\n\nclass A {\n\n");
+        for (int m = 0; m < 3; m++) {
+            php.append("  /**\n   * Doc comment.\n   */\n  public function m").append(m).append("($x) {\n")
+                    .append("    switch ($x) {\n");
+            for (int c = 0; c < 6; c++) {
+                php.append("      case ").append(c).append(":\n        if ($a) {\n          f();\n        }\n")
+                        .append("        else {\n          g();\n        }\n        break;\n\n");
+            }
+            php.append("    }\n  }\n\n");
+        }
+        php.append("}\n\nclass B {\n  function n() {\n    if (<caret>$a) {\n      f();\n    }\n  }\n}\n");
+        PsiFile file = myFixture.configureByText("test.php", php.toString());
+        PhpArcsLanguage language = new PhpArcsLanguage();
+        int lh = myFixture.getEditor().getLineHeight();
+        int lines = myFixture.getEditor().getDocument().getLineCount();
+        int offset = myFixture.getCaretOffset();
+        for (int from = 0; from < lines; from += 3) {
+            for (int height : new int[]{1, 7}) {
+                java.awt.Rectangle clip = new java.awt.Rectangle(-1000, from * lh, 3000, height * lh);
+                String full = CodeBlockArcsHighlighter.describeCurvesIn(language, language.root(file),
+                        myFixture.getEditor(), offset, clip, false);
+                String skipped = CodeBlockArcsHighlighter.describeCurvesIn(language, language.root(file),
+                        myFixture.getEditor(), offset, clip, true);
+                assertEquals("lines " + from + " + " + height, full, skipped);
+            }
+        }
+    }
+
     public void testCurvesMissingEnd() {
         // the else branch runs to the bottom of its last line (5.00) and stays open there (indented: room for arcs)
         assertCurves("""

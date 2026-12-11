@@ -853,6 +853,24 @@ final class CodeBlockArcsHighlighter {
         return out.toString().trim();
     }
 
+    /**
+     * Test hook for skipping blocks outside the painted area: the curves that painting would draw in {@code clip}
+     * (content y), built with skipping ({@code skip}) or for the whole file, each as "STYLE top-bottom bounds".
+     */
+    static String describeCurvesIn(ArcsLanguage language, PsiFile root, Editor editor, int offset, Rectangle clip,
+                                   boolean skip) {
+        StringBuilder out = new StringBuilder();
+        for (Curve c : curves(editor, testState(language, root, editor, offset), null, skip ? clip : null)) {
+            if (c.bottom() < clip.y - 4 || c.top() > clip.y + clip.height + 4) {
+                continue;
+            }
+            java.awt.geom.Rectangle2D r = c.path().getBounds2D();
+            out.append(String.format(java.util.Locale.ROOT, "%s %.2f-%.2f [%.2f %.2f %.2f %.2f]%n", c.style(), c.top(),
+                    c.bottom(), r.getMinX(), r.getMinY(), r.getMaxX(), r.getMaxY()));
+        }
+        return out.toString().trim();
+    }
+
     /** Test hook: the leftmost x of each curve (content coordinates), in the order of {@link #describeCurves}. */
     static List<Float> describeCurveLefts(ArcsLanguage language, PsiFile root, Editor editor, int offset) {
         List<Float> out = new ArrayList<>();
@@ -904,7 +922,7 @@ final class CodeBlockArcsHighlighter {
      */
     static String describeTint(ArcsLanguage language, PsiFile root, Editor editor) {
         State state = testState(language, root, editor, 0);
-        Area tint = classTint(editor, state);
+        Area tint = classTint(editor, state, null);
         Layout layout = state.layout;
         Document doc = editor.getDocument();
         float lh = editor.getLineHeight();
@@ -1084,15 +1102,19 @@ final class CodeBlockArcsHighlighter {
 
     /** All branch curves, in content coordinates (negative x = in the gutter). */
     private static List<Curve> curves(Editor editor, State state) {
-        return curves(editor, state, null);
+        return curves(editor, state, null, null);
     }
 
     /**
-     * All branch curves, in content coordinates (negative x = in the gutter). With {@code regions}: also collects the
-     * left edges of the arcs of classes and of the functions directly in a class (in pre-order), for the class
-     * background.
+     * Branch curves, in content coordinates (negative x = in the gutter). With {@code clip} (content y): only the
+     * curves of blocks whose lines reach into it, with a line of margin; the others are not built at all. The result
+     * for those blocks is the same: a curve depends only on its own lines and its parent's curve, and the parent of a
+     * block that reaches into the clip reaches into it too (it contains the block). With {@code regions}: also
+     * collects the left edges of the arcs of classes and of the functions directly in a class (in pre-order), for the
+     * class background.
      */
-    private static List<Curve> curves(Editor editor, State state, @Nullable List<Region> regions) {
+    private static List<Curve> curves(Editor editor, State state, @Nullable List<Region> regions,
+                                      @Nullable Rectangle clip) {
         Layout layout = layout(editor, state);
         if (layout == null || !(editor instanceof EditorEx ex)) {
             return List.of();
@@ -1124,6 +1146,14 @@ final class CodeBlockArcsHighlighter {
             if (lines[lines.length - 1] >= lineCount || ends[ends.length - 1] >= lineCount) {
                 lefts[i] = new float[]{rootLimit};
                 continue;
+            }
+            if (clip != null) {
+                // from the doc comment, if any: the class background leaves it out
+                int first = b.docLine() >= 0 ? Math.min(b.docLine(), lines[0]) : lines[0];
+                if (lineY(editor, ends[ends.length - 1]) + lineHeight < clip.y
+                        || lineY(editor, first) - lineHeight > clip.y + clip.height) {
+                    continue; // lefts[i] stays null; its children are outside the clip too
+                }
             }
             float limit = rootLimit;
             if (b.parent() >= 0 && lefts[b.parent()] != null) {
@@ -1541,9 +1571,9 @@ final class CodeBlockArcsHighlighter {
      * least indented of their lines to the right, down to the arc's top). In pre-order, so a class inside a method
      * is tinted again. Null if there is no class arc.
      */
-    private static @Nullable Area classTint(Editor editor, State state) {
+    private static @Nullable Area classTint(Editor editor, State state, @Nullable Rectangle clip) {
         List<Region> regions = new ArrayList<>();
-        curves(editor, state, regions);
+        curves(editor, state, regions, clip);
         Layout layout = state.layout;
         if (regions.isEmpty() || layout == null) {
             return null;
@@ -1589,7 +1619,7 @@ final class CodeBlockArcsHighlighter {
         if (color == null) {
             return;
         }
-        Area tint = classTint(editor, state);
+        Area tint = classTint(editor, state, g.getClipBounds());
         if (tint == null) {
             return;
         }
@@ -1619,7 +1649,7 @@ final class CodeBlockArcsHighlighter {
      */
     private static void paintCurves(Editor editor, State state, Graphics g, int dx) {
         Rectangle clip = g.getClipBounds();
-        List<Curve> curves = curves(editor, state);
+        List<Curve> curves = curves(editor, state, null, clip);
         if (curves.isEmpty()) {
             return;
         }
