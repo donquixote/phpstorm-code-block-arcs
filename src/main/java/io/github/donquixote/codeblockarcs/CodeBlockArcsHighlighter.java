@@ -562,13 +562,16 @@ final class CodeBlockArcsHighlighter {
 
         // Branches that always run (finally): active with the caret in the block, or with the caret after a block
         // that was certainly reached on the way (then its try ran, so its finally did). Pre-order: parents first.
+        // Not after a SCOPE block (a function with its attribute part): passing its declaration doesn't run it.
         for (Block b : blocks) {
             boolean[] always = b.alwaysRuns();
             if (always == null) {
                 continue;
             }
             boolean inside = b.holds(offset);
-            if (!inside && !(b.caretRange().getEndOffset() < offset && certainlyReached(blocks, states, b, offset))) {
+            boolean after = b.kind() != ArcsBlock.Kind.SCOPE && b.caretRange().getEndOffset() < offset
+                    && certainlyReached(blocks, states, b, offset);
+            if (!inside && !after) {
                 continue;
             }
             Branch[] st = states.get(b);

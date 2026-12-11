@@ -241,7 +241,9 @@ painters) works headless for a real look.
 Setting "Attributes above functions and classes" (`CodeBlockArcsSettings.attributes`): **own arc, joined to the
 declaration's arc (default)**: the attribute groups on the lines above get a first branch from the first to the last
 of them (a small half circle for one line), joined by a counter arc to the declaration (`fallsThrough` [true, false],
-`alwaysRuns` [true, true]: both parts green whenever the caret is in the declaration); **part of the declaration's
+`alwaysRuns` [true, true]: both parts green whenever the caret is in the declaration; unlike finally, not with the
+caret after it: the engine skips the "after the block" rule for SCOPE blocks, since passing a declaration doesn't
+run it; bug fixed 2026-12-11, a method with attributes was green with the caret in a later method); **part of the declaration's
 arc** (its tag starts at the first attribute); **not part of the arc**. An attribute on the declaration's own line
 (`#[Pure] public function`) is never part of it. `PhpBlocks.declarationBlock` (functions and classes),
 `PhpAttributesList` children before the keyword on earlier lines. The prototype has the same three modes.

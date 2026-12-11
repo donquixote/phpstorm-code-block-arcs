@@ -373,6 +373,28 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 conditions:""");
     }
 
+    public void testMethodWithAttributeNotActiveWithCaretInLaterMethod() {
+        // the attribute part "always runs" with the method, but passing a declaration doesn't run it (unlike finally)
+        assertStates("""
+                <?php
+                class A {
+                  #[Inject]
+                  public function __construct() {
+                    $x = 1;
+                  }
+                  public function foo() {
+                    <caret>bar();
+                  }
+                }
+                class B {}
+                """, """
+                2: ACTIVE
+                3: -
+                7: ACTIVE
+                matched:
+                conditions:""");
+    }
+
     public void testCaretBeforeSameLineAttributeIsNotOnTheMethod() {
         assertStates("""
                 <?php
