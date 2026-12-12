@@ -1931,8 +1931,16 @@ function render() {
   const states = new Map();
   const active = new Map();
   const facts = [];
+  // Stop at function level (user decision 2026-12-12): only blocks up to the innermost function / class around the
+  // caret get states; the blocks around that function (an enclosing function, class, or an if around a closure)
+  // stay as if the caret were outside them: no active branch, nothing excluded, no facts.
+  let home = null;
+  for (const b of blocks) if ((b.kind === 'scope' || b.kind === 'class') && holds(b, caret)) home = b; // pre-order: last = innermost
+  const outside = new Set();
+  for (let p = home && home.parent; p; p = p.parent) outside.add(p);
   for (const b of blocks) {
     if (!holds(b, caret)) continue;
+    if (outside.has(b)) continue;
     const br = branchAt(b, caret);
     active.set(b, br);
     let lo = br, hi = br;
