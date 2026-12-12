@@ -217,6 +217,29 @@ bracket, rejected); told apart from function arcs by being thinner and fainter. 
 caret inside; function arcs 1 / 1.5px), opacity 40% (`ncAlpha`; function arcs 60%; user asked for less intense:
 opacity rather than an even thinner width, see "Width vs opacity" above); a counter arc between two
 non-conditional parts is thin solid too (try → catch stays dotted). Code: `nonCond`, `ncLine` in `drawCurves`.
+**Teeth (2026-12-12, prototype only, not decided):** user idea (first called "crown"): function arcs get teeth on
+the outer (left) side. Prototype setting "Function arcs: teeth on the outside (left)": `none` (default), `dots` (at
+`teethOffset` 3.5px from the arc, every `teethSpacing` 4px, size `teethDot` 1.25px), `rays` (short ticks pointing
+outward, length `teethRay` 3px), `rays, fading` (the same rays, full color at the inner end fading linearly to
+nothing at the outer end; a longer length, e.g. 6px, shows the fade better) or `triangles` (like a shark's teeth:
+base `teethBase` 3px wide at the distance, tip `teethRay` further out). With triangles, by default (user, checkbox
+`teethJaw` "bases touch and replace the arc line") they sit on the curve itself (distance 0) with bases as wide as
+the spacing (+0.3px overlap, all filled as one path so overlaps don't darken), and the function's line, connectors
+and joints are not drawn (`hideLine`): the row of triangles is the arc. Without the checkbox: floating triangles
+with `teethBase` / `teethOffset`. Along the function's whole outline (`outlineParts` / `outlineJoints`, built into
+runs): the connectors at the open ends and the counter arcs (their concave side); arc's state color at function-arc
+opacity. Room is reserved (user): a function's nesting limit grows by the teeth's reach (`teethExtent`), both from
+the left edge of the arcs' area and from the parent's curve (the nest step stays between them, so opposite tips are
+3px apart). `drawTeeth` / `flattenRuns` in `drawCurves`.
+Rays and triangles are at most the radius of the curve where they sit (first 2/3), 1/2 of it on its inside
+(pointing towards the center) (user: long teeth look wrong in very sharp curves); `flattenRuns` keeps per point the
+radius and center of its piece (straight pieces: no limit). Continuity (user): from one tooth to the next the length
+grows by at most 0.5px per px along the line (`TEETH_GROWTH`; a forward and a backward pass over the teeth of each
+outline), so next to a sharp curve they get longer step by step. The reserved room still counts the full length.
+Class arcs (user, checkbox `classTeeth` "Class arcs: the same teeth, pointing inward (right)", default off): the same
+teeth on the right side of the class's curve, pointing at the class's members, at class-arc opacity and color
+(`classAlpha`, `classColorMode`); with triangles replacing the line, the class's line is replaced too. The members'
+curves keep clear of them (their nesting limit grows by `teethExtent`).
 **Radius limited by the parent (2026-12-12, prototype only, optional, default off):** user idea: a nested curve's
 radius is at most the radius of the parent branch it is in, so with properly indented code nested curves stay one
 indent right of their parent's instead of all reaching into the gutter. Prototype checkbox under "Curves" (`radiusLimit`);

@@ -1026,6 +1026,10 @@ const HEART = 'own arcs meeting at 90° (heart)';
 // a round arc like the others, but as a solid line thinner than function arcs (S.ncWidth).
 const NC_DOTS = 'dots (as conditional)', NC_THIN = 'thin solid line';
 
+// Teeth of function arcs (S.teeth): dots along the outer (left) side of the arc, at S.teethOffset from it: as a
+// parallel dotted line, as short rays pointing outward, or as triangles (like a shark's). Room for them is reserved
+// (teethExtent).
+const TEETH_NONE = 'none', TEETH_DOTS = 'dots', TEETH_RAYS = 'rays', TEETH_FADING = 'rays, fading', TEETH_TRIANGLES = 'triangles';
 const DEFAULTS = {
   theme: 'light',
   zoom: 1,
@@ -1055,6 +1059,14 @@ const DEFAULTS = {
   ncWidth: 0.75,
   ncWidthActive: 1,
   ncAlpha: 0.4,
+  teeth: TEETH_NONE,
+  teethOffset: 3.5,
+  teethSpacing: 4,
+  teethDot: 1.25,
+  teethRay: 3,
+  teethBase: 3,
+  teethJaw: true,
+  classTeeth: false,
   // curves
   curveWidth: 1.5,
   curveWidthActive: 2.5,
@@ -1103,6 +1115,14 @@ const CONTROLS = [
     ['scopeDot', 'Thin: line width / dot size', 'range', 0.25, 2.5, 0.25],
     ['scopeDotActive', '… with the caret inside', 'range', 0.25, 3, 0.25],
     ['scopeAlpha', 'Thin solid / faint dots: opacity', 'range', 0.1, 1, 0.05],
+    ['teeth', 'Function arcs: teeth on the outside (left)', 'select', [TEETH_NONE, TEETH_DOTS, TEETH_RAYS, TEETH_FADING, TEETH_TRIANGLES]],
+    ['teethOffset', 'Teeth: distance from the arc (px)', 'range', 0, 10, 0.5],
+    ['teethSpacing', 'Teeth: spacing along the arc (px)', 'range', 2, 12, 0.5],
+    ['teethDot', 'Teeth: dot size / ray width (px)', 'range', 0.5, 3, 0.25],
+    ['teethRay', 'Teeth (rays, fading rays, triangles): length (px)', 'range', 1, 10, 0.5],
+    ['teethJaw', 'Teeth (triangles): bases touch and replace the arc line', 'check'],
+    ['teethBase', 'Teeth (triangles, not replacing the line): base width (px)', 'range', 1, 10, 0.5],
+    ['classTeeth', 'Class arcs: the same teeth, pointing inward (right)', 'check'],
     ['classLine', 'Class arcs (vs functions)', 'select', ['same as functions', 'corner radius = line height', 'dashes', 'double line']],
     ['classAlpha', 'Class arcs: opacity', 'range', 0.1, 1, 0.05],
     ['classColorMode', 'Class arcs: color', 'select', ['state colors', 'own color when not active', 'own color always']],
@@ -1156,6 +1176,11 @@ function load() {
     const saved = JSON.parse(localStorage.getItem(STORE + '.settings'));
     if (saved) {
       const s = deepMerge(structuredClone(DEFAULTS), saved);
+      if (s.crown) { // renamed: crown -> teeth
+        s.teeth = s.crown === 'rays' ? TEETH_RAYS : s.crown === 'dotted line' ? TEETH_DOTS : TEETH_NONE;
+        for (const k of ['Offset', 'Spacing', 'Dot', 'Ray']) if (s['crown' + k] !== undefined) s['teeth' + k] = s['crown' + k];
+        for (const k of ['crown', 'crownOffset', 'crownSpacing', 'crownDot', 'crownRay']) delete s[k];
+      }
       if (![NC_DOTS, NC_THIN].includes(s.nonCond)) s.nonCond = NC_THIN; // the old round / straight variants
       return s;
     }
@@ -2328,6 +2353,7 @@ function render() {
     let variant = null; // line style of function / method / class arcs (S.scopeLine), set per block
     let classMode = 'same as functions'; // how class arcs differ from function arcs (S.classLine), set per block
     let isClass = false; // class arcs are fainter (S.classAlpha), set per block
+    let hideLine = false; // a function arc replaced by its triangle teeth (jaw()): its line is not drawn
     let ncLine = false; // non-conditional branch (S.nonCond): thinner solid line, set per branch
     const arcColor = style => style === 'inf' ? C.act : style === 'unr' ? T.grey : C[style];
     const strokeStyle = style => {
@@ -2359,6 +2385,7 @@ function render() {
       if (classMode === 'dashes') { ctx.lineCap = 'butt'; ctx.setLineDash([5, 3]); }
     };
     function stroke() {
+      if (hideLine) return;
       ctx.stroke();
       if (alternate) { // taken if reached: every other dot in the "no caret" color and size
         const saved = [ctx.strokeStyle, ctx.lineWidth];
@@ -2381,6 +2408,115 @@ function render() {
         else if (p.r > 0) ctx.arc(p.cx, p.cy, p.r, theta(p, a), theta(p, b), true);
         stroke();
       }
+    };
+    /*
+     * The outline of a function arc (for the teeth): runs, each the drawn branches with the counter arcs between them
+     * (a new run where two branches are not connected), traced into a path-like context by tracePieces.
+     */
+    const xOn = (p, y) => p.x !== undefined ? p.x : p.cx - Math.sqrt(Math.max(0, p.r * p.r - (y - p.cy) ** 2));
+    const tracePieces = (P, ya, yb, cont, c) => {
+      let started = cont;
+      for (const p of P) {
+        if (p.h) continue;
+        const a = Math.max(p.a, ya), b = Math.min(p.b, yb);
+        if (b <= a) continue;
+        if (!started) { c.moveTo(xOn(p, a), a); started = true; }
+        if (p.x !== undefined) c.lineTo(p.x, b);
+        else if (p.r > 0) c.arc(p.cx, p.cy, p.r, theta(p, a), theta(p, b), true);
+      }
+      return started;
+    };
+    /*
+     * Teeth (S.teeth): the outline (runs) flattened into polylines, walked at S.teethSpacing; at each
+     * step a dot (or a ray) on the outer side, at S.teethOffset from the curve. Outer = left of the direction of
+     * travel (the outline runs from the top connector down to the bottom one), so on a counter arc it is its concave
+     * side. In the arc's state color, at the opacity of function arcs.
+     */
+    const flattenRuns = runs => {
+      const lines = [];
+      let cur = null;
+      const rec = {
+        // each point: [x, y, radius of the piece that ends there (Infinity for a straight piece), its center x, y]
+        moveTo(x, y) { cur = [[x, y, Infinity]]; lines.push(cur); },
+        lineTo(x, y) { if (!cur) this.moveTo(x, y); else cur.push([x, y, Infinity]); },
+        arc(cx, cy, r, a0, a1, ccw) {
+          this.lineTo(cx + r * Math.cos(a0), cy + r * Math.sin(a0));
+          let d = a1 - a0;
+          if (ccw) { while (d > 0) d -= 2 * Math.PI; } else { while (d < 0) d += 2 * Math.PI; }
+          const steps = Math.max(2, Math.ceil(Math.abs(d) * r / 1.5));
+          for (let i = 1; i <= steps; i++) { const a = a0 + d * i / steps; cur.push([cx + r * Math.cos(a), cy + r * Math.sin(a), r, cx, cy]); }
+        },
+        closePath() {},
+      };
+      for (const r of runs) { cur = null; r.ops.forEach((op, j) => op(j > 0, rec)); }
+      return lines;
+    };
+    // how far the teeth reach left of the curve (outer edge of the dots / rays)
+    // triangles whose bases touch, on the curve itself, replace the function arc's line (S.teethJaw)
+    const jaw = () => S.teeth === TEETH_TRIANGLES && S.teethJaw;
+    const TEETH_GROWTH = 0.5; // how much longer a tooth may be than its neighbour, per px along the curve
+    const teethExtent = () => (jaw() ? 0 : S.teethOffset) + (S.teeth === TEETH_DOTS ? S.teethDot / 2
+      : S.teeth === TEETH_RAYS || S.teeth === TEETH_FADING ? S.teethRay + S.teethDot / 2 : S.teethRay);
+    // inward (class arcs, S.classTeeth): on the right side of the curve instead of the left, at class-arc opacity
+    const drawTeeth = (runs, style, inward = false) => {
+      const step = S.teethSpacing, rays = S.teeth === TEETH_RAYS, tri = S.teeth === TEETH_TRIANGLES;
+      const off = jaw() ? 0 : S.teethOffset, base = jaw() ? step + 0.3 : S.teethBase; // jaw: a little overlap, no seams
+      // fading rays: full color at the inner end, fading linearly to nothing at the outer end
+      const fading = S.teeth === TEETH_FADING, color = arcColor(style);
+      const own = inward && (S.classColorMode === 'own color always' || (S.classColorMode === 'own color when not active' && style === 'def'));
+      const rgb = [1, 3, 5].map(i => parseInt((own ? S.classColor : color).slice(i, i + 2), 16)).join(',');
+      ctx.save();
+      ctx.globalAlpha = inward ? S.classAlpha : S.scopeAlpha;
+      ctx.fillStyle = ctx.strokeStyle = own ? S.classColor : color;
+      ctx.lineWidth = S.teethDot; ctx.lineCap = 'round'; ctx.setLineDash([]);
+      const triangles = new Path2D(); // all triangles filled at once: overlapping bases don't get darker
+      for (const line of flattenRuns(runs)) {
+        // 1. the teeth along the line: position, outward normal, tangent, and the longest they may be
+        const teeth = [];
+        let next = step / 2; // distance along the line of the next tooth
+        let walked = 0;
+        for (let i = 1; i < line.length; i++) {
+          const [x0, y0] = line[i - 1], [x1, y1, radius, cx, cy] = line[i];
+          const len = Math.hypot(x1 - x0, y1 - y0);
+          if (len < 1e-6) continue;
+          const sg = inward ? -1 : 1, nx = -sg * (y1 - y0) / len, ny = sg * (x1 - x0) / len; // left of the direction of travel (inward: right)
+          while (next <= walked + len) {
+            const t = (next - walked) / len, px = x0 + (x1 - x0) * t, py = y0 + (y1 - y0) * t;
+            // rays and triangles in a curve (user): at most its radius on its outside, 1/2 of it on its inside
+            // (pointing towards the center), so long teeth don't look wrong in sharp curves
+            const inside = radius < Infinity && (cx - px) * nx + (cy - py) * ny > 0;
+            const max = Math.min(S.teethRay, radius * (inside ? 1 / 2 : 1));
+            teeth.push({ px, py, nx, ny, tx: (x1 - x0) / len, ty: (y1 - y0) / len, ray: max });
+            next += step;
+          }
+          walked += len;
+        }
+        // 2. continuity: from one tooth to the next the length grows by at most TEETH_GROWTH per px along the line
+        // (a forward and a backward pass), so the teeth get longer step by step next to a sharp curve
+        for (let i = 1; i < teeth.length; i++) teeth[i].ray = Math.min(teeth[i].ray, teeth[i - 1].ray + TEETH_GROWTH * step);
+        for (let i = teeth.length - 2; i >= 0; i--) teeth[i].ray = Math.min(teeth[i].ray, teeth[i + 1].ray + TEETH_GROWTH * step);
+        // 3. draw
+        for (const { px, py, nx, ny, tx: ux, ty: uy, ray } of teeth) {
+          if (tri) { // base along the curve at the distance, tip pointing outward
+            const tx = ux * base / 2, ty = uy * base / 2;
+            const bx = px + nx * off, by = py + ny * off;
+            triangles.moveTo(bx - tx, by - ty); triangles.lineTo(bx + tx, by + ty);
+            triangles.lineTo(px + nx * (off + ray), py + ny * (off + ray)); triangles.closePath();
+          } else if (fading) {
+            const ax = px + nx * off, ay = py + ny * off, ex = px + nx * (off + ray), ey = py + ny * (off + ray);
+            const grad = ctx.createLinearGradient(ax, ay, ex, ey);
+            grad.addColorStop(0, 'rgba(' + rgb + ',1)'); grad.addColorStop(1, 'rgba(' + rgb + ',0)');
+            ctx.strokeStyle = grad; ctx.lineCap = 'butt';
+            ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ex, ey); ctx.stroke();
+          } else if (rays) {
+            ctx.beginPath(); ctx.moveTo(px + nx * off, py + ny * off); ctx.lineTo(px + nx * (off + ray), py + ny * (off + ray)); ctx.stroke();
+          } else {
+            ctx.beginPath(); ctx.arc(px + nx * off, py + ny * off, S.teethDot / 2, 0, 2 * Math.PI); ctx.fill();
+          }
+        }
+      }
+      if (tri) ctx.fill(triangles);
+      ctx.restore();
     };
     const hstroke = (x0, x1, y) => { if (x1 > x0 + 0.5) { ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); stroke(); } };
     const shape = (tx, y0, y1, limit) => {
@@ -2539,6 +2675,7 @@ function render() {
     };
 
     for (const b of blocks) {
+      hideLine = (b.kind === 'scope' || (b.kind === 'class' && S.classTeeth)) && jaw(); // the teeth replace the line (drawn after the curves, see drawTeeth)
       // Drawn branches: with S.headArcs, a branch with a multi-line head (parameters / condition) is drawn as two:
       // the head (from its keyword to the ")" line) and the body (from the "{" line); both in the branch's state.
       // vk[k]: the real branch of drawn branch k.
@@ -2552,6 +2689,11 @@ function render() {
       const n = tg.length;
       const st = k => stateOf(b, vk[k]);
       let limit = limitFor(b);
+      // teeth (S.teeth) stick out left of a function's curve: keep room for them, from the left edge of the arcs'
+      // area and from the curve of the block it is nested in (the nest step stays between them)
+      if (b.kind === 'scope' && S.teeth !== TEETH_NONE) limit += teethExtent();
+      // inward teeth of the class around it (S.classTeeth): keep the curves of its members clear of them
+      if (b.parent && b.parent.kind === 'class' && S.classTeeth && S.teeth !== TEETH_NONE) limit += teethExtent();
       const lefts = [];
       variant = (b.kind === 'scope' || b.kind === 'class') && S.scopeLine !== 'dots (same)' ? S.scopeLine : null;
       // Only classes with a single arc (not with a separate attribute arc, whose joint needs round arcs), and not
@@ -2622,6 +2764,8 @@ function render() {
         return g;
       };
       const pieces = []; // per branch, the pieces of its curve
+      // the outline (for the teeth): per drawn branch its pieces, per joint i (between branch i-1 and i) its counter arc
+      const outlineParts = [], outlineJoints = [];
       /*
        * Strokes branch k's curve (pieces, from yA to yB, with optional connectors [x0, x1, y] at top / bottom).
        * With parallel opening arcs: the further openings too, and each part in its own state (see b.detail):
@@ -2643,6 +2787,7 @@ function render() {
       };
       const strokeBranch0 = (k, P, yA, yB, topConn, botConn) => {
         pieces[k] = P;
+        outlineParts[k] = { P, yA, yB, topConn, botConn }; // the outline, for the teeth
         if (collectBg && (b.kind === 'class' || (b.kind === 'scope' && b.parent && b.parent.kind === 'class'))) classShapes.push({ b, k, P, yA, yB });
         const base = st(k);
         const opens = parallel ? (tg[k].opens || []) : [];
@@ -2702,6 +2847,8 @@ function render() {
           lefts.push(g.sh.left);
         });
         for (const [i, c] of joints) {
+          const a1 = Math.atan2(c.p1.y - c.cy, c.p1.x - c.cx), a3 = Math.atan2(c.p3.y - c.cy, c.p3.x - c.cx);
+          outlineJoints[i] = (cont, g) => g.arc(c.cx, c.cy, c.r, a1, a3, false);
           strokeStyle(jointStyle(st(i - 1), st(i)));
           ctx.beginPath();
           ctx.arc(c.cx, c.cy, c.r, Math.atan2(c.p1.y - c.cy, c.p1.x - c.cx), Math.atan2(c.p3.y - c.cy, c.p3.x - c.cx), false);
@@ -2725,6 +2872,8 @@ function render() {
         }
         for (let i = 1; i < n - 1; i++) {
           if (jointX[i] !== null) {
+            const x = jointX[i], ya = Y1[i - 1], yb = Y0[i], r = Math.min((yb - ya) / 2, lh / 2);
+            outlineJoints[i] = (cont, g) => { g.arc(x, ya + r, r, -Math.PI / 2, 0, false); g.lineTo(x + r, yb - r); g.arc(x, yb - r, r, 0, Math.PI / 2, false); };
             ncLine = ncDrawn(i - 1) && ncDrawn(i);
             counterFull(jointStyle(st(i - 1), st(i)), jointX[i], Y1[i - 1], Y0[i]);
             ncLine = false;
@@ -2742,6 +2891,39 @@ function render() {
           }
         }
       }
+      const wantTeeth = !collectBg && S.teeth !== TEETH_NONE;
+      const classTeeth = b.kind === 'class' && S.classTeeth && wantTeeth;
+      if ((b.kind === 'scope' && wantTeeth) || classTeeth) {
+        // the outline as runs: a branch continues the run of the one above if a counter arc joins them or they meet
+        // The connectors (to the code) at a run's open ends are part of it, so the teeth reach the code there too.
+        const runs = [];
+        let run = null, style = null, prevY = null, pendingBot = null;
+        const flush = () => {
+          if (run && pendingBot) { const [x0, x1, y] = pendingBot; run.ops.push((cont, g) => { g.lineTo(x0, y); g.lineTo(x1, y); }); run.x1 = Math.max(run.x1, x1); }
+          pendingBot = null;
+        };
+        outlineParts.forEach((g, k) => {
+          if (!g) return;
+          const joint = outlineJoints[k];
+          if (!run || (!joint && g.yA - prevY > 1)) {
+            flush();
+            run = { ops: [], y0: joint ? prevY : g.yA, y1: g.yB, x0: Infinity, x1: -Infinity };
+            runs.push(run);
+            if (g.topConn) { const [x0, x1, y] = g.topConn; run.ops.push((cont, c) => { c.moveTo(x1, y); c.lineTo(x0, y); }); run.x1 = Math.max(run.x1, x1); }
+          } else pendingBot = null; // continues the run on the same line: no connector out and back
+          if (joint) run.ops.push(joint);
+          run.ops.push((cont, c) => tracePieces(g.P, g.yA, g.yB, cont, c));
+          for (const p of g.P) if (!p.h) {
+            run.x0 = Math.min(run.x0, p.x !== undefined ? p.x : p.cx - p.r);
+            run.x1 = Math.max(run.x1, (p.x !== undefined ? p.x : p.cx) + lh / 2); // + room for a counter arc
+          }
+          run.y1 = prevY = g.yB;
+          pendingBot = g.botConn;
+          style = style === null || style === st(k) ? st(k) : 'def';
+        });
+        flush();
+        drawTeeth(runs, style, classTeeth);
+      }
       // per real branch: the leftmost x of its drawn parts (the nesting limit of blocks inside it)
       const realLefts = [];
       lefts.forEach((x, k) => { realLefts[vk[k]] = Math.min(realLefts[vk[k]] ?? Infinity, x); });
@@ -2754,6 +2936,7 @@ function render() {
       });
       radii.set(b, realRadii);
     }
+    hideLine = false;
     ctx.setLineDash([]);
     ctx.lineCap = 'butt';
     ctx.globalAlpha = 1;
