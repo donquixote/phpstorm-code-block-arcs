@@ -203,6 +203,11 @@ curves. Perceived weight is about the same either way (user: below acuity, width
 argument decided it. **Plugin (2026-11-29): SCOPE blocks (functions, methods, closures, classes) are drawn as a solid
 line, 1px (1.5px with the caret inside), the branch's color at 60% opacity** (`SCOPE_LINE`, `SCOPE_LINE_ACTIVE`,
 `SCOPE_ALPHA`, `Curve.line` in `CodeBlockArcsHighlighter`). Fixed, not configurable (user decision).
+**Radius limited by the parent (2026-12-12, prototype only, optional, default off):** user idea: a nested curve's
+radius is at most the radius of the parent branch it is in, so with properly indented code nested curves stay one
+indent right of their parent's instead of all reaching into the gutter. Prototype checkbox under "Curves" (`radiusLimit`);
+done as a nesting limit (`limit = max(limit, bx - parentRadius)`, parent radius = the largest arc radius of the
+parent branch's drawn curve, `radii` in `drawCurves`), so every shape (joints, hearts, open ends) follows.
 **Classes vs functions (2026-12-08, user decisions):** class arcs are fainter (`CLASS_ALPHA` 35% vs 60%; adapters
 mark classes with `ArcsBlock.asClass()`, `classLike`), same round curve. Tried in the prototype and rejected: corners
 of one line height with horizontal ends (also square / smaller radii; square: the arcs' curves were added to stand out

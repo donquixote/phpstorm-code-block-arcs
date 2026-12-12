@@ -934,6 +934,7 @@ const DEFAULTS = {
   curveDotGapActive: 1.5,
   padLeft: 1,
   nestStep: 3,
+  radiusLimit: false,
   tagGap: 2,
   // text
   greyExcluded: true,
@@ -988,6 +989,7 @@ const CONTROLS = [
     ['curveDotGapActive', '… for the caret\'s branch', 'range', 1, 8, 0.5],
     ['padLeft', 'Left padding', 'range', 0, 6, 1],
     ['nestStep', 'Nest step', 'range', 2, 10, 1],
+    ['radiusLimit', 'Radius of a nested curve at most its parent\'s (nested curves stay one indent right of the parent\'s)', 'check'],
     ['tagGap', 'Space before tag', 'range', 0, 8, 1],
   ]],
   ['Text', [
@@ -2175,6 +2177,7 @@ function render() {
   function drawCurves() {
     const targetX = l => Math.max(textX, textX + Math.max(0, indentOf(l)) * cw - curveShift) - S.tagGap;
     const leftmost = new Map();
+    const radii = new Map(); // per block, per real branch: the largest radius of its drawn curve (S.radiusLimit)
     let alternate = 0;
     let variant = null; // line style of function / method / class arcs (S.scopeLine), set per block
     let classMode = 'same as functions'; // how class arcs differ from function arcs (S.classLine), set per block
@@ -2397,7 +2400,7 @@ function render() {
       });
       const n = tg.length;
       const st = k => stateOf(b, vk[k]);
-      const limit = limitFor(b);
+      let limit = limitFor(b);
       const lefts = [];
       variant = (b.kind === 'scope' || b.kind === 'class') && S.scopeLine !== 'dots (same)' ? S.scopeLine : null;
       // Only classes with a single arc (not with a separate attribute arc, whose joint needs round arcs), and not
@@ -2432,6 +2435,16 @@ function render() {
       const bx = Math.min(...L0.filter((_, k) => k > 0 || !b.openStart).map(targetX),
                           ...L1.filter((_, k) => k < n - 2 || !b.openEnd).map(targetX),
                           ...(parallel ? tg.flatMap(t => (t.opens || []).map(o => targetX(o.line))) : []));
+      /*
+       * S.radiusLimit: a curve's radius is at most the radius of the parent branch it is in, so its vertical part
+       * stays as far right of its start as the parent's does: with properly indented code, nested curves stay one
+       * indent right of their parent's instead of all reaching into the gutter. Done as a nesting limit (a curve's
+       * radius is the room between its start and the limit), so every shape (joints, hearts, ...) follows.
+       */
+      if (S.radiusLimit && b.parent && radii.has(b.parent)) {
+        const R = radii.get(b.parent)[Math.min(branchAt(b.parent, b.start), radii.get(b.parent).length - 1)];
+        if (R > 0) limit = Math.max(limit, bx - R);
+      }
       // joint i, between branch i-1 and i: where there is vertical room ("}" and "else" on different lines)
       const split = i => i > 0 && i < n - 1 && Y0[i] - Y1[i - 1] > 1;
       // rightmost x for a counter arc: text start, minus the space, minus half the widest dot
@@ -2565,6 +2578,13 @@ function render() {
       const realLefts = [];
       lefts.forEach((x, k) => { realLefts[vk[k]] = Math.min(realLefts[vk[k]] ?? Infinity, x); });
       leftmost.set(b, realLefts);
+      const realRadii = [];
+      pieces.forEach((P, k) => {
+        if (!P) return;
+        const r = Math.max(0, ...P.filter(p => !p.h && p.x === undefined).map(p => p.r));
+        realRadii[vk[k]] = Math.max(realRadii[vk[k]] ?? 0, r);
+      });
+      radii.set(b, realRadii);
     }
     ctx.setLineDash([]);
     ctx.lineCap = 'butt';
