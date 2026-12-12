@@ -887,6 +887,125 @@ export class OrderList {
   }
 }
 `,
+  'JavaScript: nested closures': `// Closures inside closures: callbacks, functions returning functions, a module wrapped in a function,
+// event handlers, promise chains. With loops, ifs and try / catch between them.
+
+export function createStore(reducer, initialState) {
+  let state = initialState;
+  const listeners = [];
+
+  function dispatch(action) {
+    state = reducer(state, action);
+    listeners.forEach(listener => {
+      try {
+        listener(state);
+      } catch (error) {
+        console.error('listener failed', error);
+      }
+    });
+  }
+
+  function subscribe(listener) {
+    listeners.push(listener);
+    return function unsubscribe() {
+      const index = listeners.indexOf(listener);
+      if (index >= 0) {
+        listeners.splice(index, 1);
+      }
+    };
+  }
+
+  return { dispatch, subscribe, getState: () => state };
+}
+
+export function debounce(fn, delay) {
+  let timer = null;
+  return (...args) => {
+    if (timer) {
+      clearTimeout(timer);
+    }
+    timer = setTimeout(() => {
+      timer = null;
+      fn(...args);
+    }, delay);
+  };
+}
+
+const counter = (function () {
+  let count = 0;
+
+  function step(by) {
+    return () => {
+      count += by;
+      return count;
+    };
+  }
+
+  return { up: step(1), down: step(-1) };
+})();
+
+export function bindSearch(input, api, render) {
+  const search = debounce(query => {
+    if (!query) {
+      render([]);
+      return;
+    }
+    api.find(query)
+      .then(results => {
+        const groups = {};
+        results.forEach(result => {
+          const key = result.type;
+          if (!groups[key]) {
+            groups[key] = [];
+          }
+          groups[key].push(result);
+        });
+        return groups;
+      })
+      .then(groups => {
+        render(Object.keys(groups).map(key => {
+          return { title: key, items: groups[key].sort((a, b) => {
+            return a.rank - b.rank;
+          }) };
+        }));
+      })
+      .catch(error => {
+        render([]);
+        console.error(error);
+      });
+  }, 300);
+
+  input.addEventListener('input', event => {
+    search(event.target.value.trim());
+  });
+}
+
+export class Poller {
+  constructor(load, interval) {
+    this.load = load;
+    this.interval = interval;
+  }
+
+  start(onData) {
+    const tick = async () => {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          onData(await this.load());
+          break;
+        } catch (error) {
+          await new Promise(resolve => {
+            setTimeout(() => {
+              resolve();
+            }, 1000 * attempt);
+          });
+        }
+      }
+      this.timer = setTimeout(tick, this.interval);
+    };
+    tick();
+  }
+}
+`,
 };
 // Samples whose name starts with "Twig" are parsed as Twig templates, "JavaScript" as JavaScript / TypeScript, the
 // others as PHP.

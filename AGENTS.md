@@ -548,6 +548,8 @@ Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi
   and "Twig: missing tags". Samples whose name starts with "JavaScript" (under "JavaScript") use `tokenizeJs` and the
   PHP parser with the flag `JS` set (mimicking `JsBlocks`: arrow functions and methods via `jsFunction`, identifiers
   as variables, `!a.b` negated, no braced-namespace rule; no regex literals, no destructuring assignments).
+  Sample "JavaScript: nested closures" (2026-12-12): callbacks in callbacks, functions returning functions, a
+  module wrapped in a function, promise chains, up to five levels.
   Samples "JavaScript: nested classes" (class as static field, class in a method, mixin) and setting
   "Class arcs (vs functions)" / "Class arcs: opacity" (defaults = the plugin's), the class background (`paintClassBackgrounds`,
   `findDocs`; color "Class background" per theme, setting "Class background"). Color settings show a hex field.
