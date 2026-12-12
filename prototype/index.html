@@ -1012,6 +1012,13 @@ export class Poller {
 const isTwig = name => name.startsWith('Twig');
 const isJs = name => name.startsWith('JavaScript');
 const langOf = name => isTwig(name) ? 'Twig' : isJs(name) ? 'JavaScript' : 'PHP';
+const glowCanvases = []; // the glow pass's layer canvas, reused
+function glowCanvas(i, w, h) {
+  const c = glowCanvases[i] || (glowCanvases[i] = document.createElement('canvas'));
+  if (c.width < w || c.height < h) { c.width = Math.max(c.width, w); c.height = Math.max(c.height, h); }
+  return c;
+}
+let glowPass = false; // a drawCurves() run that only paints the glow of function arcs (S.scopeGlow), before the text
 let collectBg = false, classShapes = []; // class background: shapes recorded by a drawCurves() run that draws nothing
 let JS = false; // the current sample is JavaScript / TypeScript (parse() then mimics JsBlocks)
 
@@ -1021,15 +1028,17 @@ let JS = false; // the current sample is JavaScript / TypeScript (parse() then m
 // meet, so that both arrive at 45° and together form a right angle (a heart turned sideways), short of the code.
 const HEART = 'own arcs meeting at 90° (heart)';
 
+// Glow of function arcs (S.scopeGlow): in the arc's color (its state), or in the class background color (opaque at
+// the arc, never changes with the caret; not for methods when class backgrounds are on: the class tint is around them)
 // Non-conditional blocks and parts (S.nonCond): loops (not a for ... else's else), the outer block of a switch /
 // match (not its cases / arms), try and finally (not catch), Twig's other blocks (block, embed, set, ...). Drawn as
-// a round arc like the others, but as a solid line thinner than function arcs (S.ncWidth).
+// a round arc like the others, but as a solid line thinner than function arcs (S.ncWidth) and without the glow.
 const NC_DOTS = 'dots (as conditional)', NC_THIN = 'thin solid line';
-
 // Teeth of function arcs (S.teeth): dots along the outer (left) side of the arc, at S.teethOffset from it: as a
 // parallel dotted line, as short rays pointing outward, or as triangles (like a shark's). Room for them is reserved
 // (teethExtent).
 const TEETH_NONE = 'none', TEETH_DOTS = 'dots', TEETH_RAYS = 'rays', TEETH_FADING = 'rays, fading', TEETH_TRIANGLES = 'triangles';
+const GLOW_NONE = 'none', GLOW_ARC = 'arc color', GLOW_BG = 'class background color';
 const DEFAULTS = {
   theme: 'light',
   zoom: 1,
@@ -1067,6 +1076,10 @@ const DEFAULTS = {
   teethBase: 3,
   teethJaw: true,
   classTeeth: false,
+  scopeGlow: 'none',
+  glowWidth: 1,
+  glowAlpha: 0.25,
+  glowFade: 'soft (squared)',
   // curves
   curveWidth: 1.5,
   curveWidthActive: 2.5,
@@ -1123,6 +1136,10 @@ const CONTROLS = [
     ['teethJaw', 'Teeth (triangles): bases touch and replace the arc line', 'check'],
     ['teethBase', 'Teeth (triangles, not replacing the line): base width (px)', 'range', 1, 10, 0.5],
     ['classTeeth', 'Class arcs: the same teeth, pointing inward (right)', 'check'],
+    ['scopeGlow', 'Function arcs: glow on the outside (left)', 'select', [GLOW_NONE, GLOW_ARC, GLOW_BG]],
+    ['glowFade', 'Glow: fade', 'select', ['soft (squared)', 'S-curve (cosine)']],
+    ['glowWidth', 'Glow: width (line heights)', 'select', [1, 1.5, 2]],
+    ['glowAlpha', 'Glow (arc color): opacity next to the arc', 'range', 0.05, 0.6, 0.01],
     ['classLine', 'Class arcs (vs functions)', 'select', ['same as functions', 'corner radius = line height', 'dashes', 'double line']],
     ['classAlpha', 'Class arcs: opacity', 'range', 0.1, 1, 0.05],
     ['classColorMode', 'Class arcs: color', 'select', ['state colors', 'own color when not active', 'own color always']],
@@ -1176,6 +1193,8 @@ function load() {
     const saved = JSON.parse(localStorage.getItem(STORE + '.settings'));
     if (saved) {
       const s = deepMerge(structuredClone(DEFAULTS), saved);
+      if (![GLOW_NONE, GLOW_ARC, GLOW_BG].includes(s.scopeGlow)) s.scopeGlow = GLOW_ARC; // the old linear / soft fade
+      if (![1, 1.5, 2].includes(+s.glowWidth)) s.glowWidth = 1; // the old free width
       if (s.crown) { // renamed: crown -> teeth
         s.teeth = s.crown === 'rays' ? TEETH_RAYS : s.crown === 'dotted line' ? TEETH_DOTS : TEETH_NONE;
         for (const k of ['Offset', 'Spacing', 'Dot', 'Ray']) if (s['crown' + k] !== undefined) s['teeth' + k] = s['crown' + k];
@@ -2244,6 +2263,8 @@ function render() {
   if (S.matched && matched) for (const [a, b] of matched.hl) spanBg(a, b, C.matched);
   if (S.highlightCond) for (const [a, b] of condMarks) spanBg(a, b, C.cond);
 
+  if (S.scopeGlow !== 'none') { if (refit) shifted(paintGlow); else paintGlow(); }
+
   // ---- text
   const kinds = new Array(text.length).fill('text');
   for (const x of tokens) for (let i = x.a; i < x.b; i++) kinds[i] = x.t;
@@ -2262,6 +2283,9 @@ function render() {
   }
 
   if (!refit) drawCurves();
+
+  // Glow of function arcs: a drawCurves() run in which only strokeBranch paints (the glow of scope blocks).
+  function paintGlow() { glowPass = true; drawCurves(); glowPass = false; }
 
   /*
    * Class background: a faint tint inside each class arc, from the middle of the class line to the middle of its
@@ -2385,7 +2409,7 @@ function render() {
       if (classMode === 'dashes') { ctx.lineCap = 'butt'; ctx.setLineDash([5, 3]); }
     };
     function stroke() {
-      if (hideLine) return;
+      if (glowPass || hideLine) return;
       ctx.stroke();
       if (alternate) { // taken if reached: every other dot in the "no caret" color and size
         const saved = [ctx.strokeStyle, ctx.lineWidth];
@@ -2410,8 +2434,16 @@ function render() {
       }
     };
     /*
-     * The outline of a function arc (for the teeth): runs, each the drawn branches with the counter arcs between them
-     * (a new run where two branches are not connected), traced into a path-like context by tracePieces.
+     * Glow on the outside (left) of a function arc's drawn part (pieces P from yA to yB): the opacity falls from
+     * S.glowAlpha (arc color; class background color: 1) at the curve to 0 at S.glowWidth line heights (S.glowFade):
+     * soft (squared; a linear fade looked worse) or an S-curve (half a cosine wave: flat at the arc, drops in the
+     * middle, flat again at the outer end). Painted as strokes of
+     * growing width along the curve, clipped to the outside: the region right of the curve (closed far to the right)
+     * is cut away. Widest stroke first; each narrower one adds just enough opacity (alpha composed over what is
+     * there) that every 1px band ends at its target opacity. Butt caps: at the ends the glow stops where the arc
+     * meets its connector. One glow per block along its whole outline (runs: the drawn branches with the counter arcs
+     * between them, so the concave side of a counter arc glows too and there is no seam at a joint; a new run where
+     * two branches are not connected).
      */
     const xOn = (p, y) => p.x !== undefined ? p.x : p.cx - Math.sqrt(Math.max(0, p.r * p.r - (y - p.cy) ** 2));
     const tracePieces = (P, ya, yb, cont, c) => {
@@ -2426,11 +2458,19 @@ function render() {
       }
       return started;
     };
+    // runs: [{ ops: [(cont, c) => adds to c's path (cont: continue the current subpath)], y0, y1, x0, x1 (bounds) }]
+    // closeRight: x at which each run is closed (for the clip), else null
+    const traceRuns = (runs, closeRight, c) => {
+      for (const r of runs) {
+        r.ops.forEach((op, j) => op(j > 0, c));
+        if (closeRight !== null) { c.lineTo(closeRight, r.y1); c.lineTo(closeRight, r.y0); c.closePath(); }
+      }
+    };
     /*
-     * Teeth (S.teeth): the outline (runs) flattened into polylines, walked at S.teethSpacing; at each
+     * Teeth (S.teeth): the outline (runs, as for the glow) flattened into polylines, walked at S.teethSpacing; at each
      * step a dot (or a ray) on the outer side, at S.teethOffset from the curve. Outer = left of the direction of
      * travel (the outline runs from the top connector down to the bottom one), so on a counter arc it is its concave
-     * side. In the arc's state color, at the opacity of function arcs.
+     * side, like the glow. In the arc's state color, at the opacity of function arcs.
      */
     const flattenRuns = runs => {
       const lines = [];
@@ -2517,6 +2557,78 @@ function render() {
       }
       if (tri) ctx.fill(triangles);
       ctx.restore();
+    };
+    // The glow pass collects the glows (drawGlow) and paints them together at its end (paintGlows).
+    const glows = [];
+    const drawGlow = (runs, style) => {
+      if (runs.length) glows.push({ runs, color: S.scopeGlow === GLOW_BG ? C.classBg : arcColor(style) });
+    };
+    /*
+     * Overlapping glows (e.g. the end of one method and the start of the next, with a wide glow) combine by their
+     * maximum, not by adding up: on a separate layer, band by band (widest first), each glow's stroke (clipped to
+     * its outside) first erases the layer and then paints the band's opacity, so a pixel ends with the opacity of
+     * the narrowest band over it, i.e. the nearest arc.
+     * Glows are grouped into clusters whose vertical extents (glow included) overlap; each cluster gets a layer
+     * covering its bounding box (device pixels), drawn onto the editor at the end.
+     */
+    const paintGlows = () => {
+      const bg = S.scopeGlow === GLOW_BG;
+      const W = S.glowWidth * lh, A = bg ? 1 : S.glowAlpha;
+      if (!(W > 0.5) || !glows.length) return;
+      const scurve = S.glowFade === 'S-curve (cosine)';
+      const target = d => {
+        const t = Math.min(1, d / W);
+        return A * (scurve ? (1 + Math.cos(Math.PI * t)) / 2 : (1 - t) * (1 - t));
+      };
+      const m = ctx.getTransform();
+      for (const g of glows) {
+        g.y0 = Math.min(...g.runs.map(r => r.y0)) - W; g.y1 = Math.max(...g.runs.map(r => r.y1)) + W;
+      }
+      glows.sort((p, q) => p.y0 - q.y0);
+      let cluster = [], cy1 = -Infinity;
+      for (const g of glows) {
+        if (cluster.length && g.y0 > cy1) { paintCluster(cluster, m, W, target); cluster = []; }
+        cluster.push(g); cy1 = Math.max(cy1, g.y1);
+      }
+      paintCluster(cluster, m, W, target);
+    };
+    const paintCluster = (glows, m, W, target) => {
+      let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+      for (const g of glows) for (const r of g.runs) {
+        for (const [x, y] of [[r.x0 - W, r.y0 - W], [r.x1 + W, r.y1 + W]]) {
+          const q = m.transformPoint({ x, y });
+          bx0 = Math.min(bx0, q.x); by0 = Math.min(by0, q.y); bx1 = Math.max(bx1, q.x); by1 = Math.max(by1, q.y);
+        }
+      }
+      bx0 = Math.max(0, Math.floor(bx0)); by0 = Math.max(0, Math.floor(by0));
+      bx1 = Math.min(canvas.width, Math.ceil(bx1)); by1 = Math.min(canvas.height, Math.ceil(by1));
+      const w = bx1 - bx0, h = by1 - by0;
+      if (w <= 0 || h <= 0) return;
+      const layer = glowCanvas(0, w, h), lc = layer.getContext('2d');
+      lc.setTransform(1, 0, 0, 1, 0, 0); lc.globalCompositeOperation = 'source-over'; lc.clearRect(0, 0, w, h);
+      lc.setTransform(m.a, m.b, m.c, m.d, m.e - bx0, m.f - by0);
+      lc.setLineDash([]); lc.lineCap = 'butt'; lc.lineJoin = 'round';
+      // bands of about 1.5px (8 bands showed as rings at 1.5 line heights)
+      const N = Math.max(8, Math.ceil(W / 1.5));
+      // per glow, built once: its clip (the cluster's box minus the region right of its curve) and its outline
+      const inv = m.inverse(), u0 = inv.transformPoint({ x: bx0, y: by0 }), u1 = inv.transformPoint({ x: bx1, y: by1 });
+      const ux0 = Math.min(u0.x, u1.x) - 1, uy0 = Math.min(u0.y, u1.y) - 1, ux1 = Math.max(u0.x, u1.x) + 1, uy1 = Math.max(u0.y, u1.y) + 1;
+      for (const g of glows) {
+        g.clip = new Path2D(); g.clip.rect(ux0, uy0, ux1 - ux0, uy1 - uy0); traceRuns(g.runs, ux1, g.clip);
+        g.path = new Path2D(); traceRuns(g.runs, null, g.path);
+      }
+      for (let i = N; i >= 1; i--) {
+        const o = target((i - 1) * W / N); // at the band's inner edge: the band next to the arc gets the full opacity
+        lc.lineWidth = 2 * i * W / N;
+        for (const g of glows) {
+          lc.save();
+          lc.clip(g.clip, 'evenodd');
+          lc.globalCompositeOperation = 'destination-out'; lc.globalAlpha = 1; lc.strokeStyle = '#000'; lc.stroke(g.path);
+          lc.globalCompositeOperation = 'source-over'; lc.globalAlpha = o; lc.strokeStyle = g.color; lc.stroke(g.path);
+          lc.restore();
+        }
+      }
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.drawImage(layer, 0, 0, w, h, bx0, by0, w, h); ctx.restore();
     };
     const hstroke = (x0, x1, y) => { if (x1 > x0 + 0.5) { ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); stroke(); } };
     const shape = (tx, y0, y1, limit) => {
@@ -2764,7 +2876,7 @@ function render() {
         return g;
       };
       const pieces = []; // per branch, the pieces of its curve
-      // the outline (for the teeth): per drawn branch its pieces, per joint i (between branch i-1 and i) its counter arc
+      // glow pass (S.scopeGlow): per drawn branch its pieces, per joint i (between branch i-1 and i) its counter arc
       const outlineParts = [], outlineJoints = [];
       /*
        * Strokes branch k's curve (pieces, from yA to yB, with optional connectors [x0, x1, y] at top / bottom).
@@ -2787,7 +2899,8 @@ function render() {
       };
       const strokeBranch0 = (k, P, yA, yB, topConn, botConn) => {
         pieces[k] = P;
-        outlineParts[k] = { P, yA, yB, topConn, botConn }; // the outline, for the teeth
+        outlineParts[k] = { P, yA, yB, topConn, botConn }; // the outline, for the glow and the teeth
+        if (glowPass) return;
         if (collectBg && (b.kind === 'class' || (b.kind === 'scope' && b.parent && b.parent.kind === 'class'))) classShapes.push({ b, k, P, yA, yB });
         const base = st(k);
         const opens = parallel ? (tg[k].opens || []) : [];
@@ -2849,6 +2962,7 @@ function render() {
         for (const [i, c] of joints) {
           const a1 = Math.atan2(c.p1.y - c.cy, c.p1.x - c.cx), a3 = Math.atan2(c.p3.y - c.cy, c.p3.x - c.cx);
           outlineJoints[i] = (cont, g) => g.arc(c.cx, c.cy, c.r, a1, a3, false);
+          if (glowPass) continue;
           strokeStyle(jointStyle(st(i - 1), st(i)));
           ctx.beginPath();
           ctx.arc(c.cx, c.cy, c.r, Math.atan2(c.p1.y - c.cy, c.p1.x - c.cx), Math.atan2(c.p3.y - c.cy, c.p3.x - c.cx), false);
@@ -2874,6 +2988,8 @@ function render() {
           if (jointX[i] !== null) {
             const x = jointX[i], ya = Y1[i - 1], yb = Y0[i], r = Math.min((yb - ya) / 2, lh / 2);
             outlineJoints[i] = (cont, g) => { g.arc(x, ya + r, r, -Math.PI / 2, 0, false); g.lineTo(x + r, yb - r); g.arc(x, yb - r, r, 0, Math.PI / 2, false); };
+          }
+          if (jointX[i] !== null && !glowPass) {
             ncLine = ncDrawn(i - 1) && ncDrawn(i);
             counterFull(jointStyle(st(i - 1), st(i)), jointX[i], Y1[i - 1], Y0[i]);
             ncLine = false;
@@ -2891,11 +3007,13 @@ function render() {
           }
         }
       }
-      const wantTeeth = !collectBg && S.teeth !== TEETH_NONE;
+      const method = b.parent && b.parent.kind === 'class';
+      const wantGlow = glowPass && !(S.scopeGlow === GLOW_BG && S.classBg && method);
+      const wantTeeth = !glowPass && !collectBg && S.teeth !== TEETH_NONE;
       const classTeeth = b.kind === 'class' && S.classTeeth && wantTeeth;
-      if ((b.kind === 'scope' && wantTeeth) || classTeeth) {
+      if ((b.kind === 'scope' && (wantGlow || wantTeeth)) || classTeeth) {
         // the outline as runs: a branch continues the run of the one above if a counter arc joins them or they meet
-        // The connectors (to the code) at a run's open ends are part of it, so the teeth reach the code there too.
+        // The connectors (to the code) at a run's open ends are part of it, so the glow reaches the code there too.
         const runs = [];
         let run = null, style = null, prevY = null, pendingBot = null;
         const flush = () => {
@@ -2922,7 +3040,8 @@ function render() {
           style = style === null || style === st(k) ? st(k) : 'def';
         });
         flush();
-        drawTeeth(runs, style, classTeeth);
+        if (b.kind === 'scope' && wantGlow) drawGlow(runs, style);
+        else drawTeeth(runs, style, classTeeth);
       }
       // per real branch: the leftmost x of its drawn parts (the nesting limit of blocks inside it)
       const realLefts = [];
@@ -2937,6 +3056,7 @@ function render() {
       radii.set(b, realRadii);
     }
     hideLine = false;
+    if (glowPass) paintGlows();
     ctx.setLineDash([]);
     ctx.lineCap = 'butt';
     ctx.globalAlpha = 1;
@@ -2968,6 +3088,7 @@ function render() {
     ctx.restore();
   };
   if (S.classBg) gutterPart(paintClassBackgrounds);
+  if (S.scopeGlow !== 'none') gutterPart(paintGlow);
   // ---- gutter: line numbers, fold arrows
   ctx.textAlign = 'right';
   ctx.font = `${Math.max(9, S.fontSize - 1)}px "JetBrains Mono", ui-monospace, monospace`;

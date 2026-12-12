@@ -208,11 +208,30 @@ curves. Perceived weight is about the same either way (user: below acuity, width
 argument decided it. **Plugin (2026-11-29): SCOPE blocks (functions, methods, closures, classes) are drawn as a solid
 line, 1px (1.5px with the caret inside), the branch's color at 60% opacity** (`SCOPE_LINE`, `SCOPE_LINE_ACTIVE`,
 `SCOPE_ALPHA`, `Curve.line` in `CodeBlockArcsHighlighter`). Fixed, not configurable (user decision).
+**Glow (2026-12-12, prototype only, not decided):** the user wants try / finally to look like ordinary code
+(idea: a straight bracket instead of a bulge, like option "C"), which would clash with function arcs; so function arcs
+may get a glow on their outside (left): setting "Function arcs: glow on the outside (left)": `none` (default), `arc
+color` (the branch's color, so it changes with the caret; opacity next to the arc default 0.25) or `class background
+color` (opaque at the arc, never changes with the caret; methods get none while class backgrounds are on, the class
+tint is already around them). Setting "Glow: fade": `soft (squared)` (default; opacity × (1 − d/width)², user: clearly
+better than linear, which was removed) or `S-curve (cosine)` ((1 + cos(π·d/width)) / 2: flat at the arc, so the
+class-background glow really has the class background's intensity next to the arc; user request); width 1, 1.5 or 2
+line heights (setting "Glow: width", default 1). Overlapping glows (wide glows between two methods) combine by their
+maximum, not by adding up (that made a saturated block between methods): `paintGlows` collects the glows of a pass,
+groups them into clusters that overlap vertically and paints each cluster on an offscreen layer, band by band (widest
+first, bands of ~1.5px; 8 bands showed as rings), where each glow's band stroke first erases the layer and then paints
+the band's opacity. Slow in the headless test browser (software rendering): ~75 ms per render at 1 line height, ~150 ms
+at 2 (3-4 ms without glow); the prototype paints the whole document, not just the visible lines. A plugin version
+would paint only the visible part.
+`drawGlow` in `drawCurves` (strokes of growing width, clipped to the left of the curve), painted before the text in a
+`glowPass` run; one glow per block along its whole outline, counter arcs included (their concave left side glows too,
+no seam at a joint) and the connectors at the outline's open ends (the glow reaches the code there). The try arc is unchanged for now (user). With a glow, a function gets no teeth (`drawGlow` instead of
+`drawTeeth`).
 **Non-conditional blocks and parts (2026-12-12, prototype only, not decided):** user: any block or part that is not
 conditional gets a thin solid line: loops (`foreach` "not strictly conditional"; not the `else` of Twig's
 `for ... else`), the outer block of switch / match (not the case groups / arms), try and finally (not catch), Twig's
 other blocks (`block`, `embed`, ...). Same round curves as everything else (user: no bracket; tried a straight
-bracket, rejected); told apart from function arcs by being thinner and fainter. Prototype setting section
+bracket, rejected); told apart from function arcs by being thinner, fainter and having no glow. Prototype setting section
 "Non-conditional blocks and parts": `dots (as conditional)` or `thin solid line` (default), width 0.75px (1px with the
 caret inside; function arcs 1 / 1.5px), opacity 40% (`ncAlpha`; function arcs 60%; user asked for less intense:
 opacity rather than an even thinner width, see "Width vs opacity" above); a counter arc between two
