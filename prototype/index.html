@@ -1021,6 +1021,11 @@ let JS = false; // the current sample is JavaScript / TypeScript (parse() then m
 // meet, so that both arrive at 45° and together form a right angle (a heart turned sideways), short of the code.
 const HEART = 'own arcs meeting at 90° (heart)';
 
+// Non-conditional blocks and parts (S.nonCond): loops (not a for ... else's else), the outer block of a switch /
+// match (not its cases / arms), try and finally (not catch), Twig's other blocks (block, embed, set, ...). Drawn as
+// a round arc like the others, but as a solid line thinner than function arcs (S.ncWidth).
+const NC_DOTS = 'dots (as conditional)', NC_THIN = 'thin solid line';
+
 const DEFAULTS = {
   theme: 'light',
   zoom: 1,
@@ -1046,6 +1051,10 @@ const DEFAULTS = {
   scopeDot: 1,
   scopeDotActive: 1.5,
   scopeAlpha: 0.6,
+  nonCond: NC_THIN,
+  ncWidth: 0.75,
+  ncWidthActive: 1,
+  ncAlpha: 0.4,
   // curves
   curveWidth: 1.5,
   curveWidthActive: 2.5,
@@ -1101,6 +1110,12 @@ const CONTROLS = [
     ['classBg', 'Class background (inside the arc)', 'check'],
     ['classBgCodeCut', 'Class background: code on the class / method lines keeps the regular background', 'check'],
   ]],
+  ['Non-conditional blocks and parts', [
+    ['nonCond', 'Loops, switch / match (not the cases / arms), try and finally (not catch)', 'select', [NC_DOTS, NC_THIN]],
+    ['ncWidth', 'Thin solid line: width', 'range', 0.25, 2.5, 0.25],
+    ['ncWidthActive', '… with the caret inside', 'range', 0.25, 3, 0.25],
+    ['ncAlpha', 'Thin solid line: opacity', 'range', 0.1, 1, 0.05],
+  ]],
   ['Curves', [
     ['curveWidth', 'Dot size', 'range', 1, 4, 0.5],
     ['curveWidthActive', '… for the caret\'s branch', 'range', 1, 4, 0.5],
@@ -1139,7 +1154,11 @@ let S = load();
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORE + '.settings'));
-    if (saved) return deepMerge(structuredClone(DEFAULTS), saved);
+    if (saved) {
+      const s = deepMerge(structuredClone(DEFAULTS), saved);
+      if (![NC_DOTS, NC_THIN].includes(s.nonCond)) s.nonCond = NC_THIN; // the old round / straight variants
+      return s;
+    }
   } catch (e) { /* ignore */ }
   return structuredClone(DEFAULTS);
 }
@@ -2309,6 +2328,7 @@ function render() {
     let variant = null; // line style of function / method / class arcs (S.scopeLine), set per block
     let classMode = 'same as functions'; // how class arcs differ from function arcs (S.classLine), set per block
     let isClass = false; // class arcs are fainter (S.classAlpha), set per block
+    let ncLine = false; // non-conditional branch (S.nonCond): thinner solid line, set per branch
     const arcColor = style => style === 'inf' ? C.act : style === 'unr' ? T.grey : C[style];
     const strokeStyle = style => {
       alternate = 0;
@@ -2327,6 +2347,10 @@ function render() {
       else if (variant === 'thin solid') { ctx.lineCap = 'butt'; ctx.setLineDash([]); ctx.globalAlpha = S.scopeAlpha; }
       else if (variant === 'sparse dots') ctx.setLineDash([0, 2 * period]);
       else if (variant === 'faint dots') ctx.globalAlpha = S.scopeAlpha;
+      if (ncLine) {
+        ctx.lineCap = 'butt'; ctx.setLineDash([]); alternate = 0;
+        ctx.lineWidth = big ? S.ncWidthActive : S.ncWidth; ctx.globalAlpha = S.ncAlpha;
+      }
       if (isClass) {
         ctx.globalAlpha = S.classAlpha;
         // own color: always, or only where it would be blue (no caret in the class)
@@ -2604,7 +2628,20 @@ function render() {
        * opening 0 = the top quarter, then segment j from opening j's join to opening j+1's, the last segment down
        * to the closing.
        */
+      // Non-conditional branch (S.nonCond): round like the others, a thinner solid line than function arcs.
+      const nonCond = br => {
+        if (b.kind === 'loop') return br === 0;
+        if (b.kind === 'switch' || b.kind === 'match') return true;
+        if (b.kind === 'other') return b.always ? !!b.always[br] : true;
+        return false;
+      };
+      const ncDrawn = k => S.nonCond === NC_THIN && nonCond(vk[k]);
       const strokeBranch = (k, P, yA, yB, topConn, botConn) => {
+        ncLine = ncDrawn(k);
+        strokeBranch0(k, P, yA, yB, topConn, botConn);
+        ncLine = false;
+      };
+      const strokeBranch0 = (k, P, yA, yB, topConn, botConn) => {
         pieces[k] = P;
         if (collectBg && (b.kind === 'class' || (b.kind === 'scope' && b.parent && b.parent.kind === 'class'))) classShapes.push({ b, k, P, yA, yB });
         const base = st(k);
@@ -2687,7 +2724,11 @@ function render() {
           lefts.push(sh.left);
         }
         for (let i = 1; i < n - 1; i++) {
-          if (jointX[i] !== null) counterFull(jointStyle(st(i - 1), st(i)), jointX[i], Y1[i - 1], Y0[i]);
+          if (jointX[i] !== null) {
+            ncLine = ncDrawn(i - 1) && ncDrawn(i);
+            counterFull(jointStyle(st(i - 1), st(i)), jointX[i], Y1[i - 1], Y0[i]);
+            ncLine = false;
+          }
         }
       } else {
         for (let k = 0; k + 1 < n; k++) {

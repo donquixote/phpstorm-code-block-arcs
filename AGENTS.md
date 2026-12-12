@@ -208,6 +208,15 @@ curves. Perceived weight is about the same either way (user: below acuity, width
 argument decided it. **Plugin (2026-11-29): SCOPE blocks (functions, methods, closures, classes) are drawn as a solid
 line, 1px (1.5px with the caret inside), the branch's color at 60% opacity** (`SCOPE_LINE`, `SCOPE_LINE_ACTIVE`,
 `SCOPE_ALPHA`, `Curve.line` in `CodeBlockArcsHighlighter`). Fixed, not configurable (user decision).
+**Non-conditional blocks and parts (2026-12-12, prototype only, not decided):** user: any block or part that is not
+conditional gets a thin solid line: loops (`foreach` "not strictly conditional"; not the `else` of Twig's
+`for ... else`), the outer block of switch / match (not the case groups / arms), try and finally (not catch), Twig's
+other blocks (`block`, `embed`, ...). Same round curves as everything else (user: no bracket; tried a straight
+bracket, rejected); told apart from function arcs by being thinner and fainter. Prototype setting section
+"Non-conditional blocks and parts": `dots (as conditional)` or `thin solid line` (default), width 0.75px (1px with the
+caret inside; function arcs 1 / 1.5px), opacity 40% (`ncAlpha`; function arcs 60%; user asked for less intense:
+opacity rather than an even thinner width, see "Width vs opacity" above); a counter arc between two
+non-conditional parts is thin solid too (try → catch stays dotted). Code: `nonCond`, `ncLine` in `drawCurves`.
 **Radius limited by the parent (2026-12-12, prototype only, optional, default off):** user idea: a nested curve's
 radius is at most the radius of the parent branch it is in, so with properly indented code nested curves stay one
 indent right of their parent's instead of all reaching into the gutter. Prototype checkbox under "Curves" (`radiusLimit`);
