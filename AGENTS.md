@@ -60,8 +60,9 @@ The same visualization as Twig Arcs, for other languages, starting with PHP:
    decision 2026-12-12; red means "the alternative to what runs here", and a nested block is no alternative, just
    unreachable; low opacity was tried as well). Only in the prototype so far (state `'unr'`); the plugin still draws
    them all red (origin: Twig Arcs' inference commit `3b15fcc`, never a user decision).
-   **try/catch/finally** (user decisions): nothing is excluded. Caret in `try`: catches blue (default). Caret in a
-   `catch`: that catch *and the try* are green, other catches blue. Caret in `finally`: the try green too (the user
+   **try/catch/finally** (user decisions): caret in `try`: catches blue (default). Caret in a
+   `catch`: that catch *and the try* are green, other catches **red** (excluded, content greyed; user decision
+   2026-12-12, so far only in the prototype; the plugin still shows them blue and excludes nothing). Caret in `finally`: the try green too (the user
    only specified catch; finally follows the same logic, "the try certainly ran"). **`finally` is green whenever the
    try is known to run**: caret in try / any catch / finally, or caret *after* the block when `certainlyReached`
    holds for it (its own branch is the caret's, or all enclosing blocks up to that one are certainly taken ifs; so a

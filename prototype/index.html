@@ -1938,6 +1938,9 @@ function render() {
     }
     const st = b.tags.slice(1).map((_, i) => i === br ? 'act' : i >= lo && i <= hi ? 'def' : 'exc');
     if (b.also && b.also[br] >= 0) st[b.also[br]] = 'act';
+    // caret in a catch: the other catches did not run (user decision 2026-12-12; before: blue). Catches = the
+    // branches of a try that don't always run (not the try, not finally).
+    if (b.kind === 'other' && b.also && b.always && !b.always[br]) b.always.forEach((on, i) => { if (!on && i !== br) st[i] = 'exc'; });
     states.set(b, st);
     if (b.kind === 'if') for (let i = 0; i <= br; i++) { const c = b.tags[i].cond; if (c) facts.push({ c, value: (i === br) !== c.neg, src: b }); }
   }
