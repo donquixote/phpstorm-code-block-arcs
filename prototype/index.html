@@ -1982,10 +1982,12 @@ function render() {
   if (S.inferCertain) {
     for (const b of blocks) { const st = states.get(b); if (!st) continue; const i = st.indexOf('inf'); if (i >= 0 && reached(b)) st[i] = 'act'; }
   }
-  // finally: active with the caret in the block, or after it if it was certainly reached on the way
+  // finally: active with the caret in the block, or after it if it was certainly reached on the way. Not after a
+  // declaration (function / class with an attribute arc): passing a declaration doesn't run it (like the plugin).
   for (const b of blocks) {
     if (!b.always || !b.always.includes(true)) continue;
-    if (!(active.has(b) || (b.ce < caret && reached(b)))) continue;
+    const declaration = b.kind === 'scope' || b.kind === 'class';
+    if (!(active.has(b) || (!declaration && b.ce < caret && reached(b)))) continue;
     const st = states.get(b) || b.tags.slice(1).map(() => 'def');
     b.always.forEach((on, i) => { if (on && st[i] !== 'exc') st[i] = 'act'; });
     states.set(b, st);
