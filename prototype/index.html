@@ -1922,7 +1922,8 @@ function render() {
   const rowY = l => l * lh + 4;
   const midY = l => rowY(l) + Math.floor(lh / 2);
 
-  // ---- branch states, like CodeBlockArcsHighlighter.branchStates: 'act' | 'exc' | 'inf' | 'def'
+  // ---- branch states, like CodeBlockArcsHighlighter.branchStates: 'act' | 'exc' | 'inf' | 'def', and 'unr': inside
+  // an excluded branch (unreachable), drawn in the grey of the greyed text (user decision 2026-12-12; before: red)
   const states = new Map();
   const active = new Map();
   const facts = [];
@@ -1967,7 +1968,8 @@ function render() {
   }
   for (const b of blocks) { // unreachable inside an excluded branch
     const p = b.parent;
-    if (p && states.has(p) && states.get(p)[branchAt(p, b.start)] === 'exc') states.set(b, b.tags.slice(1).map(() => 'exc'));
+    const ps = p && states.get(p) && states.get(p)[branchAt(p, b.start)];
+    if (ps === 'exc' || ps === 'unr') states.set(b, b.tags.slice(1).map(() => 'unr'));
   }
   // Whether the code always reaches b when it reaches the caret's line (like the plugin's certainlyReached).
   const reached = b => {
@@ -1989,7 +1991,7 @@ function render() {
     const declaration = b.kind === 'scope' || b.kind === 'class';
     if (!(active.has(b) || (!declaration && b.ce < caret && reached(b)))) continue;
     const st = states.get(b) || b.tags.slice(1).map(() => 'def');
-    b.always.forEach((on, i) => { if (on && st[i] !== 'exc') st[i] = 'act'; });
+    b.always.forEach((on, i) => { if (on && st[i] !== 'exc' && st[i] !== 'unr') st[i] = 'act'; });
     states.set(b, st);
   }
   // Caret's case group / arm with several openings: state per opening and per segment of the shared curve
@@ -2172,10 +2174,11 @@ function render() {
     let variant = null; // line style of function / method / class arcs (S.scopeLine), set per block
     let classMode = 'same as functions'; // how class arcs differ from function arcs (S.classLine), set per block
     let isClass = false; // class arcs are fainter (S.classAlpha), set per block
+    const arcColor = style => style === 'inf' ? C.act : style === 'unr' ? T.grey : C[style];
     const strokeStyle = style => {
       alternate = 0;
       ctx.globalAlpha = 1;
-      ctx.strokeStyle = style === 'inf' ? C.act : C[style];
+      ctx.strokeStyle = arcColor(style);
       const big = style === 'act' || style === 'inf';
       const thin = variant === 'thin dots' || variant === 'thin solid';
       const w = thin ? (big ? S.scopeDotActive : S.scopeDot) : big ? S.curveWidthActive : S.curveWidth;

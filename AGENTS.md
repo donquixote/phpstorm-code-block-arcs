@@ -56,7 +56,10 @@ The same visualization as Twig Arcs, for other languages, starting with PHP:
    branch `DOT_ACTIVE` 2.5px + `DOT_GAP_ACTIVE` 1.5px. Colors: `DEFAULT` blue = blocks without the caret,
    `ACTIVE` green = caret's branch, `OPPOSITE` red = excluded branches.
 2. **Greyed text**: content of excluded branches gets `EXCLUDED_TEXT` (falls back to `NOT_USED_ELEMENT_ATTRIBUTES`).
-   Blocks inside an excluded branch are unreachable: all red.
+   Blocks inside an excluded branch are unreachable: their arcs are grey (the greyed text's color), not red (user
+   decision 2026-12-12; red means "the alternative to what runs here", and a nested block is no alternative, just
+   unreachable; low opacity was tried as well). Only in the prototype so far (state `'unr'`); the plugin still draws
+   them all red (origin: Twig Arcs' inference commit `3b15fcc`, never a user decision).
    **try/catch/finally** (user decisions): nothing is excluded. Caret in `try`: catches blue (default). Caret in a
    `catch`: that catch *and the try* are green, other catches blue. Caret in `finally`: the try green too (the user
    only specified catch; finally follows the same logic, "the try certainly ran"). **`finally` is green whenever the
