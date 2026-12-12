@@ -6,7 +6,9 @@
 <style>
   :root { color-scheme: light; }
   body { font: 13px system-ui, sans-serif; margin: 0; display: flex; gap: 16px; padding: 16px; background: #eceef1; color: #222; }
-  #panel { width: 320px; flex: none; }
+  /* the controls scroll on their own, the editor stays in view */
+  #panel { width: 320px; flex: none; position: sticky; top: 16px; align-self: flex-start;
+    max-height: calc(100vh - 32px); overflow-y: auto; overscroll-behavior: contain; padding-right: 6px; }
   #panel h1 { font-size: 15px; margin: 0 0 8px; }
   fieldset { border: 1px solid #c9ccd2; border-radius: 6px; margin: 0 0 10px; padding: 6px 10px 8px; background: #fff; }
   legend { font-weight: 600; padding: 0 4px; }
