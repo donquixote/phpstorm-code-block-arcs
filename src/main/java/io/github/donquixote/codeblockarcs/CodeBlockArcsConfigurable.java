@@ -44,6 +44,10 @@ public final class CodeBlockArcsConfigurable implements Configurable {
     private JBRadioButton[] glow;
     private static final String[] GLOW_VALUES = {
             CodeBlockArcsSettings.GLOW_NONE, CodeBlockArcsSettings.GLOW_FUNCTIONS, CodeBlockArcsSettings.GLOW_METHODS};
+    /** In the order of {@link #TEETH_VALUES}. */
+    private JBRadioButton[] teeth;
+    private static final String[] TEETH_VALUES = {
+            CodeBlockArcsSettings.TEETH_NONE, CodeBlockArcsSettings.TEETH_FUNCTIONS, CodeBlockArcsSettings.TEETH_CLASSES};
     /** Language id -> checkbox. */
     private final Map<String, JBCheckBox> languages = new LinkedHashMap<>();
 
@@ -80,6 +84,18 @@ public final class CodeBlockArcsConfigurable implements Configurable {
                 radio(form, "Glow on functions and methods", "The same glow, also on methods."),
         };
         group(glow);
+
+        section(form, "Function Arcs: Teeth");
+        teeth = new JBRadioButton[]{
+                radio(form, "No teeth", "Function arcs are a thin line."),
+                radio(form, "Teeth on functions and methods",
+                        "Small triangles like a shark's teeth along the outside (left) of the arcs of functions, "
+                                + "methods and closures, instead of the line. In sharp curves they get shorter and "
+                                + "narrower."),
+                radio(form, "Teeth on functions, methods and classes",
+                        "The same teeth, also on class arcs, pointing inward (towards the methods)."),
+        };
+        group(teeth);
 
         // parameter lists, conditions and classes: PHP, JavaScript / TypeScript
         if (languages.containsKey("php") || languages.containsKey("javascript")) {
@@ -203,6 +219,9 @@ public final class CodeBlockArcsConfigurable implements Configurable {
         if (glow != null && !selected(glow, GLOW_VALUES).equals(settings.getGlow())) {
             return true;
         }
+        if (teeth != null && !selected(teeth, TEETH_VALUES).equals(settings.getTeeth())) {
+            return true;
+        }
         if (attributes != null && (casesJoined.isSelected() != settings.isCaseJoints()
                 || !selectedAttributes().equals(settings.getAttributes()))) {
             return true;
@@ -230,6 +249,9 @@ public final class CodeBlockArcsConfigurable implements Configurable {
         if (glow != null) {
             settings.setGlow(selected(glow, GLOW_VALUES));
         }
+        if (teeth != null) {
+            settings.setTeeth(selected(teeth, TEETH_VALUES));
+        }
         if (attributes != null) {
             settings.setCaseJoints(casesJoined.isSelected());
             settings.setAttributes(selectedAttributes());
@@ -253,6 +275,9 @@ public final class CodeBlockArcsConfigurable implements Configurable {
         if (glow != null) {
             glow[java.util.Arrays.asList(GLOW_VALUES).indexOf(settings.getGlow())].setSelected(true);
         }
+        if (teeth != null) {
+            teeth[java.util.Arrays.asList(TEETH_VALUES).indexOf(settings.getTeeth())].setSelected(true);
+        }
         if (attributes != null) {
             (settings.isCaseJoints() ? casesJoined : casesSeparate).setSelected(true);
             attributes[java.util.Arrays.asList(ATTRIBUTE_VALUES).indexOf(settings.getAttributes())].setSelected(true);
@@ -268,6 +293,7 @@ public final class CodeBlockArcsConfigurable implements Configurable {
         scrollFit = null;
         headArcs = null;
         glow = null;
+        teeth = null;
         casesSeparate = null;
         casesJoined = null;
         attributes = null;

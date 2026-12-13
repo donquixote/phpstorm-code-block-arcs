@@ -264,7 +264,16 @@ prototype's sub-pixel 0.75px (see "Width vs opacity"). Adapters mark the branche
 for's body, and other blocks with a single branch (not with `else` / `plural`: those are alternatives; not a stray
 end tag, unknown what it closes). Not marked: an if / elseif without condition (broken code, kind OTHER). Test hook
 `describeCurveLines`.
-**Teeth (2026-12-12, prototype only, not decided):** user idea (first called "crown"): function arcs get teeth on
+**Teeth (2026-12-12; in the plugin 2026-12-13, simple choices, user decisions):** plugin: setting
+`CodeBlockArcsSettings.teeth` (radio buttons "Function Arcs: Teeth"): no teeth (default), on functions and methods
+(and closures), on functions, methods and classes (classes: pointing inward). Only triangles whose bases touch and
+replace the line (the function's / class's curves, counter arcs and connectors are not drawn, `hide` in `curves()`;
+a one-line block keeps its line), spacing 5px, length 5px (`TEETH_SPACING`, `TEETH_LENGTH`), on the curve itself;
+length cap (radius outside, 1/2 inside), continuity (`TEETH_GROWTH`) and narrower, denser teeth where shortened as in
+the prototype. `teethShape` works on the flattened outline (`Edge` runs, see "Glow"): the radius at a point is the
+circle through it and its neighbours (no per-piece radius as in the prototype). Room: a function's nesting limit
+grows by the teeth's length, and so does that of a class's children with class teeth. Function-arc opacity (60%),
+class-arc opacity (35%), the arc's state color. Test hooks `describeEdgeLefts`; render test variants. Prototype: user idea (first called "crown"): function arcs get teeth on
 the outer (left) side. Prototype setting "Function arcs: teeth on the outside (left)": `none` (default), `dots` (at
 `teethOffset` 3.5px from the arc, every `teethSpacing` 4px, size `teethDot` 1.25px), `rays` (short ticks pointing
 outward, length `teethRay` 3px), `rays, fading` (the same rays, full color at the inner end fading linearly to

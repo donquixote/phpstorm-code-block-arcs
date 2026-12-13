@@ -718,6 +718,36 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 CodeBlockArcsHighlighter.describeCurveLines(language, language.root(file), myFixture.getEditor(), 0));
     }
 
+    public void testTeethReplaceTheFunctionLineAndGetRoom() {
+        // with teeth, the function's line is not drawn (the teeth are the arc), and the function's curve keeps the
+        // teeth's length from the left edge of the arcs' area (room for the teeth); indented, so that the function's
+        // curve reaches that edge
+        String php = """
+                <?php
+                            function f($a) {
+                              if ($a) {
+                                x();
+                              }
+                              x();
+                              x();
+                              x();
+                            }
+                """;
+        PsiFile file = myFixture.configureByText("test.php", php);
+        PhpArcsLanguage language = new PhpArcsLanguage();
+        CodeBlockArcsSettings settings = CodeBlockArcsSettings.getInstance();
+        List<Float> before = CodeBlockArcsHighlighter.describeEdgeLefts(language, language.root(file), myFixture.getEditor(), 0);
+        try {
+            settings.setTeeth(CodeBlockArcsSettings.TEETH_FUNCTIONS);
+            assertEquals(List.of("DOTS"),
+                    CodeBlockArcsHighlighter.describeCurveLines(language, language.root(file), myFixture.getEditor(), 0));
+            List<Float> after = CodeBlockArcsHighlighter.describeEdgeLefts(language, language.root(file), myFixture.getEditor(), 0);
+            assertEquals(before + " " + after, before.get(0) + 5, after.get(0), 0.01f);
+        } finally {
+            settings.setTeeth(CodeBlockArcsSettings.TEETH_NONE);
+        }
+    }
+
     public void testCurvesFitToVisibleCode() {
         // "arcs follow the code": laid out as if the columns scrolled out of view weren't there (shift = scroll
         // position). Connectors end at the text's left edge at most, nested arcs stay nested and move left.

@@ -61,6 +61,9 @@
           now stand out for the parts that may or may not run.</li>
       <li>Add an option for a soft glow on the outside of function arcs, in the arc's color: on functions only, or on
           functions and methods (Settings | Editor | Code Block Arcs). Default: no glow.</li>
+      <li>Add an option for teeth instead of the line of function arcs: small triangles like a shark's teeth on the
+          outside, on functions and methods, or also on classes (pointing inward). In sharp curves they get shorter
+          and narrower (Settings | Editor | Code Block Arcs). Default: no teeth.</li>
     </ul>
     <p>0.2.0</p>
     <ul>

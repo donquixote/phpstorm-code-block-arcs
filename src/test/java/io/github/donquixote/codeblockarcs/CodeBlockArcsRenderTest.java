@@ -55,13 +55,19 @@ public class CodeBlockArcsRenderTest extends BasePlatformTestCase {
             return;
         }
         CodeBlockArcsSettings settings = CodeBlockArcsSettings.getInstance();
-        for (String glow : new String[]{"none", "functions", "methods"}) {
-            settings.setGlow(glow);
+        String[][] variants = {{"none", "none"}, {"functions", "none"}, {"methods", "none"}, {"none", "functions"},
+                {"none", "classes"}, {"methods", "classes"}, {"methods", "functions", "nobg"}};
+        for (String[] v : variants) {
+            settings.setGlow(v[0]);
+            settings.setTeeth(v[1]);
+            settings.setClassBackground(v.length < 3);
             PsiFile file = myFixture.configureByText("test.php", PHP);
             PhpArcsLanguage language = new PhpArcsLanguage();
             ImageIO.write(CodeBlockArcsHighlighter.renderForTest(language, language.root(file), myFixture.getEditor(),
-                    myFixture.getCaretOffset()), "png", new File(dir, "php-glow-" + glow + ".png"));
+                    myFixture.getCaretOffset()), "png", new File(dir, "php-glow-" + v[0] + "-teeth-" + v[1] + (v.length < 3 ? "" : "-" + v[2]) + ".png"));
         }
         settings.setGlow(CodeBlockArcsSettings.GLOW_NONE);
+        settings.setTeeth(CodeBlockArcsSettings.TEETH_NONE);
+        settings.setClassBackground(true);
     }
 }

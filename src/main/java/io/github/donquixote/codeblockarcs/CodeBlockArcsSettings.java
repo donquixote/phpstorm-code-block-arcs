@@ -55,6 +55,13 @@ public final class CodeBlockArcsSettings implements PersistentStateComponent<Cod
          * (functions and closures, not methods) or {@link #GLOW_METHODS} (functions and methods).
          */
         public String glow = GLOW_NONE;
+
+        /**
+         * Triangular teeth (like a shark's) that replace the arc line: {@link #TEETH_NONE} (default),
+         * {@link #TEETH_FUNCTIONS} (functions, methods, closures: pointing outward, left) or {@link #TEETH_CLASSES}
+         * (also class arcs, pointing inward, right).
+         */
+        public String teeth = TEETH_NONE;
     }
 
     public static final String ATTRIBUTES_SEPARATE = "separate";
@@ -64,6 +71,10 @@ public final class CodeBlockArcsSettings implements PersistentStateComponent<Cod
     public static final String GLOW_NONE = "none";
     public static final String GLOW_FUNCTIONS = "functions";
     public static final String GLOW_METHODS = "methods";
+
+    public static final String TEETH_NONE = "none";
+    public static final String TEETH_FUNCTIONS = "functions";
+    public static final String TEETH_CLASSES = "classes";
 
     private Data data = new Data();
 
@@ -87,6 +98,15 @@ public final class CodeBlockArcsSettings implements PersistentStateComponent<Cod
 
     public void setGlow(@NotNull String value) {
         data.glow = value;
+    }
+
+    public @NotNull String getTeeth() {
+        String t = data.teeth;
+        return TEETH_FUNCTIONS.equals(t) || TEETH_CLASSES.equals(t) ? t : TEETH_NONE;
+    }
+
+    public void setTeeth(@NotNull String value) {
+        data.teeth = value;
     }
 
     public boolean isClassBackground() {

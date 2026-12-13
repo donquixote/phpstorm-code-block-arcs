@@ -155,6 +155,21 @@ final class CodeBlockArcsHighlighter {
     private static final float GLOW_ALPHA = 0.2f;
     private static final float GLOW_BAND = 1.5f;
 
+    /*
+     * Teeth (setting, user decisions 2026-12-13): triangles like a shark's teeth along the outside (left) of function
+     * arcs (and inside, right, of class arcs), replacing the line: bases on the curve, as wide as the spacing (+ a
+     * little overlap, no seams), tips TEETH_LENGTH out. In a curve at most its radius long, 1/2 of it on its inside;
+     * from one place to the next the length grows by at most TEETH_GROWTH per px; a shortened tooth is narrower in
+     * proportion (at least TEETH_MIN_SCALE), and the narrower teeth sit closer together, so the row stays closed.
+     */
+    private static final float TEETH_SPACING = 5f;
+    private static final float TEETH_LENGTH = 5f;
+    private static final float TEETH_OVERLAP = 0.3f;
+    private static final float TEETH_GROWTH = 0.5f;
+    private static final float TEETH_MIN_SCALE = 0.25f;
+    /** Spacing of the samples along an outline at which the teeth's length is computed. */
+    private static final float TEETH_SAMPLE = 0.5f;
+
     /** Space between a counter arc's dots and the code (user decision: 2px). */
     private static final float COUNTER_GAP = 2f;
 
@@ -1010,6 +1025,21 @@ final class CodeBlockArcsHighlighter {
         return out;
     }
 
+    /** Test hook: the leftmost x of each function's / class's outline (for the glow and the teeth), in pre-order. */
+    static List<Float> describeEdgeLefts(ArcsLanguage language, PsiFile root, Editor editor, int offset) {
+        List<Edge> edges = new ArrayList<>();
+        curves(editor, testState(language, root, editor, offset), null, null, 0, edges);
+        List<Float> out = new ArrayList<>();
+        for (Edge e : edges) {
+            float left = Float.MAX_VALUE;
+            for (Path2D run : e.runs()) {
+                left = Math.min(left, (float) run.getBounds2D().getMinX());
+            }
+            out.add(left);
+        }
+        return out;
+    }
+
     /** Test hook: the leftmost x of each curve (content coordinates), in the order of {@link #describeCurves}. */
     static List<Float> describeCurveLefts(ArcsLanguage language, PsiFile root, Editor editor, int offset) {
         List<Float> out = new ArrayList<>();
@@ -1364,6 +1394,8 @@ final class CodeBlockArcsHighlighter {
         List<Curve> curves = new ArrayList<>();
 
         boolean caseJoints = CodeBlockArcsSettings.getInstance().isCaseJoints();
+        String teethMode = CodeBlockArcsSettings.getInstance().getTeeth();
+        float teethLength = JBUIScale.scale(TEETH_LENGTH);
         float q = lineHeight / 4f;
         float counterGap = JBUIScale.scale(COUNTER_GAP) + JBUIScale.scale(DOT_ACTIVE) / 2;
         float tagGap = JBUIScale.scale((float) TAG_GAP);
@@ -1391,6 +1423,15 @@ final class CodeBlockArcsHighlighter {
                 float[] pl = lefts[b.parent()];
                 limit = pl[Math.min(p.branchAt(b.range().getStartOffset()), pl.length - 1)] + nestStep;
             }
+            // room for the teeth (user): a function's own teeth reach left, a class's teeth reach right into it
+            if (b.kind() == ArcsBlock.Kind.SCOPE && !b.classLike() && !CodeBlockArcsSettings.TEETH_NONE.equals(teethMode)) {
+                limit += teethLength;
+            }
+            if (b.parent() >= 0 && blocks.get(b.parent()).classLike() && CodeBlockArcsSettings.TEETH_CLASSES.equals(teethMode)) {
+                limit += teethLength;
+            }
+            // with teeth, they replace the line (also the counter arcs and connectors); not for a one-line block
+            boolean hide = teeth(b, teethMode) && !b.isSingleLine();
             Branch[] st = states.get(b);
             Line lineStyle = b.kind() != ArcsBlock.Kind.SCOPE ? Line.DOTS : b.classLike() ? Line.CLASS : Line.SCOPE;
             boolean[] plain = b.kind() == ArcsBlock.Kind.SCOPE ? null : b.nonConditional();
@@ -1583,7 +1624,9 @@ final class CodeBlockArcsHighlighter {
                     if (botConn != null) {
                         path.lineTo(botConn[1], botConn[2]);
                     }
-                    curves.add(new Curve(path, base, y0[v], y1[v], partLine));
+                    if (!hide) {
+                        curves.add(new Curve(path, base, y0[v], y1[v], partLine));
+                    }
                     if (runs != null) {
                         if (jt && !runs.isEmpty()) {
                             runs.get(runs.size() - 1).append(counterPath(jointX[v], y1[v - 1], y0[v], lineHeight / 2f), true);
@@ -1615,7 +1658,9 @@ final class CodeBlockArcsHighlighter {
                     Style style = above == below ? above : Style.DEFAULT;
                     // between two non-conditional parts (try / finally) thin too, else as the block (try / catch: dots)
                     Line jointLine = plain != null && plain[pk[v - 1]] && plain[pk[v]] ? Line.PLAIN : lineStyle;
-                    curves.add(new Curve(counterPath(jointX[v], y1[v - 1], y0[v], lineHeight / 2f), style, y1[v - 1], y0[v], jointLine));
+                    if (!hide) {
+                        curves.add(new Curve(counterPath(jointX[v], y1[v - 1], y0[v], lineHeight / 2f), style, y1[v - 1], y0[v], jointLine));
+                    }
                 }
             }
         }
@@ -2009,6 +2054,14 @@ final class CodeBlockArcsHighlighter {
         }
     }
 
+    /** Whether the teeth setting covers {@code b}: functions and methods, or also classes. */
+    private static boolean teeth(Block b, String mode) {
+        if (b.kind() != ArcsBlock.Kind.SCOPE || CodeBlockArcsSettings.TEETH_NONE.equals(mode)) {
+            return false;
+        }
+        return !b.classLike() || CodeBlockArcsSettings.TEETH_CLASSES.equals(mode);
+    }
+
     /** Whether the glow setting covers {@code b}: functions (not in a class), or also methods. */
     private static boolean glows(List<Block> blocks, Block b, String mode) {
         if (b.kind() != ArcsBlock.Kind.SCOPE || b.classLike() || CodeBlockArcsSettings.GLOW_NONE.equals(mode)) {
@@ -2110,8 +2163,10 @@ final class CodeBlockArcsHighlighter {
      */
     private static void paintCurves(Editor editor, State state, Graphics g, int dx, int shift) {
         Rectangle clip = g.getClipBounds();
-        List<Curve> curves = curves(editor, state, null, clip, shift, null);
-        if (curves.isEmpty()) {
+        String teethMode = CodeBlockArcsSettings.getInstance().getTeeth();
+        List<Edge> edges = CodeBlockArcsSettings.TEETH_NONE.equals(teethMode) ? null : new ArrayList<>();
+        List<Curve> curves = curves(editor, state, null, clip, shift, edges);
+        if (curves.isEmpty() && (edges == null || edges.isEmpty())) {
             return;
         }
         Graphics2D g2 = (Graphics2D) g.create();
@@ -2146,9 +2201,136 @@ final class CodeBlockArcsHighlighter {
                 Color altColor = style.alternating ? editor.getColorsScheme().getColor(Style.DEFAULT.key) : null;
                 paintDots(g2, curve.path(), period, dot, color, JBUIScale.scale(Style.DEFAULT.dot), altColor);
             }
+            if (edges != null) {
+                float reach = JBUIScale.scale(TEETH_LENGTH);
+                for (Edge e : edges) {
+                    if (!teeth(e.block(), teethMode) || e.block().isSingleLine() || clip != null
+                            && (e.bottom() < clip.y - reach || e.top() > clip.y + clip.height + reach)) {
+                        continue;
+                    }
+                    Color color = editor.getColorsScheme().getColor(e.style().key);
+                    if (color != null) {
+                        boolean inward = e.block().classLike();
+                        float alpha = inward ? CLASS_ALPHA : SCOPE_ALPHA;
+                        g2.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(),
+                                Math.round(color.getAlpha() * alpha)));
+                        g2.fill(teethShape(e.runs(), inward));
+                    }
+                }
+            }
         } finally {
             g2.dispose();
         }
+    }
+
+    /**
+     * The teeth along an outline (see {@code TEETH_*}), as one shape (overlapping bases don't get darker). Outward =
+     * left of the direction of travel (the runs go from top to bottom), so on a counter arc its concave side; inward
+     * (classes): right. The radius of the curve at a place is the radius of the circle through three neighbouring
+     * points of the flattened outline (straight: none); its center tells whether a tooth points inside the curve.
+     */
+    private static Path2D teethShape(List<Path2D> runs, boolean inward) {
+        float step = JBUIScale.scale(TEETH_SPACING);
+        float full = JBUIScale.scale(TEETH_LENGTH);
+        float overlap = JBUIScale.scale(TEETH_OVERLAP);
+        float h = JBUIScale.scale(TEETH_SAMPLE);
+        float sg = inward ? -1 : 1;
+        Path2D shape = new Path2D.Float();
+        for (Path2D run : runs) {
+            // the flattened outline, without repeated points
+            List<float[]> pts = new ArrayList<>();
+            float[] c = new float[6];
+            for (PathIterator it = run.getPathIterator(null, 0.2); !it.isDone(); it.next()) {
+                int type = it.currentSegment(c);
+                if (type == PathIterator.SEG_CLOSE) {
+                    continue;
+                }
+                float[] last = pts.isEmpty() ? null : pts.get(pts.size() - 1);
+                if (last == null || Math.hypot(c[0] - last[0], c[1] - last[1]) > 1e-3) {
+                    pts.add(new float[]{c[0], c[1]});
+                }
+            }
+            int n = pts.size();
+            if (n < 2) {
+                continue;
+            }
+            // per point: radius and center of the circle through it and its neighbours
+            float[] radius = new float[n];
+            float[][] center = new float[n][];
+            Arrays.fill(radius, Float.POSITIVE_INFINITY);
+            for (int i = 1; i < n - 1; i++) {
+                float[] a = pts.get(i - 1);
+                float[] b = pts.get(i);
+                float[] d = pts.get(i + 1);
+                double det = 2 * (a[0] * (b[1] - d[1]) + b[0] * (d[1] - a[1]) + d[0] * (a[1] - b[1]));
+                if (Math.abs(det) < 1e-9) {
+                    continue;
+                }
+                double sa = a[0] * a[0] + a[1] * a[1];
+                double sb = b[0] * b[0] + b[1] * b[1];
+                double sd = d[0] * d[0] + d[1] * d[1];
+                double ux = (sa * (b[1] - d[1]) + sb * (d[1] - a[1]) + sd * (a[1] - b[1])) / det;
+                double uy = (sa * (d[0] - b[0]) + sb * (a[0] - d[0]) + sd * (b[0] - a[0])) / det;
+                radius[i] = (float) Math.hypot(ux - b[0], uy - b[1]);
+                center[i] = new float[]{(float) ux, (float) uy};
+            }
+            // samples every h px: position, normal, tangent, longest tooth there
+            List<float[]> samples = new ArrayList<>(); // {x, y, nx, ny, tx, ty, length}
+            float walked = 0;
+            for (int i = 1; i < n; i++) {
+                float[] p0 = pts.get(i - 1);
+                float[] p1 = pts.get(i);
+                float len = (float) Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+                float tx = (p1[0] - p0[0]) / len;
+                float ty = (p1[1] - p0[1]) / len;
+                float nx = -sg * ty;
+                float ny = sg * tx;
+                for (float d = samples.size() * h - walked; d <= len; d += h) {
+                    float px = p0[0] + tx * d;
+                    float py = p0[1] + ty * d;
+                    int v = d < len / 2 ? i - 1 : i;
+                    float max = full;
+                    if (center[v] != null) {
+                        boolean inside = (center[v][0] - px) * nx + (center[v][1] - py) * ny > 0;
+                        max = Math.min(full, radius[v] * (inside ? 0.5f : 1));
+                    }
+                    samples.add(new float[]{px, py, nx, ny, tx, ty, max});
+                }
+                walked += len;
+            }
+            int m = samples.size();
+            if (m == 0) {
+                continue;
+            }
+            for (int i = 1; i < m; i++) {
+                samples.get(i)[6] = Math.min(samples.get(i)[6], samples.get(i - 1)[6] + TEETH_GROWTH * h);
+            }
+            for (int i = m - 2; i >= 0; i--) {
+                samples.get(i)[6] = Math.min(samples.get(i)[6], samples.get(i + 1)[6] + TEETH_GROWTH * h);
+            }
+            float total = (m - 1) * h;
+            java.util.function.IntFunction<float[]> sampleAt = k -> samples.get(Math.max(0, Math.min(m - 1, k)));
+            java.util.function.DoubleUnaryOperator width = d -> step * Math.max(TEETH_MIN_SCALE,
+                    Math.min(1, sampleAt.apply(Math.round((float) d / h))[6] / full));
+            // each base starts where the previous one ends: d' = d + w(d)/2 + w(d')/2, solved by iteration
+            double d = width.applyAsDouble(0) / 2;
+            while (d <= total + width.applyAsDouble(d) / 2 - 0.5) {
+                float[] s = sampleAt.apply((int) Math.round(d / h));
+                float w = (float) width.applyAsDouble(d) + overlap;
+                float bx = s[4] * w / 2;
+                float by = s[5] * w / 2;
+                shape.moveTo(s[0] - bx, s[1] - by);
+                shape.lineTo(s[0] + bx, s[1] + by);
+                shape.lineTo(s[0] + s[2] * s[6], s[1] + s[3] * s[6]);
+                shape.closePath();
+                double e = d + width.applyAsDouble(d);
+                for (int k = 0; k < 3; k++) {
+                    e = d + width.applyAsDouble(d) / 2 + width.applyAsDouble(e) / 2;
+                }
+                d = e;
+            }
+        }
+        return shape;
     }
 
     /**
