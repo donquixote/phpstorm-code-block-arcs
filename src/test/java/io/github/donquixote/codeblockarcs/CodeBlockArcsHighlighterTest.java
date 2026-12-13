@@ -390,9 +390,63 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 }
                 class B {}
                 """, """
-                2: ACTIVE
+                2: -
                 3: -
                 7: ACTIVE
+                matched:
+                conditions:""");
+    }
+
+    public void testStatesStopAtTheInnermostFunction() {
+        // only the closure and the blocks inside it get states: the if around it and the enclosing function stay
+        // as if the caret were outside them (no active branch, no excluded else, no facts for the second if)
+        assertStates("""
+                <?php
+                function outer($a) {
+                  if ($a) {
+                    $f = function () {
+                      if ($b) {
+                        <caret>x();
+                      }
+                      else {
+                        y();
+                      }
+                    };
+                  }
+                  else {
+                    z();
+                  }
+                  if ($a) {
+                    w();
+                  }
+                }
+                """, """
+                2: -
+                3: -
+                4: ACTIVE
+                5: ACTIVE EXCLUDED
+                16: -
+                matched:
+                conditions:""");
+    }
+
+    public void testFunctionAroundMethodWithAttributeNotActive() {
+        // the attribute part of the enclosing method "always runs" with it, but the method is not the caret's function
+        assertStates("""
+                <?php
+                class A {
+                  #[Inject]
+                  public function foo() {
+                    $f = function () {
+                      <caret>bar();
+                    };
+                  }
+                }
+                class B {}
+                """, """
+                2: -
+                3: -
+                5: ACTIVE
                 matched:
                 conditions:""");
     }

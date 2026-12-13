@@ -47,6 +47,9 @@
           switch it off in Settings | Editor | Code Block Arcs.</li>
       <li>With the caret in a <code>catch</code>, show the other catches of the same <code>try</code> as excluded
           (red arcs, greyed content): they did not run.</li>
+      <li>Show only the function around the caret as active, not the function or class it is in. The blocks around
+          it (an enclosing function or class, an <code>if</code> around a closure) now look as if the caret were
+          outside them.</li>
     </ul>
     <p>0.2.0</p>
     <ul>

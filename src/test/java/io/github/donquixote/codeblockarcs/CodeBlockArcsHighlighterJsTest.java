@@ -95,6 +95,27 @@ public class CodeBlockArcsHighlighterJsTest extends BasePlatformTestCase {
                 conditions:""");
     }
 
+    public void testStatesStopAtTheInnermostClosure() {
+        assertStates("test.js", """
+                function outer(items) {
+                  return items.map((item) => {
+                    return item.children.filter(function (child) {
+                      if (child.ok) {
+                        <caret>return true;
+                      }
+                      return false;
+                    });
+                  });
+                }
+                """, """
+                1: -
+                2: -
+                3: ACTIVE
+                4: ACTIVE
+                matched:
+                conditions:""");
+    }
+
     private void assertStates(String name, String code, String expected) {
         PsiFile file = myFixture.configureByText(name, code);
         int offset = myFixture.getCaretOffset();

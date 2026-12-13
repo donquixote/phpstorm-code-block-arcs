@@ -48,11 +48,14 @@ import java.awt.geom.Rectangle2D;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Language-neutral engine: shows the blocks reported by an {@link ArcsLanguage} as dotted curves left of their tags,
@@ -383,8 +386,9 @@ final class CodeBlockArcsHighlighter {
     private static Map<Block, Detail> details(Model model, Document doc, int offset) {
         Map<Block, Detail> out = new HashMap<>();
         int caretLine = doc.getLineNumber(Math.min(offset, doc.getTextLength()));
+        Set<Block> outside = aroundFunction(model, offset);
         for (Block b : model.blocks()) {
-            if (!b.caseGroups() || b.openLines() == null || !b.holds(offset)) {
+            if (!b.caseGroups() || b.openLines() == null || !b.holds(offset) || outside.contains(b)) {
                 continue;
             }
             int k = b.branchAt(offset);
@@ -424,6 +428,27 @@ final class CodeBlockArcsHighlighter {
     }
 
     /**
+     * The blocks around the innermost function / method / closure / class (SCOPE block) that holds the caret: they
+     * get no states (user decision 2026-12-12: only the current function is active, not the function or class it is
+     * in, nor an {@code if} around a closure). As if the caret were outside them: no active branch, nothing excluded,
+     * no facts, no part states.
+     */
+    private static Set<Block> aroundFunction(Model model, int offset) {
+        List<Block> blocks = model.blocks();
+        Block home = null;
+        for (Block b : blocks) {
+            if (b.kind() == ArcsBlock.Kind.SCOPE && b.holds(offset)) {
+                home = b; // pre-order: the last one is the innermost
+            }
+        }
+        Set<Block> out = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (int p = home == null ? -1 : home.parent(); p >= 0; p = blocks.get(p).parent()) {
+            out.add(blocks.get(p));
+        }
+        return out;
+    }
+
+    /**
      * The block one of whose tags holds the caret (or ends right before it), the innermost if several: the one with the
      * shortest such tag. Only blocks that have something to highlight.
      */
@@ -454,7 +479,8 @@ final class CodeBlockArcsHighlighter {
      * parent; INFERRED only means "taken if the code gets there". Facts only apply within the same scope (nearest
      * enclosing loop / function) and not across an assignment of a variable in the condition. Blocks inside an
      * EXCLUDED branch are unreachable: all EXCLUDED. Finally, INFERRED becomes ACTIVE (certainly taken) where the
-     * block always runs together with the caret's line, see {@link #certainlyReached}.
+     * block always runs together with the caret's line, see {@link #certainlyReached}. The blocks around the
+     * caret's function get no states, see {@link #aroundFunction}.
      */
     private static Map<Block, Branch[]> branchStates(Model model, int offset, List<TextRange> conditions) {
         List<Block> blocks = model.blocks();
@@ -462,9 +488,10 @@ final class CodeBlockArcsHighlighter {
         record Fact(ArcsCondition cond, boolean value, Block source) {
         }
         List<Fact> facts = new ArrayList<>();
+        Set<Block> outside = aroundFunction(model, offset);
 
         for (Block b : blocks) {
-            if (!b.holds(offset)) {
+            if (!b.holds(offset) || outside.contains(b)) {
                 continue;
             }
             int active = b.branchAt(offset);
@@ -584,7 +611,7 @@ final class CodeBlockArcsHighlighter {
             if (always == null) {
                 continue;
             }
-            boolean inside = b.holds(offset);
+            boolean inside = b.holds(offset) && !outside.contains(b);
             boolean after = b.kind() != ArcsBlock.Kind.SCOPE && b.caretRange().getEndOffset() < offset
                     && certainlyReached(blocks, states, b, offset);
             if (!inside && !after) {
