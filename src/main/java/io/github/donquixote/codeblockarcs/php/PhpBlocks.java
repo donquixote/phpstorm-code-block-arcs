@@ -412,7 +412,8 @@ final class PhpBlocks {
         boolean[] catches = new boolean[parts.size()];
         Arrays.fill(catches, 1, parts.size() - (f != null ? 1 : 0), true);
         ArcsBlock block = build(t, Kind.OTHER, parts, through, also, always);
-        return block == null ? null : block.withAlternatives(catches);
+        // try and finally are not conditional (thin line), the catches are
+        return block == null ? null : block.withAlternatives(catches).withNonConditional(always);
     }
 
     /**
@@ -467,7 +468,8 @@ final class PhpBlocks {
         List<ArcsBlock> out = new ArrayList<>();
         List<TextRange> outerTags = List.of(new TextRange(start(keyword), end(opener)), endTag);
         out.add(new ArcsBlock(union(s.getTextRange(), outerTags), Kind.OTHER, outerTags,
-                new int[]{keyword.getTextRange().getStartOffset(), anchorOf(s, endTag)}, null, null, null, null, highlights));
+                new int[]{keyword.getTextRange().getStartOffset(), anchorOf(s, endTag)}, null, null, null, null, highlights)
+                .asNonConditional());
         if (!tags.isEmpty()) {
             PhpCase lastCase = cases.get(cases.size() - 1);
             PsiElement lastStatement = open ? lastStatement(lastCase) : previousEnd;
@@ -542,7 +544,7 @@ final class PhpBlocks {
         List<TextRange> outerTags = List.of(new TextRange(start(keyword), end(open)), close.getTextRange());
         out.add(new ArcsBlock(union(m.getTextRange(), outerTags), Kind.OTHER, outerTags,
                 new int[]{keyword.getTextRange().getStartOffset(), close.getTextRange().getStartOffset()},
-                null, null, null, null, highlights));
+                null, null, null, null, highlights).asNonConditional());
         if (previousArm != null) {
             int lastEnd = previousArm.getTextRange().getEndOffset();
             TextRange end = previousComma != null ? previousComma.getTextRange() : new TextRange(lastEnd, lastEnd);
@@ -684,7 +686,7 @@ final class PhpBlocks {
                 anchors.stream().mapToInt(Integer::intValue).toArray(), through, alsoActive, alwaysRuns,
                 kind == Kind.CONDITIONAL ? conditions : null, highlights,
                 endAnchors.stream().mapToInt(Integer::intValue).toArray(), null, false, false, openEnd, false)
-                .withHeads(heads);
+                .withHeads(heads).withNonConditional(kind == Kind.LOOP ? new boolean[]{true} : null);
     }
 
     /**

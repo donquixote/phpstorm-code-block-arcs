@@ -125,9 +125,20 @@ final class CodeBlockArcsHighlighter {
     private static final float SCOPE_ALPHA = 0.6f;
     /** Classes: fainter than functions (user decision). */
     private static final float CLASS_ALPHA = 0.35f;
+    /*
+     * Non-conditional blocks and parts (loops, the outer block of a switch / match, try and finally, Twig's other
+     * blocks; user decision 2026-12-13): a solid line like function arcs, but always 1px and fainter. 1px + opacity
+     * rather than the prototype's 0.75px, for the same reason as above.
+     */
+    private static final float PLAIN_LINE = 1f;
+    private static final float PLAIN_ALPHA = 0.3f;
+    private static final float PLAIN_ALPHA_ACTIVE = 0.4f;
 
-    /** How a curve is drawn: round dots, or a thin solid line (functions, methods; classes fainter). */
-    private enum Line { DOTS, SCOPE, CLASS }
+    /**
+     * How a curve is drawn: round dots, or a thin solid line (functions, methods; classes fainter; non-conditional
+     * blocks and parts thinner and fainter still, see {@link ArcsBlock#nonConditional}).
+     */
+    private enum Line { DOTS, SCOPE, CLASS, PLAIN }
     /** Space between a counter arc's dots and the code (user decision: 2px). */
     private static final float COUNTER_GAP = 2f;
 
@@ -168,7 +179,8 @@ final class CodeBlockArcsHighlighter {
                          List<TextRange> gaps, int[] endLines, int @Nullable [] @Nullable [] openLines,
                          int @Nullable [] @Nullable [] openEnds, boolean caseGroups, List<TextRange> labelAreas,
                          boolean openStart, boolean openEnd, boolean classLike, int docLine,
-                         int @Nullable [] @Nullable [] heads, boolean @Nullable [] alternatives) {
+                         int @Nullable [] @Nullable [] heads, boolean @Nullable [] alternatives,
+                         boolean @Nullable [] nonConditional) {
         int branchCount() {
             return tags.size() - 1;
         }
@@ -868,7 +880,8 @@ final class CodeBlockArcsHighlighter {
             blocks.add(new Block(b.range(), b.kind(), parent, depth, scope, b.tags(), tagLines, b.fallsThrough(),
                     b.alsoActive(), b.alwaysRuns(), b.conditions(), highlights, caretRange, matchAreas, bounds, gaps,
                     endLines, openLines, openEnds, b.caseGroups(), labelAreas, b.openStart(), b.openEnd(), b.classLike(),
-                    lead < firstLine && !b.openStart() ? lead : -1, heads, b.alternatives()));
+                    lead < firstLine && !b.openStart() ? lead : -1, heads, b.alternatives(),
+                    b.nonConditional()));
             open.push(blocks.size() - 1);
             maxDepth = Math.max(maxDepth, depth);
         }
@@ -953,6 +966,18 @@ final class CodeBlockArcsHighlighter {
                     c.bottom(), r.getMinX(), r.getMinY(), r.getMaxX(), r.getMaxY()));
         }
         return out.toString().trim();
+    }
+
+    /**
+     * Test hook: per curve (order of {@link #describeCurves}) its line: DOTS, SCOPE (functions), CLASS or PLAIN
+     * (non-conditional blocks and parts).
+     */
+    static List<String> describeCurveLines(ArcsLanguage language, PsiFile root, Editor editor, int offset) {
+        List<String> out = new ArrayList<>();
+        for (Curve c : testCurves(language, root, editor, offset)) {
+            out.add(c.line().name());
+        }
+        return out;
     }
 
     /** Test hook: the leftmost x of each curve (content coordinates), in the order of {@link #describeCurves}. */
@@ -1300,6 +1325,7 @@ final class CodeBlockArcsHighlighter {
             }
             Branch[] st = states.get(b);
             Line lineStyle = b.kind() != ArcsBlock.Kind.SCOPE ? Line.DOTS : b.classLike() ? Line.CLASS : Line.SCOPE;
+            boolean[] plain = b.kind() == ArcsBlock.Kind.SCOPE ? null : b.nonConditional();
 
             if (b.isSingleLine()) {
                 float x = Float.MAX_VALUE;
@@ -1310,7 +1336,11 @@ final class CodeBlockArcsHighlighter {
                 Path2D path = new Path2D.Float();
                 path.moveTo(x, y - q);
                 lefts[i] = new float[]{appendCurve(path, x, y - q, y + q, limit)};
-                curves.add(new Curve(path, singleLineStyle(st), y - q, y + q, lineStyle));
+                boolean allPlain = plain != null;
+                for (int k = 0; plain != null && k < plain.length; k++) {
+                    allPlain &= plain[k];
+                }
+                curves.add(new Curve(path, singleLineStyle(st), y - q, y + q, allPlain ? Line.PLAIN : lineStyle));
                 continue;
             }
 
@@ -1469,6 +1499,7 @@ final class CodeBlockArcsHighlighter {
                     appendRange(boundary, sh.pieces(), y0[v], y1[v]);
                 }
                 Style base = st == null ? Style.DEFAULT : style(st[k]);
+                Line partLine = plain != null && plain[k] ? Line.PLAIN : lineStyle;
                 float[] topConn = jt || ht || openTop ? null : new float[]{t0, xTop, y0[v]};
                 float[] botConn = jb || hb || openBottom ? null : new float[]{xBot, t1, y1[v]};
                 if (open == null) {
@@ -1481,11 +1512,11 @@ final class CodeBlockArcsHighlighter {
                     if (botConn != null) {
                         path.lineTo(botConn[1], botConn[2]);
                     }
-                    curves.add(new Curve(path, base, y0[v], y1[v], lineStyle));
+                    curves.add(new Curve(path, base, y0[v], y1[v], partLine));
                 } else {
                     Detail d = details.get(b);
                     multiCurves(editor, layout, curves, sh.pieces(), open, y0[v], y1[v], topConn, botConn, base,
-                            d != null && d.k() == k ? d : null, lineStyle);
+                            d != null && d.k() == k ? d : null, partLine);
                 }
             }
             if (boundary != null && boundary.getCurrentPoint() != null) {
@@ -1497,7 +1528,9 @@ final class CodeBlockArcsHighlighter {
                     Style below = st == null ? Style.DEFAULT : style(st[pk[v]]);
                     // user decision: blue unless both neighbours have the same state
                     Style style = above == below ? above : Style.DEFAULT;
-                    curves.add(new Curve(counterPath(jointX[v], y1[v - 1], y0[v], lineHeight / 2f), style, y1[v - 1], y0[v], lineStyle));
+                    // between two non-conditional parts (try / finally) thin too, else as the block (try / catch: dots)
+                    Line jointLine = plain != null && plain[pk[v - 1]] && plain[pk[v]] ? Line.PLAIN : lineStyle;
+                    curves.add(new Curve(counterPath(jointX[v], y1[v - 1], y0[v], lineHeight / 2f), style, y1[v - 1], y0[v], jointLine));
                 }
             }
         }
@@ -1917,10 +1950,13 @@ final class CodeBlockArcsHighlighter {
                 }
                 if (curve.line() != Line.DOTS) {
                     boolean active = style == Style.ACTIVE || style == Style.INFERRED;
-                    float alpha = curve.line() == Line.CLASS ? CLASS_ALPHA : SCOPE_ALPHA;
+                    boolean plain = curve.line() == Line.PLAIN;
+                    float alpha = plain ? (active ? PLAIN_ALPHA_ACTIVE : PLAIN_ALPHA)
+                            : curve.line() == Line.CLASS ? CLASS_ALPHA : SCOPE_ALPHA;
                     g2.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(),
                             Math.round(color.getAlpha() * alpha)));
-                    g2.setStroke(new BasicStroke(JBUIScale.scale(active ? SCOPE_LINE_ACTIVE : SCOPE_LINE),
+                    float width = plain ? PLAIN_LINE : active ? SCOPE_LINE_ACTIVE : SCOPE_LINE;
+                    g2.setStroke(new BasicStroke(JBUIScale.scale(width),
                             BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND));
                     g2.draw(curve.path());
                     continue;

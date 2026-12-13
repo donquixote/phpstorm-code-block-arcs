@@ -140,6 +140,31 @@ public class CodeBlockArcsHighlighterTwigTest extends BasePlatformTestCase {
                 conditions:""");
     }
 
+    public void testNonConditionalPartsAreThinLines() {
+        // for's body and other blocks: thin line (PLAIN); for's else, if, and a trans with plural: dots
+        PsiFile file = myFixture.configureByText("test.html.twig", """
+                {% block content %}
+                  {% for x in items %}
+                    {{ x }}
+                  {% else %}
+                    none
+                  {% endfor %}
+                  {% if a %}
+                    y
+                  {% endif %}
+                  {% trans %}
+                    one
+                  {% plural n %}
+                    many
+                  {% endtrans %}
+                {% endblock %}
+                """);
+        TwigArcsLanguage language = new TwigArcsLanguage();
+        String curves = CodeBlockArcsHighlighter.describeCurves(language, language.root(file), myFixture.getEditor(), 0);
+        assertEquals(curves, java.util.List.of("PLAIN", "PLAIN", "DOTS", "DOTS", "DOTS", "DOTS"),
+                CodeBlockArcsHighlighter.describeCurveLines(language, language.root(file), myFixture.getEditor(), 0));
+    }
+
     private void assertStates(String twig, String expected) {
         PsiFile file = myFixture.configureByText("test.html.twig", twig);
         int offset = myFixture.getCaretOffset();

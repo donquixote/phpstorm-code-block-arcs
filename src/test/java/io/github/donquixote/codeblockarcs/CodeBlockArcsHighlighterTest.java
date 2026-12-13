@@ -642,6 +642,59 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
         assertEquals(curves + "\n" + lefts, indent, lefts.get(2) - lefts.get(1), 0.5f);
     }
 
+    public void testNonConditionalPartsAreThinLines() {
+        // user decision: loops, the outer block of a switch, try and finally get a thin solid line (PLAIN); the case
+        // groups, the catch, the if and the joints next to the catch stay dotted; the function keeps its own line
+        String php = """
+                <?php
+                function f($list, $a) {
+                  foreach ($list as $x) {
+                    x();
+                  }
+                  switch ($a) {
+                    case 1:
+                      a();
+                      break;
+                    case 2:
+                      b();
+                      break;
+                  }
+                  try {
+                    t();
+                  }
+                  catch (E $e) {
+                    c();
+                  }
+                  finally {
+                    z();
+                  }
+                  try {
+                    t();
+                  }
+                  finally {
+                    z();
+                  }
+                  if ($a) {
+                    y();
+                  }
+                }
+                """;
+        PsiFile file = myFixture.configureByText("test.php", php);
+        PhpArcsLanguage language = new PhpArcsLanguage();
+        String curves = CodeBlockArcsHighlighter.describeCurves(language, language.root(file), myFixture.getEditor(), 0);
+        assertEquals(curves, List.of(
+                "SCOPE",
+                "PLAIN", // foreach
+                "PLAIN", // switch
+                "DOTS", "DOTS", // case groups
+                "PLAIN", "DOTS", "PLAIN", // try, catch, finally
+                "DOTS", "DOTS", // counter arcs try / catch, catch / finally
+                "PLAIN", "PLAIN", // try, finally
+                "PLAIN", // counter arc try / finally
+                "DOTS"), // if
+                CodeBlockArcsHighlighter.describeCurveLines(language, language.root(file), myFixture.getEditor(), 0));
+    }
+
     public void testCurvesFitToVisibleCode() {
         // "arcs follow the code": laid out as if the columns scrolled out of view weren't there (shift = scroll
         // position). Connectors end at the text's left edge at most, nested arcs stay nested and move left.

@@ -116,6 +116,33 @@ public class CodeBlockArcsHighlighterJsTest extends BasePlatformTestCase {
                 conditions:""");
     }
 
+    public void testNonConditionalPartsAreThinLines() {
+        PsiFile file = myFixture.configureByText("test.js", """
+                function f(list, a) {
+                  for (const x of list) {
+                    x();
+                  }
+                  while (a) {
+                    a--;
+                  }
+                  try {
+                    t();
+                  } catch (e) {
+                    c();
+                  } finally {
+                    z();
+                  }
+                  if (a) {
+                    y();
+                  }
+                }
+                """);
+        JsArcsLanguage language = new JsArcsLanguage();
+        String curves = CodeBlockArcsHighlighter.describeCurves(language, language.root(file), myFixture.getEditor(), 0);
+        assertEquals(curves, java.util.List.of("SCOPE", "PLAIN", "PLAIN", "PLAIN", "DOTS", "PLAIN", "DOTS"),
+                CodeBlockArcsHighlighter.describeCurveLines(language, language.root(file), myFixture.getEditor(), 0));
+    }
+
     private void assertStates(String name, String code, String expected) {
         PsiFile file = myFixture.configureByText(name, code);
         int offset = myFixture.getCaretOffset();

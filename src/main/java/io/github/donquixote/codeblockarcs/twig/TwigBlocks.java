@@ -398,6 +398,13 @@ final class TwigBlocks {
     /** {@code tagElements}: per tag its element, null for a placeholder of a missing tag. */
     private static ArcsBlock block(Kind kind, TextRange range, List<TextRange> tags, List<PsiElement> tagElements,
                                    List<TextRange> highlights) {
+        // Not conditional (thin line): a for's body (not its else), and other blocks (block, embed, ...) with a
+        // single branch; not with a missing start tag (unknown what it closes), not with else / plural (alternatives)
+        boolean[] nonConditional = null;
+        if (tagElements.get(0) != null && (kind == Kind.LOOP || (kind == Kind.OTHER && tags.size() == 2))) {
+            nonConditional = new boolean[tags.size() - 1];
+            nonConditional[0] = true;
+        }
         List<ArcsCondition> conditions = null;
         if (kind == Kind.CONDITIONAL) {
             conditions = new ArrayList<>();
@@ -413,7 +420,8 @@ final class TwigBlocks {
             }
         }
         int[] anchors = tags.stream().mapToInt(TextRange::getStartOffset).toArray();
-        return new ArcsBlock(range, kind, tags, anchors, null, null, null, conditions, highlights);
+        return new ArcsBlock(range, kind, tags, anchors, null, null, null, conditions, highlights)
+                .withNonConditional(nonConditional);
     }
 
     /**

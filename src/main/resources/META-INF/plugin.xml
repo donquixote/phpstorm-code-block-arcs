@@ -55,6 +55,10 @@
           Code Block Arcs.</li>
       <li>Keep nested arcs one indent right of the arc they are in: a nested arc's radius is now at most its parent's,
           instead of every arc reaching into the gutter.</li>
+      <li>Draw the arcs of blocks and parts that are not conditional as a thin, faint solid line instead of dots:
+          loops, the outer arc of <code>switch</code> / <code>match</code>, <code>try</code> and <code>finally</code>
+          (not <code>catch</code>), and Twig's other blocks (<code>block</code>, <code>embed</code>, ...). The dots
+          now stand out for the parts that may or may not run.</li>
     </ul>
     <p>0.2.0</p>
     <ul>

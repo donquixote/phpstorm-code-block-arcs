@@ -238,7 +238,8 @@ final class JsBlocks {
         boolean[] catches = new boolean[parts.size()];
         Arrays.fill(catches, 1, parts.size() - (f != null ? 1 : 0), true);
         ArcsBlock block = build(t, Kind.OTHER, parts, through, also, always);
-        return block == null ? null : block.withAlternatives(catches);
+        // try and finally are not conditional (thin line), the catches are
+        return block == null ? null : block.withAlternatives(catches).withNonConditional(always);
     }
 
     /**
@@ -362,7 +363,7 @@ final class JsBlocks {
                 close.getTextRange());
         out.add(new ArcsBlock(union(s.getTextRange(), outerTags), Kind.OTHER, outerTags,
                 new int[]{keyword.getTextRange().getStartOffset(), close.getTextRange().getStartOffset()},
-                null, null, null, null, highlights));
+                null, null, null, null, highlights).asNonConditional());
         if (!tags.isEmpty()) {
             PsiElement lastStatement = inGroup ? lastStatement(lastCase) : previousEnd;
             int headerEnd = caseHeaderEnd(lastCase, null);
@@ -472,7 +473,7 @@ final class JsBlocks {
         }
         return new ArcsBlock(union(construct.getTextRange(), tags), kind, tags, toArray(anchors), through, alsoActive,
                 alwaysRuns, kind == Kind.CONDITIONAL ? conditions : null, highlights, toArray(endAnchors), null, false,
-                false, openEnd, false).withHeads(heads);
+                false, openEnd, false).withHeads(heads).withNonConditional(kind == Kind.LOOP ? new boolean[]{true} : null);
     }
 
     /** The {@code }} closing a braced block, or null (incomplete code). */

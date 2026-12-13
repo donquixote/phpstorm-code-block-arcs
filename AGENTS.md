@@ -233,7 +233,7 @@ would paint only the visible part.
 `glowPass` run; one glow per block along its whole outline, counter arcs included (their concave left side glows too,
 no seam at a joint) and the connectors at the outline's open ends (the glow reaches the code there). The try arc is unchanged for now (user). With a glow, a function gets no teeth (`drawGlow` instead of
 `drawTeeth`).
-**Non-conditional blocks and parts (2026-12-12, prototype only, not decided):** user: any block or part that is not
+**Non-conditional blocks and parts (2026-12-12; in the plugin 2026-12-13):** user: any block or part that is not
 conditional gets a thin solid line: loops (`foreach` "not strictly conditional"; not the `else` of Twig's
 `for ... else`), the outer block of switch / match (not the case groups / arms), try and finally (not catch), Twig's
 other blocks (`block`, `embed`, ...). Same round curves as everything else (user: no bracket; tried a straight
@@ -242,6 +242,13 @@ bracket, rejected); told apart from function arcs by being thinner, fainter and 
 caret inside; function arcs 1 / 1.5px), opacity 40% (`ncAlpha`; function arcs 60%; user asked for less intense:
 opacity rather than an even thinner width, see "Width vs opacity" above); a counter arc between two
 non-conditional parts is thin solid too (try → catch stays dotted). Code: `nonCond`, `ncLine` in `drawCurves`.
+**Plugin (user decisions 2026-12-13):** always on, no setting; **1px** (also with the caret inside) at **30%**
+opacity, 40% with the caret inside (`PLAIN_LINE`, `PLAIN_ALPHA`, `PLAIN_ALPHA_ACTIVE`, `Line.PLAIN`): not the
+prototype's sub-pixel 0.75px (see "Width vs opacity"). Adapters mark the branches (`ArcsBlock.nonConditional`,
+`withNonConditional` / `asNonConditional`): loops, outer switch / match, try + finally (= `alwaysRuns`); Twig: a
+for's body, and other blocks with a single branch (not with `else` / `plural`: those are alternatives; not a stray
+end tag, unknown what it closes). Not marked: an if / elseif without condition (broken code, kind OTHER). Test hook
+`describeCurveLines`.
 **Teeth (2026-12-12, prototype only, not decided):** user idea (first called "crown"): function arcs get teeth on
 the outer (left) side. Prototype setting "Function arcs: teeth on the outside (left)": `none` (default), `dots` (at
 `teethOffset` 3.5px from the arc, every `teethSpacing` 4px, size `teethDot` 1.25px), `rays` (short ticks pointing
