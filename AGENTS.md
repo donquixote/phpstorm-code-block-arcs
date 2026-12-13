@@ -33,7 +33,32 @@ dropped it. Variants compared and not taken: fewer / bigger dots, solid lines. N
 `pluginIcon.svg` + `pluginIcon_dark.svg` (none so far; the light one is used on dark themes too).
 
 Done (2026-12-13, prototype): switch / match redesigned: one arc per case / arm from the switch / match line (see
-"Switch / match rethought" under Files → prototype). Next: port it to the plugin.
+"Switch / match rethought" under Files → prototype). Next: port it to the plugin, as decided below.
+
+**Plan for porting the switch / match fan to the plugin** (user decisions 2026-12-14, not started):
+1. Commit first: the two geometry fixes from the prototype: `outlineMulti` without the one-line cap (radius = half
+   the room below the last opening; long groups get big curves, a visible difference, intended) and the `outlineXY`
+   guard (ends further apart than the height: the turns share the height, a horizontal piece covers the rest).
+2. Both drawings, chosen by a setting (radio buttons, each with a line on what it does): one arc per case / arm
+   (the fan, default) and one arc per case group / arm (the current drawing; `caseJoints` stays as its sub-option).
+   One of them may be removed later, after trying the fan in the IDE; say so in AGENTS.md.
+3. The fan without sub-settings: overlapping arcs (shared trunk), always the thin outer arc to `}`. The turn into
+   each case is a solid line "growing thicker and stronger": from the neutral parts' style (`Line.PLAIN`: 1px, 30%,
+   40% with the caret inside; the switch's color) to the dots' width (1.5 / 2.5px), full opacity and the case's
+   color; where it leaves the shared vertical line, it only adds the missing opacity. States as in the prototype.
+4. Multi-line heads: with the fan always an own head arc + counter arc (not controlled by `headArcs`); the per-group
+   drawing keeps its heads as now. Maybe later: the S curve instead of the heart for functions / conditions too
+   (check a parameter list much longer than the body, and a body that is just `{}`).
+5. Match arms with values on several lines: always the inverse S, also with only two value lines; it continues
+   with the growing line's end width / opacity.
+6. PHP (switch, match) and JavaScript / TypeScript (switch), same rules; the setting is shared by all languages.
+7. Not ported: rivers, side rivers, one arc per case to the group's end (prototype only).
+8. Tests with fixtures covering the prototype's "Switch and match" sample (also in the untracked
+   `examples/php/switch-and-match.php`); change notes in the unreleased 0.3.0 entry.
+9. Greying in case groups / match arms (prototype setting `caseGrey`): both modes as a setting (radio buttons), for
+   both drawings; default: a case / match value greyed when excluded, the code under it unless reached by falling
+   through, `=>` greyed only with the result. Also fix: an excluded group's `break;` /
+   `return ...;` and an arm's comma are greyed with it.
 
 Done (2026-12-07): JavaScript + TypeScript adapter (see "JavaScript / TypeScript adapter" below). Not yet tried in
 the IDE: next step is the user trying it (`./gradlew runIde`). In the prototype too (samples "JavaScript: ...").
