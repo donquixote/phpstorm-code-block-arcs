@@ -80,6 +80,13 @@ public class CodeBlockArcsFanTest extends BasePlatformTestCase {
                 'review',
                 'pending' => <pending>'yellow',
                 'published' => 'green',
+                'archived',
+                'deleted',
+                'spam' => sprintf(
+                  '%s (%s)',
+                  'grey',
+                  <spam>$user->name,
+                ),
                 default => 'red',
               };
             }
@@ -209,14 +216,30 @@ public class CodeBlockArcsFanTest extends BasePlatformTestCase {
     }
 
     public void testMatchOneArcPerArm() {
-        // one arc per arm, to its first value ('review', line 4); the caret's arm green, the others red
+        // one arc per arm, to its first value; the caret's arm green, the others red. An arm with values on several
+        // lines: its arc ends at the first value ('review', line 4), then a solid inverse S (GROWN) down to the "=>"
+        // line ('pending', 5); also with only two value lines
         assertEquals("""
-                SCOPE ACTIVE 1.50-9.50
-                PLAIN ACTIVE 2.50-8.50
+                SCOPE ACTIVE 1.50-16.50
+                PLAIN ACTIVE 2.50-15.50
                 GROW EXCLUDED 3.00-3.50
                 GROW EXCLUDED 5.91-6.50
-                GROW EXCLUDED 6.91-7.50
-                GROW ACTIVE 3.91-4.50""", curves(MATCH, "pending"));
+                GROW EXCLUDED 6.74-7.50
+                GROWN EXCLUDED 7.50-9.50
+                GROW EXCLUDED 13.91-14.50
+                GROW ACTIVE 3.49-4.50
+                GROWN ACTIVE 4.50-5.50""", curves(MATCH, "pending"));
+        // caret in the result of the arm with three value lines: its S from 'archived' (7) to 'spam' (9) green
+        assertEquals("""
+                SCOPE ACTIVE 1.50-16.50
+                PLAIN ACTIVE 2.50-15.50
+                GROW EXCLUDED 3.00-3.50
+                GROW EXCLUDED 3.49-4.50
+                GROWN EXCLUDED 4.50-5.50
+                GROW EXCLUDED 5.91-6.50
+                GROW EXCLUDED 13.91-14.50
+                GROW ACTIVE 6.74-7.50
+                GROWN ACTIVE 7.50-9.50""", curves(MATCH, "spam"));
     }
 
     public void testJavaScriptSwitch() {

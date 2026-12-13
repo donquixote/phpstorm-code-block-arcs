@@ -35,7 +35,7 @@ dropped it. Variants compared and not taken: fewer / bigger dots, solid lines. N
 Done (2026-12-13, prototype): switch / match redesigned: one arc per case / arm from the switch / match line (see
 "Switch / match rethought" under Files → prototype). Next: port it to the plugin, as decided below.
 
-**Plan for porting the switch / match fan to the plugin** (user decisions 2026-12-14; steps 1-4 and 6 done, see
+**Plan for porting the switch / match fan to the plugin** (user decisions 2026-12-14; steps 1-6 done, see
 "Switch / match as one arc per case"):
 1. Done (2026-12-14, `CodeBlockArcsShapesTest`): the two geometry fixes from the prototype: `outlineMulti` without the one-line cap (radius = half
    the room below the last opening; long groups get big curves, a visible difference, intended) and the `outlineXY`
@@ -50,7 +50,7 @@ Done (2026-12-13, prototype): switch / match redesigned: one arc per case / arm 
 4. Done: multi-line heads: with the fan always an own head arc + counter arc (not controlled by `headArcs`); the per-group
    drawing keeps its heads as now. Maybe later: the S curve instead of the heart for functions / conditions too
    (check a parameter list much longer than the body, and a body that is just `{}`).
-5. Match arms with values on several lines: always the inverse S, also with only two value lines; it continues
+5. Done: match arms with values on several lines: always the inverse S, also with only two value lines; it continues
    with the growing line's end width / opacity.
 6. Done: PHP (switch, match) and JavaScript / TypeScript (switch), same rules; the setting is shared by all languages.
 7. Not ported: rivers, side rivers, one arc per case to the group's end (prototype only).
@@ -473,8 +473,10 @@ not with `headArcs`; `Block.heads` stays null, so the per-group drawing has no h
 and its counter arc (`headFits` / `headCenterY`: same radius in both turns, diagonal tangential joint) and starts the
 case arcs after it (`fromCounter`). Tests: `CodeBlockArcsFanTest` (`CodeBlockArcsHighlighterTest` pins `groups`);
 render: `CodeBlockArcsRenderTest.testRenderSwitch` / `testRenderSwitchHeads` (one file per test method: the fixture
-reuses the editor, whose painters keep the first file's state). Not yet: the match arms' inverse S, the greying of
-cases (plan steps 5, 9).
+reuses the editor, whose painters keep the first file's state). A match arm with values on several lines:
+`armS` (the inverse S from the first value to the last value's line, record `ArmS`; `armFits`), the arm's arc ends
+at its counter arc; drawn as `Line.GROWN` (solid, the growing line's end width and full opacity, the arm's color);
+`testRenderMatch`. Not yet: the greying of cases (plan step 9).
 
 ## Naming (decided 2026-11-30)
 

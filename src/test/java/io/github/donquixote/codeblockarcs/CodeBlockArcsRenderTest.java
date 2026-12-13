@@ -87,6 +87,20 @@ public class CodeBlockArcsRenderTest extends BasePlatformTestCase {
         }
     }
 
+    /** Match arms with values on several lines (the inverse S). */
+    public void testRenderMatch() throws IOException {
+        String dir = System.getProperty("codeblockarcs.render");
+        if (dir == null) {
+            return;
+        }
+        String text = CodeBlockArcsFanTest.MATCH.replace("<spam>", "@CARET@").replaceAll("<\\w+>", "")
+                .replace("@CARET@", "<caret>");
+        PsiFile file = myFixture.configureByText("test.php", text);
+        PhpArcsLanguage language = new PhpArcsLanguage();
+        ImageIO.write(CodeBlockArcsHighlighter.renderForTest(language, language.root(file), myFixture.getEditor(),
+                myFixture.getCaretOffset()), "png", new File(dir, "php-match-spam.png"));
+    }
+
     /**
      * Switch / match heads over several lines. Each file in its own test: in one test the fixture reuses the editor,
      * whose painters keep the state of the first file.

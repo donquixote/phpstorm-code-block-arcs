@@ -153,7 +153,9 @@ final class CodeBlockArcsHighlighter {
          * that starts like the PLAIN line it leaves (its width, opacity and the color of {@link Curve#from}) and grows
          * towards the case: to the dots' width, full opacity and the case's color.
          */
-        GROW
+        GROW,
+        /** Solid, with the end values of a {@link #GROW} line in its style (the dots' width, full opacity). */
+        GROWN
     }
     /*
      * Glow (setting, user decisions 2026-12-13): on the outside (left) of function arcs, in the arc's color, at
@@ -1875,10 +1877,24 @@ final class CodeBlockArcsHighlighter {
             }
         }
         float[] yE = new float[m];
-        Outline[] shapes = new Outline[m];
         for (int i = 0; i < m; i++) {
             yE[i] = lineY(editor, ends.get(i)[1]);
-            shapes[i] = head != null ? fromCounter(jx, yT, bx, yE[i], limit, headRc) : outline(bx, yT, yE[i], limit);
+        }
+        // match arms with values on several lines: the inverse S from the first value down to the last (the "=>"
+        // line); the arm's arc then ends at its counter arc
+        ArmS[] armS = new ArmS[m];
+        for (int i = 0; match && i < m; i++) {
+            int k = ends.get(i)[0];
+            int[] open = k < 0 || inner.openLines() == null ? null : inner.openLines()[k];
+            if (open != null) {
+                armS[i] = armS(editor, layout, ends.get(i)[1], open[open.length - 1], yE[i], limit, tagGap, counterGap);
+            }
+        }
+        Outline[] shapes = new Outline[m];
+        for (int i = 0; i < m; i++) {
+            float xe = armS[i] != null ? armS[i].cx() : bx;
+            shapes[i] = head != null ? fromCounter(jx, yT, xe, yE[i], limit, headRc)
+                    : xe == bx ? outline(bx, yT, yE[i], limit) : outlineXY(bx, yT, xe, yE[i], limit);
         }
 
         // the neutral parts, one path
@@ -1916,7 +1932,8 @@ final class CodeBlockArcsHighlighter {
             if (path.getCurrentPoint() == null) {
                 path.moveTo(endX(sh), yE[i]);
             }
-            path.lineTo(layout.tagX(editor, ends.get(i)[1]), yE[i]);
+            ArmS a = armS[i];
+            path.lineTo(a != null ? a.cx() : layout.tagX(editor, ends.get(i)[1]), yE[i]);
             // where a longer arc's vertical line goes on below this turn's start, the turn first runs on top of it
             float trunk = Float.NaN;
             for (Piece p : sh.pieces()) {
@@ -1929,6 +1946,17 @@ final class CodeBlockArcsHighlighter {
                 }
             }
             curves.add(new Curve(path, endStyles.get(i), split, yE[i], Line.GROW, outerStyle, trunk));
+            if (a != null) {
+                // the counter arc from its top clockwise to the joint (Arc2D: degrees counterclockwise, y up), then
+                // the arc bulging left down to the "=>" line
+                Path2D s = new Path2D.Float();
+                s.moveTo(a.cx(), yE[i]);
+                double to = -Math.toDegrees(Math.atan2(a.qy() - a.ycc(), a.qx() - a.cx()));
+                s.append(new Arc2D.Float(a.cx() - a.rc(), a.ycc() - a.rc(), 2 * a.rc(), 2 * a.rc(), 90, (float) (to - 90),
+                        Arc2D.OPEN), true);
+                appendRange(s, a.pieces(), a.qy(), a.yB());
+                curves.add(new Curve(s, endStyles.get(i), yE[i], a.yB(), Line.GROWN));
+            }
         }
 
         float all = Math.min(bx, headLeft);
@@ -1958,6 +1986,73 @@ final class CodeBlockArcsHighlighter {
             groupRadii[k] = next >= 0 ? rads[next] : 0;
         }
         return new Fan(all, radius, groupLefts, groupRadii);
+    }
+
+    /**
+     * A match arm's inverse S (see {@link #armS}): counter arc (center (cx, ycc), radius rc) from the first value's
+     * line, joint at (qx, qy), then {@code pieces} (an arc bulging left, the same radius in both turns) down to yB,
+     * the last value's line, ending at its text.
+     */
+    private record ArmS(float cx, float ycc, float rc, float qx, float qy, float yB, List<Piece> pieces) {
+    }
+
+    /**
+     * A match arm whose values span several lines (user decisions 2026-12-13 / 14): from the arm's first value
+     * ({@code yA}) an inverse S down to the last value's line (the "=>" line), the head's shape flipped vertically: a
+     * counter arc (keeping clear of the code) from the first value line, then an arc bulging left with the same
+     * radius R in both turns, ending right at the last line's text (no horizontal piece); the two meet tangentially
+     * (circles bending opposite ways: center distance R + rc), on the left half of the upper turn since that end is
+     * right of the counter arc's center. Also with only two value lines. Null if it doesn't fit.
+     */
+    private static @Nullable ArmS armS(Editor editor, Layout layout, int firstLine, int lastLine, float yA, float limit,
+                                       float tagGap, float counterGap) {
+        if (lastLine <= firstLine) {
+            return null;
+        }
+        float lh = editor.getLineHeight();
+        float yB = lineY(editor, lastLine);
+        float rc = Math.min(lh / 2, (yB - yA) / 4);
+        float tx = Float.MAX_VALUE;
+        for (int l = firstLine; l <= lastLine; l++) {
+            tx = Math.min(tx, layout.tagX(editor, l));
+        }
+        float cx = tx + tagGap - counterGap - rc;
+        float xe = layout.tagX(editor, lastLine);
+        float ycc = yA + rc;
+        float dx = xe - cx;
+        if (dx <= 0) {
+            return null;
+        }
+        float lo = Math.max(0.5f, Math.abs(dx) - rc + 0.01f);
+        float hi = Math.max(lo, xe - limit);
+        if (!armFits(lo, rc, dx, ycc, yB)) {
+            return null;
+        }
+        if (armFits(hi, rc, dx, ycc, yB)) {
+            lo = hi;
+        } else {
+            for (int it = 0; it < 40; it++) {
+                float mid = (lo + hi) / 2;
+                if (armFits(mid, rc, dx, ycc, yB)) {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+        }
+        float r = lo;
+        float d = r + rc;
+        float cy = ycc + (float) Math.sqrt(d * d - dx * dx);
+        float qx = cx + (xe - cx) * rc / d;
+        float qy = ycc + (cy - ycc) * rc / d;
+        return new ArmS(cx, ycc, rc, qx, qy, yB, List.of(Piece.arc(xe, cy, r, qy, cy), Piece.line(xe - r, cy, yB - r),
+                Piece.arc(xe, yB - r, r, yB - r, yB)));
+    }
+
+    /** Whether an arm's S arc of radius r fits: its upper turn's center at most r above the last line. */
+    private static boolean armFits(float r, float rc, float dx, float ycc, float yB) {
+        float d = r + rc;
+        return d * d >= dx * dx && ycc + (float) Math.sqrt(d * d - dx * dx) <= yB - r;
     }
 
     /** The center y of a head's lower turn (radius r) that meets the counter arc (radius rc, center (bx - dx, ycc)) tangentially, or NaN. */
@@ -2558,6 +2653,14 @@ final class CodeBlockArcsHighlighter {
                 }
                 if (curve.line() == Line.GROW) {
                     paintGrowing(editor, g2, curve, color);
+                    continue;
+                }
+                if (curve.line() == Line.GROWN) {
+                    boolean active = style == Style.ACTIVE || style == Style.INFERRED;
+                    g2.setColor(color);
+                    g2.setStroke(new BasicStroke(JBUIScale.scale(active ? DOT_ACTIVE : DOT),
+                            BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND));
+                    g2.draw(curve.path());
                     continue;
                 }
                 if (curve.line() != Line.DOTS) {
