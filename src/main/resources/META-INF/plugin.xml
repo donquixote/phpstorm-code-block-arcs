@@ -53,6 +53,8 @@
       <li>Draw the arcs of blocks inside an excluded branch in grey instead of red: they can't run at all, they are
           no alternative to the caret's branch. The grey has its own entry in Settings | Editor | Color Scheme |
           Code Block Arcs.</li>
+      <li>Keep nested arcs one indent right of the arc they are in: a nested arc's radius is now at most its parent's,
+          instead of every arc reaching into the gutter.</li>
     </ul>
     <p>0.2.0</p>
     <ul>

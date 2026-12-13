@@ -69,7 +69,8 @@ import java.util.Set;
  * </pre>
  * A branch curve is a half circle if it fits between the tag and the left limit, otherwise a vertical line with a
  * quarter circle at each end. The available space is the indentation plus the gutter up to its free area left of the
- * icons; nested curves stay a step right of the curve of the branch they are in.
+ * icons; nested curves stay a step right of the curve of the branch they are in, and their radius is at most that
+ * curve's.
  *
  * <p>Blocks without the caret: blue. Blocks with the caret: the caret's branch green (thicker dots), the branches
  * that cannot run together with it red, their content greyed out. The caret's conditions decide other conditional
@@ -1265,6 +1266,8 @@ final class CodeBlockArcsHighlighter {
         Map<Block, Branch[]> states = state.states;
         List<Block> blocks = layout.model().blocks();
         float[][] lefts = new float[blocks.size()][];
+        // per block, per branch: the largest arc radius of its drawn curve (for the radius limit of nested curves)
+        float[][] radii = new float[blocks.size()][];
         List<Curve> curves = new ArrayList<>();
 
         boolean caseJoints = CodeBlockArcsSettings.getInstance().isCaseJoints();
@@ -1401,6 +1404,18 @@ final class CodeBlockArcsHighlighter {
                     }
                 }
             }
+            // Radius limit (user decision 2026-12-13, always on): a curve's radius is at most the radius of the parent
+            // branch it is in, so its vertical part stays as far right of its start as the parent's does: with
+            // properly indented code, nested curves stay one indent right of their parent's instead of all reaching
+            // into the gutter. Done as a nesting limit (a curve's radius is the room between its start and the
+            // limit), so every shape (joints, hearts, open ends, parallel openings) follows.
+            if (b.parent() >= 0 && radii[b.parent()] != null) {
+                float[] pr = radii[b.parent()];
+                float r = pr[Math.min(blocks.get(b.parent()).branchAt(b.range().getStartOffset()), pr.length - 1)];
+                if (r > 0) {
+                    limit = Math.max(limit, blockX - r);
+                }
+            }
             // Heart (user design): where a head's ")" and the body's "{" are on one line, the two parts are cut from
             // arcs with the radius R they would have there (at most the room to the left, leaving room in each part's
             // height for its other end), where they cross: each arrives at 45°, together at a right angle, in a point
@@ -1418,6 +1433,7 @@ final class CodeBlockArcsHighlighter {
 
             lefts[i] = new float[nb];
             Arrays.fill(lefts[i], Float.MAX_VALUE);
+            radii[i] = new float[nb];
             boolean region = regions != null && (b.classLike()
                     || (b.kind() == ArcsBlock.Kind.SCOPE && b.parent() >= 0 && blocks.get(b.parent()).classLike()));
             Path2D boundary = region ? new Path2D.Float() : null;
@@ -1444,6 +1460,11 @@ final class CodeBlockArcsHighlighter {
                         : (jt || jb) ? outlineXY(xTop, y0[v], xBot, y1[v], limit)
                         : outline(tx, y0[v], y1[v], limit);
                 lefts[i][k] = Math.min(lefts[i][k], sh.left());
+                for (Piece piece : sh.pieces()) {
+                    if (!piece.vertical()) {
+                        radii[i][k] = Math.max(radii[i][k], piece.r());
+                    }
+                }
                 if (boundary != null) {
                     appendRange(boundary, sh.pieces(), y0[v], y1[v]);
                 }

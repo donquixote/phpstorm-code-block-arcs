@@ -609,6 +609,39 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
         assertEquals(curves + "\n" + lefts, lefts.get(1), lefts.get(2), 0.01f);
     }
 
+    public void testNestedRadiusAtMostTheParents() {
+        // user decision: a nested curve's radius is at most its parent branch's, so with the code indented by one
+        // step per level, each nested curve stays one indent right of its parent's (not a nest step, 3px, as when
+        // all of them reached for the gutter). Indented once, so that the function's curve has room for a radius.
+        String php = """
+                <?php
+                    function f($a, $b) {
+                        if ($a) {
+                            if ($b) {
+                                x();
+                                x();
+                                x();
+                                x();
+                                x();
+                            }
+                            x();
+                            x();
+                        }
+                        x();
+                        x();
+                    }
+                """;
+        PsiFile file = myFixture.configureByText("test.php", php);
+        PhpArcsLanguage language = new PhpArcsLanguage();
+        String curves = CodeBlockArcsHighlighter.describeCurves(language, language.root(file), myFixture.getEditor(), 0);
+        List<Float> lefts = CodeBlockArcsHighlighter.describeCurveLefts(language, language.root(file), myFixture.getEditor(), 0);
+        assertEquals(curves, 3, lefts.size()); // function, outer if, inner if
+        float indent = 4 * myFixture.getEditor().getComponent().getFontMetrics(
+                myFixture.getEditor().getColorsScheme().getFont(com.intellij.openapi.editor.colors.EditorFontType.PLAIN)).charWidth(' ');
+        assertEquals(curves + "\n" + lefts, indent, lefts.get(1) - lefts.get(0), 0.5f);
+        assertEquals(curves + "\n" + lefts, indent, lefts.get(2) - lefts.get(1), 0.5f);
+    }
+
     public void testCurvesFitToVisibleCode() {
         // "arcs follow the code": laid out as if the columns scrolled out of view weren't there (shift = scroll
         // position). Connectors end at the text's left edge at most, nested arcs stay nested and move left.

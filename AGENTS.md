@@ -50,7 +50,8 @@ The same visualization as Twig Arcs, for other languages, starting with PHP:
    branch**, so if/elseif/else looks like an inverted "3". A branch curve is a half circle if it fits between the tag
    and the left limit, otherwise a vertical line at the limit with a quarter circle at each end. Available space =
    indentation + gutter up to its LEFT free painters area; nested curves stay `NEST_STEP` right of the curve of the
-   parent *branch* they are in. All branches of a block start at the same x (user decision 2026-11-30): the leftmost
+   parent *branch* they are in, and their radius is at most that curve's (see "Radius limited by the parent"). All
+   branches of a block start at the same x (user decision 2026-11-30): the leftmost
    of the block's tag / end / opening lines; a tag further right (e.g. one `case` indented more) gets a longer
    horizontal connector instead of an arc shifted right. Round dots: `DOT` 1.5px + `DOT_GAP` 2.5px; caret's
    branch `DOT_ACTIVE` 2.5px + `DOT_GAP_ACTIVE` 1.5px. Colors: `DEFAULT` blue = blocks without the caret,
@@ -264,10 +265,11 @@ Class arcs (user, checkbox `classTeeth` "Class arcs: the same teeth, pointing in
 teeth on the right side of the class's curve, pointing at the class's members, at class-arc opacity and color
 (`classAlpha`, `classColorMode`); with triangles replacing the line, the class's line is replaced too. The members'
 curves keep clear of them (their nesting limit grows by `teethExtent`).
-**Radius limited by the parent (2026-12-12, prototype only, optional, default off):** user idea: a nested curve's
-radius is at most the radius of the parent branch it is in, so with properly indented code nested curves stay one
-indent right of their parent's instead of all reaching into the gutter. Prototype checkbox under "Curves" (`radiusLimit`);
-done as a nesting limit (`limit = max(limit, bx - parentRadius)`, parent radius = the largest arc radius of the
+**Radius limited by the parent (2026-12-12; in the plugin 2026-12-13, always on, no setting: user decision):** user
+idea: a nested curve's radius is at most the radius of the parent branch it is in, so with properly indented code
+nested curves stay one indent right of their parent's instead of all reaching into the gutter. A parent with no
+room (radius 0, a straight line) sets no limit. Plugin: `radii` in `curves()`; prototype: checkbox under "Curves"
+(`radiusLimit`, default off there); done as a nesting limit (`limit = max(limit, bx - parentRadius)`, parent radius = the largest arc radius of the
 parent branch's drawn curve, `radii` in `drawCurves`), so every shape (joints, hearts, open ends) follows.
 **Classes vs functions (2026-12-08, user decisions):** class arcs are fainter (`CLASS_ALPHA` 35% vs 60%; adapters
 mark classes with `ArcsBlock.asClass()`, `classLike`), same round curve. Tried in the prototype and rejected: corners
