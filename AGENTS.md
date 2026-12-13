@@ -35,8 +35,8 @@ dropped it. Variants compared and not taken: fewer / bigger dots, solid lines. N
 Done (2026-12-13, prototype): switch / match redesigned: one arc per case / arm from the switch / match line (see
 "Switch / match rethought" under Files → prototype). Next: port it to the plugin, as decided below.
 
-**Plan for porting the switch / match fan to the plugin** (user decisions 2026-12-14, not started):
-1. Commit first: the two geometry fixes from the prototype: `outlineMulti` without the one-line cap (radius = half
+**Plan for porting the switch / match fan to the plugin** (user decisions 2026-12-14; step 1 done):
+1. Done (2026-12-14, `CodeBlockArcsShapesTest`): the two geometry fixes from the prototype: `outlineMulti` without the one-line cap (radius = half
    the room below the last opening; long groups get big curves, a visible difference, intended) and the `outlineXY`
    guard (ends further apart than the height: the turns share the height, a horizontal piece covers the rest).
 2. Both drawings, chosen by a setting (radio buttons, each with a line on what it does): one arc per case / arm
@@ -420,11 +420,10 @@ arc** (its tag starts at the first attribute); **not part of the arc**. An attri
 
 A case group with several cases (stacked labels or cases that fall through into it) or an arm with conditions on
 several lines gets one opening arc per case / condition line and one shared closing arc (user idea). The group's
-curve is quarter + vertical + quarter (`outlineMulti`), radius at most one line and leaving room below the last
-opening (prototype 2026-12-13, user: no cap at one line, "limited for no reason": the radius is half the room below
-the last opening, so the last opening's quarter circle is the upper half of the closing turn's circle and flows into
-it tangentially (see "Tangential joints"; a first try with a larger radius made `'pending'` hit the closing turn at an angle);
-not yet in the plugin). Prototype setting "Arc per case group: group with several cases / arm with several conditions": default `side
+curve is quarter + vertical + quarter (`outlineMulti`), its radius half the room below the last opening, so the last
+opening's quarter circle is the upper half of the closing turn's circle and flows into it tangentially (see
+"Tangential joints"; user 2026-12-13: no cap at one line, it was "limited for no reason"; a first try with a larger
+radius made `'pending'` hit the closing turn at an angle; in the plugin 2026-12-14). Prototype setting "Arc per case group: group with several cases / arm with several conditions": default `side
 rivers into the group arc` (user idea 2026-12-13: the same river geometry as the per-case rivers, but the inflows
 start at the case keywords): the group's arc is a plain arc from its first case to its end (the river); each further
 case joins it with a side river: a horizontal piece from its case keyword, then a left turn that meets the river

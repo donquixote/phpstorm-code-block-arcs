@@ -1598,7 +1598,7 @@ final class CodeBlockArcsHighlighter {
                 boolean openBottom = v == nv - 1 && b.openEnd();
                 Outline sh = ht || hb ? outlineHeart(xTop, y0[v], xBot, y1[v], limit, heartX[v], heartX[v + 1])
                         : openTop || openBottom ? outlineOpen(openTop ? xBot : xTop, y0[v], y1[v], limit, openTop)
-                        : open != null ? outlineMulti(xTop, y0[v], xBot, y1[v], lastOpen[v], limit, lineHeight)
+                        : open != null ? outlineMulti(xTop, y0[v], xBot, y1[v], lastOpen[v], limit)
                         : (jt || jb) ? outlineXY(xTop, y0[v], xBot, y1[v], limit)
                         : outline(tx, y0[v], y1[v], limit);
                 lefts[i][k] = Math.min(lefts[i][k], sh.left());
@@ -1614,6 +1614,13 @@ final class CodeBlockArcsHighlighter {
                 Line partLine = plain != null && plain[k] ? Line.PLAIN : lineStyle;
                 float[] topConn = jt || ht || openTop ? null : new float[]{t0, xTop, y0[v]};
                 float[] botConn = jb || hb || openBottom ? null : new float[]{xBot, t1, y1[v]};
+                // ends next to a counter arc that the curve's turn doesn't reach (outlineXY): a horizontal piece
+                if (jt && startX(sh) < xTop - 0.01f) {
+                    topConn = new float[]{xTop, xTop, y0[v]};
+                }
+                if (jb && endX(sh) < xBot - 0.01f) {
+                    botConn = new float[]{xBot, xBot, y1[v]};
+                }
                 if (open == null) {
                     Path2D path = new Path2D.Float();
                     if (topConn != null) {
@@ -1675,7 +1682,7 @@ final class CodeBlockArcsHighlighter {
      * Part of a curve outline: a quarter / half circle on the left side of its circle (center cx, cy, radius r) or a
      * vertical line at x, covering y from a to b.
      */
-    private record Piece(boolean vertical, float x, float cx, float cy, float r, float a, float b) {
+    record Piece(boolean vertical, float x, float cx, float cy, float r, float a, float b) {
         static Piece arc(float cx, float cy, float r, float a, float b) {
             return new Piece(false, Float.NaN, cx, cy, r, a, b);
         }
@@ -1691,7 +1698,7 @@ final class CodeBlockArcsHighlighter {
     }
 
     /** A curve from top to bottom, bulging left; {@code left}: its leftmost x. */
-    private record Outline(float left, List<Piece> pieces) {
+    record Outline(float left, List<Piece> pieces) {
     }
 
     /** Half circle from (x, y0) to (x, y1) if it stays right of the limit, else quarter + vertical + quarter. */
@@ -1725,21 +1732,48 @@ final class CodeBlockArcsHighlighter {
     /**
      * A curve whose ends turn horizontal at different x (next to a counter arc): quarter circle of radius xTop - L,
      * vertical line at L, quarter circle of radius xBot - L. L as far left as the radii fit the height, not left of
-     * the limit (if it does not fit at all: the limit gives way, not the shape).
+     * the limit. Where the ends are further apart than the height allows, the turn at the nearer end takes at most
+     * half the height, the other one the rest, and the end further right is reached by a horizontal piece: the
+     * curve's end at the top / bottom is then left of xTop / xBot, and the caller draws that piece (see
+     * {@link #startX} / {@link #endX}). Before, a turn got a radius larger than the height and the curve ran back up.
      */
-    private static Outline outlineXY(float xTop, float y0, float xBot, float y1, float limit) {
-        float left = Math.max(limit, (xTop + xBot - (y1 - y0)) / 2);
-        left = Math.min(left, Math.min(xTop, xBot) - 0.5f);
-        return quarters(xTop, y0, xBot, y1, left);
+    static Outline outlineXY(float xTop, float y0, float xBot, float y1, float limit) {
+        float h = y1 - y0;
+        float left = Math.max(limit, (xTop + xBot - h) / 2);
+        if (left <= Math.min(xTop, xBot) - 0.5f) {
+            return quarters(xTop, y0, xBot, y1, left);
+        }
+        float near = Math.min(xTop, xBot);
+        float r = Math.max(0.5f, Math.min(near - limit, h / 2));
+        left = near - r;
+        boolean topNear = xTop == near;
+        float ro = topNear ? r : Math.min(xTop - left, h - r);
+        float rc = topNear ? Math.min(xBot - left, h - r) : r;
+        return new Outline(left, List.of(Piece.arc(left + ro, y0 + ro, ro, y0, y0 + ro),
+                Piece.line(left, y0 + ro, y1 - rc), Piece.arc(left + rc, y1 - rc, rc, y1 - rc, y1)));
+    }
+
+    /** x where the outline starts at its top (y0): the top turn's end; left of xTop after a horizontal piece. */
+    static float startX(Outline outline) {
+        Piece p = outline.pieces().get(0);
+        return p.vertical() ? p.x() : p.cx();
+    }
+
+    /** x where the outline ends at its bottom (y1). */
+    static float endX(Outline outline) {
+        Piece p = outline.pieces().get(outline.pieces().size() - 1);
+        return p.vertical() ? p.x() : p.cx();
     }
 
     /**
      * A branch with parallel opening arcs: quarter + vertical + quarter, so each further opening can join the
-     * vertical part with the same radius; the radius (at most a line) leaves room below the last opening.
+     * vertical part with the same radius. The radius is half the room below the last opening: then the last
+     * opening's quarter circle is the upper half of the closing turn's circle and flows into it tangentially. No
+     * cap at one line (user decision 2026-12-14: long groups get big curves).
      */
-    private static Outline outlineMulti(float xTop, float y0, float xBot, float y1, float lastOpen, float limit, int lineHeight) {
+    static Outline outlineMulti(float xTop, float y0, float xBot, float y1, float lastOpen, float limit) {
         float room = Math.max(1, (y1 - lastOpen) / 2);
-        float left = Math.max(limit, Math.max(xTop, xBot) - Math.min(lineHeight, room));
+        float left = Math.max(limit, Math.max(xTop, xBot) - room);
         left = Math.min(left, Math.min(xTop, xBot) - 0.5f);
         return quarters(xTop, y0, xBot, y1, left);
     }
