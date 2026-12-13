@@ -536,6 +536,90 @@ final class TeaserBuilder {
 final class Other {}
 `,
 
+  'Switch and match': `<?php
+
+// Switch and match in many shapes: stacked cases, a long case that falls through into the next one,
+// a return inside an if, match arms with values on several lines, heads over several lines.
+// Move the caret through the cases: fall-through (no break) puts cases into one group.
+
+function render_status($status, $user) {
+  switch ($status) {
+    case 'draft':
+      $label = 'Draft';
+      break;
+
+    case 'review':
+      // A long case that falls through into the next one.
+      notify_editor($user);
+      log_review($status, $user);
+      $reviewed = TRUE;
+      // falls through
+    case 'pending':
+      $label = 'Waiting';
+      break;
+
+    case 'published':
+      if (!$user) {
+        return NULL;
+      }
+      notify($user);
+      // falls through
+    case 'archived':
+      if ($user->isAdmin()) {
+        $label = 'Visible';
+      }
+      else {
+        $label = 'Hidden';
+      }
+      break;
+
+    default:
+      $label = 'Unknown';
+  }
+
+  $color = match ($status) {
+    'draft' => 'grey',
+    'review',
+    'pending' => 'yellow',
+    'published' => 'green',
+    'archived',
+    'deleted',
+    'spam' => sprintf(
+      '%s (%s)',
+      'grey',
+      $user->name,
+    ),
+    default => 'red',
+  };
+
+  // A head over several lines, ")" and "{" on one line
+  switch (compute_status(
+    $user,
+    $status,
+  )) {
+    case 1:
+      $x = 'one';
+      break;
+
+    case 2:
+      $x = 'two';
+      break;
+  }
+
+  // A head over several lines, ")" and "{" on separate lines
+  $size = match (strlen(
+    $label
+  ))
+  {
+    0 => 'empty',
+    1, 2, 3 => 'short',
+    default => 'long',
+  };
+
+  return [$label, $color, $x, $size];
+}
+`,
+
   'Missing tags (while typing)': `<?php
 
 // While typing, a block often lacks its "}" or there is a "}" too many. Instead of no arc, the arc stays open
