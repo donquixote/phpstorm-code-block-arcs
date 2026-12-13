@@ -714,6 +714,31 @@ Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi
   Only each arc's last turn (into its case; a half circle: its lower quarter) is conditional (dotted, the case's
   state); the start, top turn and vertical part are neutral like try / finally (non-conditional style, the switch's
   state; user decision), stroked as one path so overlaps don't add up, the outer arc too.
+  Setting "One arc per case: the turn into the case" (user idea 2026-12-13, to compare; the transition from the thin
+  line to the dots looked awkward): `dots (as conditional arcs)` or a solid line that starts like the neutral part
+  (its width, opacity and the switch's color) and grows towards the case: `line growing thicker`, `… stronger` or `…
+  thicker and stronger` (default, user decision 2026-12-14; to the dots' width / full opacity / the case's color,
+  mixed along the way; `growLine`). It makes them look unlike if / else arcs, which may be fine: the cases don't wrap
+  the conditional code. A match arm's S then continues as a solid line with the width and opacity the growing line
+  ends with (`growEnds`). Where the turn leaves the shared vertical line (which goes on for longer arcs), the two
+  strokes overlap for a few px and their opacities would add up (40% + 40% looks like 64%: the start looked stronger
+  than the vertical line); there the growing line only adds the opacity that is missing (`trunkX` in `growLine`).
+  Greying in case groups (user, 2026-12-14; it was: an excluded group's content greyed from its tag on, so its first
+  case stayed black but further cases of the group, e.g. `case 'archived':` after a fall-through, were greyed with the
+  code, since only the first case is the group's tag; the plugin does the same): setting "Greying out the cases of an
+  excluded group" (`caseGrey`), for all drawings, also match arms with values on several lines: `cases never greyed,
+  only the code between them` or `a case greyed when excluded (red), the code under it unless reached by falling
+  through` (default, user decision 2026-12-14) (per case: its label greyed when its own state is excluded, also a
+  group's first or only case; the code after case j greyed only when cases 0…j all are, so in the caret's group the
+  code above the caret's case is greyed when the caret is on a later case's label).
+  An excluded group's greyed content includes its `break;` / `return ...;` (user, 2026-12-14; it was left black,
+  because the terminating statement is part of the next group's tag; `termEnd` on that tag). The plugin has the same
+  gap (`branchContent` ends where the next tag starts): fix it there too. Likewise an arm's comma. Match arms (user,
+  2026-12-14; `=>` was greyed in arms with values on several lines but not in one-line arms): the values are no code,
+  only the result after `=>` is; a value line's greyed label runs on to the next value line, the last one through
+  `=>`. So `cases never greyed`: values and `=>` stay, the result and its comma are greyed; `a case greyed when
+  excluded`: an excluded value line is greyed with its comma; `=>` stays black while any value or the result can be
+  reached (user), so it is greyed with the result, only when the whole arm is excluded.
   Rivers, tried and kept for comparison (not chosen): "Arcs" option `one arc per case / arm, flowing into rivers`
   (user idea 2026-12-13), model (user design,
   2026-12-13): per switch case group (fall-through) a virtual arc from its first `case` to its unconditional

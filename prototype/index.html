@@ -1138,6 +1138,14 @@ const SW_RIVERS = 'one arc per case / arm, flowing into rivers';
 const fanMode = () => S.switchArcs === SW_CASES || S.switchArcs === SW_RIVERS;
 const SW_NESTED = 'nested arcs', SW_OVERLAP = 'overlapping arcs (shared trunk)';
 const SW_OUTER = 'thin line to the closing }', SW_NO_OUTER = 'none';
+// Greying in a case group with several cases (S.caseGrey; an arm with values on several lines alike)
+const CASE_GREY_NEVER = 'cases never greyed, only the code between them',
+  CASE_GREY_EXCLUDED = 'a case greyed when excluded (red), the code under it unless reached by falling through';
+// The turn into a case (S.switchTurn): dotted like conditional arcs, or a solid line that starts like the neutral
+// part (thin, faint, the switch's color) and grows towards the case (user idea 2026-12-13: a smoother transition;
+// the cases don't wrap the conditional code like if / else arcs do, so they may look different)
+const TURN_DOTS = 'dots (as conditional arcs)', TURN_WIDER = 'line growing thicker', TURN_STRONGER = 'line growing stronger',
+  TURN_BOTH = 'line growing thicker and stronger';
 const GLOW_ARC = 'arc color', GLOW_BG = 'class background color';
 const GLOW_OFF = 'no glow', GLOW_FUNCTIONS = 'only functions', GLOW_METHODS = 'functions and methods';
 const DEFAULTS = {
@@ -1155,6 +1163,8 @@ const DEFAULTS = {
   switchArcs: SW_CASES,
   switchOuter: SW_OUTER,
   switchShape: SW_OVERLAP,
+  switchTurn: TURN_BOTH,
+  caseGrey: CASE_GREY_EXCLUDED,
   riverPos: 0.5,
   riverInR: 16,
   multiOpen: 'side rivers into the group arc',
@@ -1235,6 +1245,8 @@ const CONTROLS = [
     ['sideLimit', 'Arc per case group: side rivers: how far the turn may shrink to reach the river\'s vertical part', 'select', [SIDE_HORIZONTAL, SIDE_SHRINK]],
     ['sideHorizontal', 'Arc per case group: side rivers: horizontal piece at most (× the turn\'s radius)', 'range', 0, 3, 0.25],
     ['sideShrink', 'Arc per case group: side rivers: radius at least (× its own arc\'s radius)', 'range', 0, 1, 0.05],
+    ['caseGrey', 'Greying out the cases of an excluded group', 'select', [CASE_GREY_NEVER, CASE_GREY_EXCLUDED]],
+    ['switchTurn', 'One arc per case: the turn into the case', 'select', [TURN_DOTS, TURN_WIDER, TURN_STRONGER, TURN_BOTH]],
     ['switchShape', 'One arc per case: shape', 'select', [SW_OVERLAP, SW_NESTED]],
     ['switchOuter', 'One arc per case: outer arc (switch / match to })', 'select', [SW_OUTER, SW_NO_OUTER]],
     ['riverPos', 'Rivers: position between the arcs\' vertical line (0) and the case keyword (1)', 'range', 0.1, 0.9, 0.05],
@@ -1674,7 +1686,8 @@ function parse(tk) {
           inner.tags.push({ a: a.a, b: x.b, endLine: line(a.a), startLine: line(a.a), hl: [[x.a, x.b]], cond: null });
           inner.start = a.a;
         } else { // from the comma that ends the previous arm
-          inner.tags.push({ a: arm.comma.a, b: x.b, endLine: line(arm.comma.a), startLine: line(a.a), hl: [[x.a, x.b]], cond: null });
+          inner.tags.push({ a: arm.comma.a, b: x.b, endLine: line(arm.comma.a), startLine: line(a.a), hl: [[x.a, x.b]], cond: null,
+                            termEnd: arm.comma.b });
         }
         // openings: one per line with conditions, each with the ranges of its conditions
         const opens = [];
@@ -1705,8 +1718,9 @@ function parse(tk) {
         inner.start = x.a;
       } else if (term >= 0) {
         const tt = code[term];
+        // termEnd: end of the previous group's break / return / ... (it belongs to the group: greyed with it)
         inner.tags.push({ a: tt.a, b: code[c].b, endLine: line(tt.a), startLine: line(x.a), hl: [[tt.a, tt.b], [x.a, x.b]], cond: null,
-                          opens: [{ line: line(x.a), ranges: [label] }] });
+                          opens: [{ line: line(x.a), ranges: [label] }], termEnd: code[i - 1].b });
       } else {
         // falls through into this case: same group; a further opening (for parallel opening arcs)
         const g = inner.tags[inner.tags.length - 1];
@@ -1830,9 +1844,10 @@ function parse(tk) {
         if (block.kind === 'switch') {
           const term = terminatedBefore(i);
           const from = term >= 0 ? code[term] : last;
-          end = { a: from.a, b: last.b, endLine: line(from.a), startLine: line(from.a), hl: term >= 0 ? [[from.a, from.b]] : [], cond: null };
+          end = { a: from.a, b: last.b, endLine: line(from.a), startLine: line(from.a), hl: term >= 0 ? [[from.a, from.b]] : [], cond: null,
+                  termEnd: last.b };
         } else {
-          end = last.s === ',' ? { a: last.a, b: last.b, endLine: line(last.a), startLine: line(last.a), hl: [], cond: null }
+          end = last.s === ',' ? { a: last.a, b: last.b, endLine: line(last.a), startLine: line(last.a), hl: [], cond: null, termEnd: last.b }
                                : { a: last.b, b: last.b, endLine: line(last.a), startLine: line(last.a), hl: [], cond: null };
         }
         inner.tags.push(end);
@@ -2371,7 +2386,40 @@ function render() {
   for (const b of blocks) {
     const p = b.parent;
     if (p && states.has(p) && states.get(p)[branchAt(p, b.start)] === 'exc') continue;
-    (states.get(b) || []).forEach((st, i) => { if (st === 'exc') excluded.push([b.tags[i].b, b.tags[i + 1].a]); });
+    (states.get(b) || []).forEach((st, i) => {
+      const opens = (b.kind === 'cases' || b.kind === 'arms') ? (b.tags[i].opens || []) : [];
+      // a case group's content runs on through its break / return / ..., an arm's through its comma (both in the
+      // next tag: termEnd)
+      const next = b.tags[i + 1], groupEnd = opens.length && next.termEnd !== undefined ? next.termEnd : next.a;
+      const byCase = S.caseGrey === CASE_GREY_EXCLUDED && opens.length > 0; // also a single case: greyed when excluded
+      if (opens.length < 2 && !byCase) { if (st === 'exc') excluded.push([b.tags[i].b, groupEnd]); return; }
+      // a case group with several cases / an arm with values on several lines (S.caseGrey): label j = its case's
+      // range(s) on line j; code j = from label j (the tag for j = 0) to label j + 1 (the next tag)
+      // match: values are no code; label j runs on to the next value line, the last one through "=>" (the tag's
+      // end), so the comma and "=>" are greyed with the values, and the code is only the result after "=>"
+      const arms = b.kind === 'arms';
+      const la = j => opens[j].ranges[0][0];
+      const lb = j => arms ? (j + 1 < opens.length ? la(j + 1) : b.tags[i].b) : opens[j].ranges[opens[j].ranges.length - 1][1];
+      const codeA = j => j === 0 && !arms ? b.tags[i].b : lb(j), codeB = j => j + 1 < opens.length ? la(j + 1) : groupEnd;
+      if (S.caseGrey === CASE_GREY_NEVER) { // only the code between the cases, never a case
+        if (st === 'exc') opens.forEach((_, j) => excluded.push([codeA(j), codeB(j)]));
+        return;
+      }
+      // a case greyed when it is excluded; the code under it only when every case above it in the group is too
+      // (else it may run by falling through)
+      // match: "=>" goes with the result, not with the last value line: it stays while any value or the result can
+      // be reached
+      const d = b.detail && b.detail.k === i ? b.detail : null, stOf = j => d ? d.opens[j] : st;
+      const last = opens.length - 1, lastValue = opens[last].ranges[opens[last].ranges.length - 1][1];
+      const lbB = j => arms && j === last ? lastValue : lb(j), codeAB = j => arms && j === last ? lastValue : codeA(j);
+      let all = true;
+      opens.forEach((o, j) => {
+        const x = stOf(j) === 'exc';
+        if (x) excluded.push([la(j), lbB(j)]);
+        all = all && x;
+        if (all) excluded.push([codeAB(j), codeB(j)]);
+      });
+    });
   }
   let matched = null, best = Infinity;
   for (const b of blocks) if (holds(b, caret)) for (const tg of b.tags) for (const [ma, mb] of tg.match) if (ma <= caret && caret <= mb && mb - ma < best) { matched = b; best = mb - ma; }
@@ -2989,6 +3037,63 @@ function render() {
      * S.radiusLimit: the arcs' radii are at most the parent branch's, like any block's; blocks inside a case group get
      * the radius of the arc that passes them (the arc to the next group's first case).
      */
+    // points along pieces from ya to yb (circles: every ~0.5px of arc; horizontal pieces at a y in the range)
+    const flattenRange = (P, ya, yb) => {
+      const pts = [];
+      for (const p of P) {
+        if (p.h) { if (p.y >= ya - 0.01 && p.y <= yb + 0.01) pts.push([p.x0, p.y], [p.x1, p.y]); continue; }
+        const a = Math.max(p.a, ya), z = Math.min(p.b, yb);
+        if (z <= a) continue;
+        if (p.x !== undefined) { pts.push([p.x, a], [p.x, z]); continue; }
+        const t0 = theta(p, a), t1 = theta(p, z), n = Math.max(2, Math.ceil(Math.abs(t1 - t0) * p.r / 0.5));
+        for (let k = 0; k <= n; k++) { const t = t0 + (t1 - t0) * k / n; pts.push([p.cx + p.r * Math.cos(t), p.cy + p.r * Math.sin(t)]); }
+      }
+      return pts;
+    };
+    const mixColor = (c0, c1, t) => {
+      const h = c => /^#[0-9a-f]{6}$/i.test(c) ? [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)) : null;
+      const a = h(c0), b2 = h(c1);
+      if (!a || !b2) return c1;
+      return 'rgb(' + a.map((v, i) => Math.round(v + (b2[i] - v) * t)).join(',') + ')';
+    };
+    // the growing line's width and opacity at its start and end (S.switchTurn): what grows goes from the neutral
+    // part's value (state st0) to the conditional arcs' (st1); the rest keeps the neutral part's
+    const growEnds = (st0, st1) => {
+      const big = s => s === 'act' || s === 'inf';
+      const w0 = big(st0) ? S.ncWidthActive : S.ncWidth;
+      const wide = S.switchTurn !== TURN_STRONGER, strong = S.switchTurn !== TURN_WIDER;
+      return { w0, w1: wide ? (big(st1) ? S.curveWidthActive : S.curveWidth) : w0, a0: S.ncAlpha, a1: strong ? 1 : S.ncAlpha };
+    };
+    const growEnd = (st0, st1) => { const g = growEnds(st0, st1); return { w: g.w1, alpha: g.a1 }; };
+    // a solid line along pts, from the neutral part's width / opacity / color (state st0) to the case's (st1).
+    // trunkX: where the neutral vertical line goes on below the start (longer arcs), its x: there the line first runs
+    // on top of it, and two strokes would add up (40% + 40% looks like 64%); so where they overlap, the line only adds
+    // the opacity that is missing (none while it covers the vertical line completely)
+    const growLine = (pts, st0, st1, trunkX = null) => {
+      if (pts.length < 2 || glowPass || hideLine) return;
+      const { w0, w1, a0, a1 } = growEnds(st0, st1);
+      const len = [0];
+      for (let k = 1; k < pts.length; k++) len.push(len[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
+      const total = len[len.length - 1] || 1;
+      ctx.save(); ctx.setLineDash([]); ctx.lineCap = 'butt';
+      for (let k = 1; k < pts.length; k++) {
+        if (len[k] - len[k - 1] < 0.01) continue;
+        const t = (len[k - 1] + len[k]) / 2 / total;
+        const w = w0 + (w1 - w0) * t;
+        let alpha = a0 + (a1 - a0) * t;
+        if (trunkX !== null) {
+          const d = Math.abs((pts[k - 1][0] + pts[k][0]) / 2 - trunkX); // distance from the vertical line
+          const f = Math.max(0, Math.min(1, 1 - d / ((w + w0) / 2)));  // how much of it overlaps
+          const missing = Math.max(0, 1 - (1 - alpha) / (1 - a0));      // over a0, what gives alpha in total
+          alpha = alpha + (missing - alpha) * f;
+        }
+        ctx.lineWidth = w;
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = mixColor(arcColor(st0), arcColor(st1), t);
+        ctx.beginPath(); ctx.moveTo(pts[k - 1][0], pts[k - 1][1]); ctx.lineTo(pts[k][0], pts[k][1]); ctx.stroke();
+      }
+      ctx.restore();
+    };
     const drawFan = b => {
       variant = null; isClass = false; classMode = 'same as functions'; hideLine = false; ncLine = false;
       const t0 = b.tags[0], closeLine = b.tags[b.tags.length - 1].endLine;
@@ -3160,7 +3265,22 @@ function render() {
       const order = ends.map((_, i) => i).sort((i, j) => rank(ends[i].st) - rank(ends[j].st));
       for (const i of order) {
         const e = ends[i], sh = shapes[i];
-        if (!e.outer) {
+        if (!e.outer && S.switchTurn !== TURN_DOTS && !sh.inflow) {
+          // a solid line from the neutral part's look to the case's (S.switchTurn), then the arm's S as the line ends
+          const a = armS[i], pts = flattenRange(sh.pieces, splitY(sh), yE[i]);
+          pts.push([a ? a.jx : targetX(e.line), yE[i]]);
+          // the neutral vertical line goes on below this arc's turn where a longer arc shares it
+          const vert = sh.pieces.find(q => q.x !== undefined && q.b > q.a);
+          const shared = vert && ends.some((e2, i2) => i2 !== i && yE[i2] > yE[i] && Math.abs(shapes[i2].left - vert.x) < 0.5);
+          growLine(pts, stateOf(b, 0), e.st, shared ? vert.x : null);
+          if (a) {
+            strokeStyle(e.st); ctx.setLineDash([]); ctx.lineCap = 'butt';
+            const end = growEnd(stateOf(b, 0), e.st);
+            ctx.lineWidth = end.w; ctx.globalAlpha = end.alpha;
+            ctx.beginPath(); ctx.arc(a.jx, a.ycc, a.rc, -Math.PI / 2, Math.atan2(a.qy - a.ycc, a.qx - a.jx), false); stroke();
+            strokeRange(a.pieces, a.qy, a.yB);
+          }
+        } else if (!e.outer) {
           strokeStyle(e.st);
           strokeRange(sh.pieces, splitY(sh), sh.end ?? yE[i]);
           if (sh.inflow) { // the inflow: a 90° counter turn into the river
