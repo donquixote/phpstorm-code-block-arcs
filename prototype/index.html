@@ -2511,34 +2511,52 @@ function render() {
       ctx.lineWidth = S.teethDot; ctx.lineCap = 'round'; ctx.setLineDash([]);
       const triangles = new Path2D(); // all triangles filled at once: overlapping bases don't get darker
       for (const line of flattenRuns(runs)) {
-        // 1. the teeth along the line: position, outward normal, tangent, and the longest they may be
-        const teeth = [];
-        let next = step / 2; // distance along the line of the next tooth
+        // 1. samples along the line every H px: position, outward normal, tangent, and the longest a tooth may be there
+        const H = 0.5, samples = [];
         let walked = 0;
         for (let i = 1; i < line.length; i++) {
           const [x0, y0] = line[i - 1], [x1, y1, radius, cx, cy] = line[i];
           const len = Math.hypot(x1 - x0, y1 - y0);
           if (len < 1e-6) continue;
           const sg = inward ? -1 : 1, nx = -sg * (y1 - y0) / len, ny = sg * (x1 - x0) / len; // left of the direction of travel (inward: right)
-          while (next <= walked + len) {
-            const t = (next - walked) / len, px = x0 + (x1 - x0) * t, py = y0 + (y1 - y0) * t;
+          for (let d = samples.length * H - walked; d <= len; d += H) {
+            const px = x0 + (x1 - x0) * d / len, py = y0 + (y1 - y0) * d / len;
             // rays and triangles in a curve (user): at most its radius on its outside, 1/2 of it on its inside
             // (pointing towards the center), so long teeth don't look wrong in sharp curves
             const inside = radius < Infinity && (cx - px) * nx + (cy - py) * ny > 0;
             const max = Math.min(S.teethRay, radius * (inside ? 1 / 2 : 1));
-            teeth.push({ px, py, nx, ny, tx: (x1 - x0) / len, ty: (y1 - y0) / len, ray: max });
-            next += step;
+            samples.push({ px, py, nx, ny, tx: (x1 - x0) / len, ty: (y1 - y0) / len, ray: max });
           }
           walked += len;
         }
-        // 2. continuity: from one tooth to the next the length grows by at most TEETH_GROWTH per px along the line
-        // (a forward and a backward pass), so the teeth get longer step by step next to a sharp curve
-        for (let i = 1; i < teeth.length; i++) teeth[i].ray = Math.min(teeth[i].ray, teeth[i - 1].ray + TEETH_GROWTH * step);
-        for (let i = teeth.length - 2; i >= 0; i--) teeth[i].ray = Math.min(teeth[i].ray, teeth[i + 1].ray + TEETH_GROWTH * step);
+        if (!samples.length) continue;
+        // 2. continuity: along the line the length grows by at most TEETH_GROWTH per px (a forward and a backward
+        // pass), so the teeth get longer step by step next to a sharp curve
+        for (let i = 1; i < samples.length; i++) samples[i].ray = Math.min(samples[i].ray, samples[i - 1].ray + TEETH_GROWTH * H);
+        for (let i = samples.length - 2; i >= 0; i--) samples[i].ray = Math.min(samples[i].ray, samples[i + 1].ray + TEETH_GROWTH * H);
+        const at = d => samples[Math.max(0, Math.min(samples.length - 1, Math.round(d / H)))];
+        // Triangles (user): a shortened tooth is narrower too, in proportion (same shape, at least 1/4 of the width).
+        // With the bases touching (jaw), the narrower teeth also sit closer together, so the bases still touch.
+        const scale = d => S.teethRay > 0 ? Math.max(0.25, Math.min(1, at(d).ray / S.teethRay)) : 1;
+        const width = d => (jaw() ? step : base) * (tri ? scale(d) : 1); // jaw: + 0.3 overlap when drawn
+        const total = (samples.length - 1) * H;
+        const teeth = [];
+        if (tri && jaw()) {
+          // each tooth's base starts where the previous one's ends: d' = d + w(d)/2 + w(d')/2, solved by iteration
+          let d = width(0) / 2;
+          while (d <= total + width(d) / 2 - 0.5) {
+            teeth.push({ ...at(d), w: width(d) + 0.3 });
+            let e = d + width(d);
+            for (let k = 0; k < 3; k++) e = d + width(d) / 2 + width(e) / 2;
+            d = e;
+          }
+        } else {
+          for (let d = step / 2; d <= total; d += step) teeth.push({ ...at(d), w: width(d) });
+        }
         // 3. draw
-        for (const { px, py, nx, ny, tx: ux, ty: uy, ray } of teeth) {
+        for (const { px, py, nx, ny, tx: ux, ty: uy, ray, w } of teeth) {
           if (tri) { // base along the curve at the distance, tip pointing outward
-            const tx = ux * base / 2, ty = uy * base / 2;
+            const tx = ux * w / 2, ty = uy * w / 2;
             const bx = px + nx * off, by = py + ny * off;
             triangles.moveTo(bx - tx, by - ty); triangles.lineTo(bx + tx, by + ty);
             triangles.lineTo(px + nx * (off + ray), py + ny * (off + ray)); triangles.closePath();

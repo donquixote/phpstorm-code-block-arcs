@@ -266,8 +266,12 @@ the left edge of the arcs' area and from the parent's curve (the nest step stays
 Rays and triangles are at most the radius of the curve where they sit (first 2/3), 1/2 of it on its inside
 (pointing towards the center) (user: long teeth look wrong in very sharp curves); `flattenRuns` keeps per point the
 radius and center of its piece (straight pieces: no limit). Continuity (user): from one tooth to the next the length
-grows by at most 0.5px per px along the line (`TEETH_GROWTH`; a forward and a backward pass over the teeth of each
+grows by at most 0.5px per px along the line (`TEETH_GROWTH`; a forward and a backward pass along each
 outline), so next to a sharp curve they get longer step by step. The reserved room still counts the full length.
+A shortened triangle is narrower too, in proportion (same shape; at least 1/4 of its width; user request
+2026-12-13); with the bases touching (`teethJaw`) the narrower teeth also sit closer together, so the row stays
+closed and replaces the line (smaller teeth, more of them, like at the back of a jaw). Floating triangles keep their
+spacing. For this the lengths are computed on samples every 0.5px along the outline (not only at the teeth).
 Class arcs (user, checkbox `classTeeth` "Class arcs: the same teeth, pointing inward (right)", default off): the same
 teeth on the right side of the class's curve, pointing at the class's members, at class-arc opacity and color
 (`classAlpha`, `classColorMode`); with triangles replacing the line, the class's line is replaced too. The members'
