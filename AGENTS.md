@@ -217,8 +217,9 @@ argument decided it. **Plugin (2026-11-29): SCOPE blocks (functions, methods, cl
 line, 1px (1.5px with the caret inside), the branch's color at 60% opacity** (`SCOPE_LINE`, `SCOPE_LINE_ACTIVE`,
 `SCOPE_ALPHA`, `Curve.line` in `CodeBlockArcsHighlighter`). Fixed, not configurable (user decision).
 **Glow (2026-12-12; in the plugin 2026-12-13, simple choices, user decisions):** plugin: setting
-`CodeBlockArcsSettings.glow` (radio buttons "Function Arcs: Glow"): no glow (default), on functions (and closures,
-not methods), on functions and methods; always the arc's color, soft (squared) fade, 1 line height wide, 20% next
+`CodeBlockArcsSettings.glow` (radio buttons "Function Arcs: Glow"): no glow, on functions (and closures,
+not methods), on functions and methods (default; user decision 2026-12-13: on by default for discovery, users can
+switch it off; tests that check curves pin glow and teeth off in `setUp` and restore the defaults in `tearDown`); always the arc's color, soft (squared) fade, 1 line height wide, 20% next
 to the arc (`GLOW_ALPHA`). `paintGlow`: the outline per function (`Edge`, collected by `curves(..., edges)`: its
 parts, the counter arcs between them and the connectors at its open ends, as runs of connected parts) stroked in
 bands of 1.5px (`GLOW_BAND`) from the widest, clipped to its outside, on an offscreen layer with `AlphaComposite.Src`
@@ -265,8 +266,9 @@ for's body, and other blocks with a single branch (not with `else` / `plural`: t
 end tag, unknown what it closes). Not marked: an if / elseif without condition (broken code, kind OTHER). Test hook
 `describeCurveLines`.
 **Teeth (2026-12-12; in the plugin 2026-12-13, simple choices, user decisions):** plugin: setting
-`CodeBlockArcsSettings.teeth` (radio buttons "Function Arcs: Teeth"): no teeth (default), on functions and methods
-(and closures), on functions, methods and classes (classes: pointing inward). Only triangles whose bases touch and
+`CodeBlockArcsSettings.teeth` (radio buttons "Function Arcs: Teeth"): no teeth, on functions and methods
+(and closures; default, user decision 2026-12-13 like the glow's), on functions, methods and classes (classes:
+pointing inward). Only triangles whose bases touch and
 replace the line (the function's / class's curves, counter arcs and connectors are not drawn, `hide` in `curves()`;
 a one-line block keeps its line), spacing 5px, length 5px (`TEETH_SPACING`, `TEETH_LENGTH`), on the curve itself;
 length cap (radius outside, 1/2 inside), continuity (`TEETH_GROWTH`) and narrower, denser teeth where shortened as in

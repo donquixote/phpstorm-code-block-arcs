@@ -66,8 +66,8 @@ public class CodeBlockArcsRenderTest extends BasePlatformTestCase {
             ImageIO.write(CodeBlockArcsHighlighter.renderForTest(language, language.root(file), myFixture.getEditor(),
                     myFixture.getCaretOffset()), "png", new File(dir, "php-glow-" + v[0] + "-teeth-" + v[1] + (v.length < 3 ? "" : "-" + v[2]) + ".png"));
         }
-        settings.setGlow(CodeBlockArcsSettings.GLOW_NONE);
-        settings.setTeeth(CodeBlockArcsSettings.TEETH_NONE);
+        settings.setGlow(CodeBlockArcsSettings.GLOW_METHODS); // the defaults
+        settings.setTeeth(CodeBlockArcsSettings.TEETH_FUNCTIONS);
         settings.setClassBackground(true);
     }
 }

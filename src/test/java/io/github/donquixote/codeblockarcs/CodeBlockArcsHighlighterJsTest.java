@@ -11,6 +11,25 @@ import io.github.donquixote.codeblockarcs.javascript.JsArcsLanguage;
  */
 public class CodeBlockArcsHighlighterJsTest extends BasePlatformTestCase {
 
+    // Teeth and glow are on by default; these tests check the curves, which the teeth would replace (and move: they
+    // get room), so they run without both. The settings service is shared by all tests: restore the defaults.
+    @Override
+    protected void setUp() throws Exception {
+        super.setUp();
+        CodeBlockArcsSettings.getInstance().setGlow(CodeBlockArcsSettings.GLOW_NONE);
+        CodeBlockArcsSettings.getInstance().setTeeth(CodeBlockArcsSettings.TEETH_NONE);
+    }
+
+    @Override
+    protected void tearDown() throws Exception {
+        try {
+            CodeBlockArcsSettings.getInstance().setGlow(CodeBlockArcsSettings.GLOW_METHODS); // the defaults
+            CodeBlockArcsSettings.getInstance().setTeeth(CodeBlockArcsSettings.TEETH_FUNCTIONS);
+        } finally {
+            super.tearDown();
+        }
+    }
+
     public void testCaretBranchAndExcluded() {
         assertStates("test.js", """
                 if (a) {

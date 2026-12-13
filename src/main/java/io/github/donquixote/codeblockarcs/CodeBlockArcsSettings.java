@@ -51,17 +51,18 @@ public final class CodeBlockArcsSettings implements PersistentStateComponent<Cod
         public boolean headArcs = true;
 
         /**
-         * A soft glow on the outside (left) of function arcs: {@link #GLOW_NONE} (default), {@link #GLOW_FUNCTIONS}
-         * (functions and closures, not methods) or {@link #GLOW_METHODS} (functions and methods).
+         * A soft glow on the outside (left) of function arcs: {@link #GLOW_NONE}, {@link #GLOW_FUNCTIONS}
+         * (functions and closures, not methods) or {@link #GLOW_METHODS} (functions and methods; default: on by
+         * default for discovery, users can switch it off).
          */
-        public String glow = GLOW_NONE;
+        public String glow = GLOW_METHODS;
 
         /**
-         * Triangular teeth (like a shark's) that replace the arc line: {@link #TEETH_NONE} (default),
-         * {@link #TEETH_FUNCTIONS} (functions, methods, closures: pointing outward, left) or {@link #TEETH_CLASSES}
-         * (also class arcs, pointing inward, right).
+         * Triangular teeth (like a shark's) that replace the arc line: {@link #TEETH_NONE},
+         * {@link #TEETH_FUNCTIONS} (functions, methods, closures: pointing outward, left; default: on by default for
+         * discovery, users can switch it off) or {@link #TEETH_CLASSES} (also class arcs, pointing inward, right).
          */
-        public String teeth = TEETH_NONE;
+        public String teeth = TEETH_FUNCTIONS;
     }
 
     public static final String ATTRIBUTES_SEPARATE = "separate";
@@ -93,7 +94,7 @@ public final class CodeBlockArcsSettings implements PersistentStateComponent<Cod
 
     public @NotNull String getGlow() {
         String g = data.glow;
-        return GLOW_FUNCTIONS.equals(g) || GLOW_METHODS.equals(g) ? g : GLOW_NONE;
+        return GLOW_NONE.equals(g) || GLOW_FUNCTIONS.equals(g) ? g : GLOW_METHODS;
     }
 
     public void setGlow(@NotNull String value) {
@@ -102,7 +103,7 @@ public final class CodeBlockArcsSettings implements PersistentStateComponent<Cod
 
     public @NotNull String getTeeth() {
         String t = data.teeth;
-        return TEETH_FUNCTIONS.equals(t) || TEETH_CLASSES.equals(t) ? t : TEETH_NONE;
+        return TEETH_NONE.equals(t) || TEETH_CLASSES.equals(t) ? t : TEETH_FUNCTIONS;
     }
 
     public void setTeeth(@NotNull String value) {
