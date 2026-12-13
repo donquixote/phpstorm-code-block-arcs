@@ -40,6 +40,10 @@ public final class CodeBlockArcsConfigurable implements Configurable {
     private JBRadioButton[] attributes;
     private static final String[] ATTRIBUTE_VALUES = {
             CodeBlockArcsSettings.ATTRIBUTES_SEPARATE, CodeBlockArcsSettings.ATTRIBUTES_INCLUDE, CodeBlockArcsSettings.ATTRIBUTES_EXCLUDE};
+    /** In the order of {@link #GLOW_VALUES}. */
+    private JBRadioButton[] glow;
+    private static final String[] GLOW_VALUES = {
+            CodeBlockArcsSettings.GLOW_NONE, CodeBlockArcsSettings.GLOW_FUNCTIONS, CodeBlockArcsSettings.GLOW_METHODS};
     /** Language id -> checkbox. */
     private final Map<String, JBCheckBox> languages = new LinkedHashMap<>();
 
@@ -66,6 +70,16 @@ public final class CodeBlockArcsConfigurable implements Configurable {
         scrollStay = radio(form, "Arcs stay in place", "The part of the arcs next to the code scrolls away with it.");
         scrollFit = radio(form, "Arcs follow the code", "The arcs are redrawn to stay connected to the visible code.");
         group(scrollStay, scrollFit);
+
+        section(form, "Function Arcs: Glow");
+        glow = new JBRadioButton[]{
+                radio(form, "No glow", "Only the arc."),
+                radio(form, "Glow on functions",
+                        "A soft glow in the arc's color on the outside (left) of the arcs of functions and closures, "
+                                + "fading out over one line height. Not on methods."),
+                radio(form, "Glow on functions and methods", "The same glow, also on methods."),
+        };
+        group(glow);
 
         // parameter lists, conditions and classes: PHP, JavaScript / TypeScript
         if (languages.containsKey("php") || languages.containsKey("javascript")) {
@@ -156,6 +170,15 @@ public final class CodeBlockArcsConfigurable implements Configurable {
         return label;
     }
 
+    private static String selected(JBRadioButton[] buttons, String[] values) {
+        for (int i = 0; i < buttons.length; i++) {
+            if (buttons[i].isSelected()) {
+                return values[i];
+            }
+        }
+        return values[0];
+    }
+
     private String selectedAttributes() {
         for (int i = 0; i < attributes.length; i++) {
             if (attributes[i].isSelected()) {
@@ -175,6 +198,9 @@ public final class CodeBlockArcsConfigurable implements Configurable {
             return true;
         }
         if (headArcs != null && headArcs.isSelected() != settings.isHeadArcs()) {
+            return true;
+        }
+        if (glow != null && !selected(glow, GLOW_VALUES).equals(settings.getGlow())) {
             return true;
         }
         if (attributes != null && (casesJoined.isSelected() != settings.isCaseJoints()
@@ -201,6 +227,9 @@ public final class CodeBlockArcsConfigurable implements Configurable {
         if (headArcs != null) {
             settings.setHeadArcs(headArcs.isSelected());
         }
+        if (glow != null) {
+            settings.setGlow(selected(glow, GLOW_VALUES));
+        }
         if (attributes != null) {
             settings.setCaseJoints(casesJoined.isSelected());
             settings.setAttributes(selectedAttributes());
@@ -221,6 +250,9 @@ public final class CodeBlockArcsConfigurable implements Configurable {
         if (headArcs != null) {
             headArcs.setSelected(settings.isHeadArcs());
         }
+        if (glow != null) {
+            glow[java.util.Arrays.asList(GLOW_VALUES).indexOf(settings.getGlow())].setSelected(true);
+        }
         if (attributes != null) {
             (settings.isCaseJoints() ? casesJoined : casesSeparate).setSelected(true);
             attributes[java.util.Arrays.asList(ATTRIBUTE_VALUES).indexOf(settings.getAttributes())].setSelected(true);
@@ -235,6 +267,7 @@ public final class CodeBlockArcsConfigurable implements Configurable {
         scrollStay = null;
         scrollFit = null;
         headArcs = null;
+        glow = null;
         casesSeparate = null;
         casesJoined = null;
         attributes = null;

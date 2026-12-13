@@ -57,6 +57,8 @@ intellijPlatform {
 tasks.test {
     // ./gradlew test -Dcodeblockarcs.dumpPsi=true prints the PSI tree of each test sample.
     systemProperty("codeblockarcs.dumpPsi", System.getProperty("codeblockarcs.dumpPsi") ?: "false")
+    // ./gradlew test --tests '*RenderTest' -Dcodeblockarcs.render=<directory> writes PNGs of rendered samples.
+    System.getProperty("codeblockarcs.render")?.let { systemProperty("codeblockarcs.render", it) }
     testLogging {
         showStandardStreams = true
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL

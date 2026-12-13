@@ -49,11 +49,21 @@ public final class CodeBlockArcsSettings implements PersistentStateComponent<Cod
          * the body's arc in a point (see {@link ArcsBlock.Head}). Default on (user decision).
          */
         public boolean headArcs = true;
+
+        /**
+         * A soft glow on the outside (left) of function arcs: {@link #GLOW_NONE} (default), {@link #GLOW_FUNCTIONS}
+         * (functions and closures, not methods) or {@link #GLOW_METHODS} (functions and methods).
+         */
+        public String glow = GLOW_NONE;
     }
 
     public static final String ATTRIBUTES_SEPARATE = "separate";
     public static final String ATTRIBUTES_INCLUDE = "include";
     public static final String ATTRIBUTES_EXCLUDE = "exclude";
+
+    public static final String GLOW_NONE = "none";
+    public static final String GLOW_FUNCTIONS = "functions";
+    public static final String GLOW_METHODS = "methods";
 
     private Data data = new Data();
 
@@ -68,6 +78,15 @@ public final class CodeBlockArcsSettings implements PersistentStateComponent<Cod
 
     public void setAttributes(@NotNull String value) {
         data.attributes = value;
+    }
+
+    public @NotNull String getGlow() {
+        String g = data.glow;
+        return GLOW_FUNCTIONS.equals(g) || GLOW_METHODS.equals(g) ? g : GLOW_NONE;
+    }
+
+    public void setGlow(@NotNull String value) {
+        data.glow = value;
     }
 
     public boolean isClassBackground() {

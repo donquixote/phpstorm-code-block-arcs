@@ -29,22 +29,30 @@ import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.psi.PsiDocumentManager;
 import com.intellij.psi.PsiFile;
 import com.intellij.util.concurrency.AppExecutorUtil;
+import com.intellij.util.ui.ImageUtil;
+import com.intellij.util.ui.UIUtil;
 import com.intellij.ui.scale.JBUIScale;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.Shape;
+import java.awt.geom.AffineTransform;
 import java.awt.geom.Arc2D;
 import java.awt.geom.Area;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.PathIterator;
+import java.awt.geom.Point2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
+import java.awt.image.BufferedImage;
+import javax.swing.JComponent;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -139,6 +147,14 @@ final class CodeBlockArcsHighlighter {
      * blocks and parts thinner and fainter still, see {@link ArcsBlock#nonConditional}).
      */
     private enum Line { DOTS, SCOPE, CLASS, PLAIN }
+    /*
+     * Glow (setting, user decisions 2026-12-13): on the outside (left) of function arcs, in the arc's color, at
+     * GLOW_ALPHA next to the arc, fading out over one line height (soft: alpha * (1 - d / width)^2). Painted in bands
+     * of GLOW_BAND px, widest first; overlapping glows combine by their maximum (see paintGlow).
+     */
+    private static final float GLOW_ALPHA = 0.2f;
+    private static final float GLOW_BAND = 1.5f;
+
     /** Space between a counter arc's dots and the code (user decision: 2px). */
     private static final float COUNTER_GAP = 2f;
 
@@ -318,6 +334,14 @@ final class CodeBlockArcsHighlighter {
         }
     }
 
+    /**
+     * The whole outline of a function's (or class's) arc, for the glow and the teeth: per run (a part of the outline
+     * whose pieces are connected) a path from top to bottom, with the counter arcs between its parts and the
+     * connectors at its open ends. {@code style}: the parts' style if they all have the same, else DEFAULT.
+     */
+    private record Edge(Block block, List<Path2D> runs, Style style, float top, float bottom) {
+    }
+
     /** Per-editor state. */
     private static final class State {
         /** Last model built (background cache, reused while the document is unchanged). */
@@ -334,6 +358,7 @@ final class CodeBlockArcsHighlighter {
         @Nullable RangeHighlighter gutterPainter;
         @Nullable RangeHighlighter areaProbe;
         @Nullable RangeHighlighter textTint;
+        @Nullable RangeHighlighter textGlow;
         @Nullable RangeHighlighter gutterTint;
         /** Highlighters that depend on the caret: matched tags, matched conditions, greyed branches. */
         final List<RangeHighlighter> caretHighlighters = new ArrayList<>();
@@ -962,7 +987,7 @@ final class CodeBlockArcsHighlighter {
     static String describeCurvesIn(ArcsLanguage language, PsiFile root, Editor editor, int offset, Rectangle clip,
                                    boolean skip) {
         StringBuilder out = new StringBuilder();
-        for (Curve c : curves(editor, testState(language, root, editor, offset), null, skip ? clip : null, 0)) {
+        for (Curve c : curves(editor, testState(language, root, editor, offset), null, skip ? clip : null, 0, null)) {
             if (c.bottom() < clip.y - 4 || c.top() > clip.y + clip.height + 4) {
                 continue;
             }
@@ -1001,7 +1026,7 @@ final class CodeBlockArcsHighlighter {
      */
     static List<float[]> describeCurveSpans(ArcsLanguage language, PsiFile root, Editor editor, int offset, int shift) {
         List<float[]> out = new ArrayList<>();
-        for (Curve c : curves(editor, testState(language, root, editor, offset), null, null, shift)) {
+        for (Curve c : curves(editor, testState(language, root, editor, offset), null, null, shift, null)) {
             java.awt.geom.Rectangle2D r = c.path().getBounds2D();
             out.add(new float[]{(float) r.getMinX(), (float) r.getMaxX()});
         }
@@ -1065,6 +1090,38 @@ final class CodeBlockArcsHighlighter {
         state.states = branchStates(model, offset, new ArrayList<>());
         state.details = details(model, document, offset);
         return state;
+    }
+
+    /**
+     * Test hook for a real look: installs the painters on the (test) editor with the states for the caret at
+     * {@code offset} and paints its gutter and text area side by side into an image.
+     */
+    static BufferedImage renderForTest(ArcsLanguage language, PsiFile root, Editor editor, int offset) {
+        State state = testState(language, root, editor, offset);
+        editor.putUserData(STATE_KEY, state);
+        ensurePainters(editor, state, editor.getMarkupModel());
+        EditorEx ex = (EditorEx) editor;
+        JComponent gutter = ex.getGutterComponentEx();
+        JComponent content = editor.getContentComponent();
+        gutter.setSize(gutter.getPreferredSize());
+        content.setSize(Math.max(600, content.getPreferredSize().width), content.getPreferredSize().height);
+        gutter.doLayout();
+        // a first paint lets the area probe report the gutter's free area
+        BufferedImage image = new BufferedImage(gutter.getWidth() + content.getWidth(),
+                Math.max(gutter.getHeight(), content.getHeight()), BufferedImage.TYPE_INT_RGB);
+        for (int pass = 0; pass < 2; pass++) {
+            Graphics2D g = image.createGraphics();
+            g.setColor(editor.getColorsScheme().getDefaultBackground());
+            g.fillRect(0, 0, image.getWidth(), image.getHeight());
+            g.setClip(0, 0, gutter.getWidth(), gutter.getHeight());
+            gutter.paint(g);
+            g.setClip(null);
+            g.translate(gutter.getWidth(), 0);
+            g.setClip(0, 0, content.getWidth(), content.getHeight());
+            content.paint(g);
+            g.dispose();
+        }
+        return image;
     }
 
     /**
@@ -1181,6 +1238,11 @@ final class CodeBlockArcsHighlighter {
             h.setCustomRenderer(new TextTintPainter(state));
             state.textTint = h;
         }
+        if (state.textGlow == null || !state.textGlow.isValid()) {
+            RangeHighlighter h = wholeDocument(editor, markup, HighlighterTargetArea.EXACT_RANGE, TINT_LAYER);
+            h.setCustomRenderer(new GlowPainter(state));
+            state.textGlow = h;
+        }
         if (state.gutterTint == null || !state.gutterTint.isValid()) {
             RangeHighlighter h = wholeDocument(editor, markup, HighlighterTargetArea.LINES_IN_RANGE, TINT_LAYER);
             h.setLineMarkerRenderer(new GutterTintPainter(state));
@@ -1267,7 +1329,7 @@ final class CodeBlockArcsHighlighter {
 
     /** All branch curves, in content coordinates (negative x = in the gutter). */
     private static List<Curve> curves(Editor editor, State state) {
-        return curves(editor, state, null, null, 0);
+        return curves(editor, state, null, null, 0, null);
     }
 
     /**
@@ -1276,10 +1338,11 @@ final class CodeBlockArcsHighlighter {
      * for those blocks is the same: a curve depends only on its own lines and its parent's curve, and the parent of a
      * block that reaches into the clip reaches into it too (it contains the block). With {@code regions}: also
      * collects the left edges of the arcs of classes and of the functions directly in a class (in pre-order), for the
-     * class background. {@code shift}: see {@link Layout}.
+     * class background. {@code shift}: see {@link Layout}. With {@code edges}: also collects the outlines of
+     * functions and classes (for the glow and the teeth).
      */
     private static List<Curve> curves(Editor editor, State state, @Nullable List<Region> regions,
-                                      @Nullable Rectangle clip, int shift) {
+                                      @Nullable Rectangle clip, int shift, @Nullable List<Edge> edges) {
         Layout layout = layout(editor, state, shift);
         if (layout == null || !(editor instanceof EditorEx ex)) {
             return List.of();
@@ -1472,6 +1535,9 @@ final class CodeBlockArcsHighlighter {
             boolean region = regions != null && (b.classLike()
                     || (b.kind() == ArcsBlock.Kind.SCOPE && b.parent() >= 0 && blocks.get(b.parent()).classLike()));
             Path2D boundary = region ? new Path2D.Float() : null;
+            // the outline for the glow / teeth: runs of connected parts (joined by a counter arc or a heart)
+            List<Path2D> runs = edges != null && b.kind() == ArcsBlock.Kind.SCOPE ? new ArrayList<>() : null;
+            Style edgeStyle = null;
             for (int v = 0; v < nv; v++) {
                 int k = pk[v];
                 float t0 = layout.tagX(editor, pl[v]);
@@ -1518,6 +1584,17 @@ final class CodeBlockArcsHighlighter {
                         path.lineTo(botConn[1], botConn[2]);
                     }
                     curves.add(new Curve(path, base, y0[v], y1[v], partLine));
+                    if (runs != null) {
+                        if (jt && !runs.isEmpty()) {
+                            runs.get(runs.size() - 1).append(counterPath(jointX[v], y1[v - 1], y0[v], lineHeight / 2f), true);
+                        }
+                        if ((jt || ht) && !runs.isEmpty()) {
+                            runs.get(runs.size() - 1).append(path, true);
+                        } else {
+                            runs.add(new Path2D.Float(path));
+                        }
+                        edgeStyle = edgeStyle == null || edgeStyle == base ? base : Style.DEFAULT;
+                    }
                 } else {
                     Detail d = details.get(b);
                     multiCurves(editor, layout, curves, sh.pieces(), open, y0[v], y1[v], topConn, botConn, base,
@@ -1526,6 +1603,9 @@ final class CodeBlockArcsHighlighter {
             }
             if (boundary != null && boundary.getCurrentPoint() != null) {
                 regions.add(new Region(b, boundary, y0[0], y1[nv - 1]));
+            }
+            if (runs != null && !runs.isEmpty()) {
+                edges.add(new Edge(b, runs, edgeStyle, y0[0], y1[nv - 1]));
             }
             for (int v = 1; v < nv; v++) {
                 if (!Float.isNaN(jointX[v])) {
@@ -1858,7 +1938,7 @@ final class CodeBlockArcsHighlighter {
      */
     private static @Nullable Area classTint(Editor editor, State state, @Nullable Rectangle clip, int shift) {
         List<Region> regions = new ArrayList<>();
-        curves(editor, state, regions, clip, shift);
+        curves(editor, state, regions, clip, shift, null);
         Layout layout = state.layout;
         if (regions.isEmpty() || layout == null) {
             return null;
@@ -1929,13 +2009,108 @@ final class CodeBlockArcsHighlighter {
         }
     }
 
+    /** Whether the glow setting covers {@code b}: functions (not in a class), or also methods. */
+    private static boolean glows(List<Block> blocks, Block b, String mode) {
+        if (b.kind() != ArcsBlock.Kind.SCOPE || b.classLike() || CodeBlockArcsSettings.GLOW_NONE.equals(mode)) {
+            return false;
+        }
+        boolean method = b.parent() >= 0 && blocks.get(b.parent()).classLike();
+        return !method || CodeBlockArcsSettings.GLOW_METHODS.equals(mode);
+    }
+
+    /**
+     * The glow on the outside (left) of function arcs (setting): strokes of decreasing width along each run of the
+     * outline, clipped to its outside (the area right of the run, closed far to the right, is cut away), in bands
+     * from the widest to the narrowest. On a separate layer, each band's stroke replaces what is there (Src), so a
+     * pixel ends with the opacity of the narrowest band over it, i.e. of the nearest arc: overlapping glows (between
+     * two methods) combine by their maximum instead of adding up. Butt caps: the glow ends where the outline meets
+     * the code. {@code dx} shifts content coordinates into the target component; {@code shift}: see {@link Layout}.
+     */
+    private static void paintGlow(Editor editor, State state, Graphics g, int dx, int shift) {
+        String mode = CodeBlockArcsSettings.getInstance().getGlow();
+        Rectangle clip = g.getClipBounds();
+        if (CodeBlockArcsSettings.GLOW_NONE.equals(mode) || clip == null || clip.isEmpty()) {
+            return;
+        }
+        Rectangle area = new Rectangle(clip.x - dx, clip.y, clip.width, clip.height); // content coordinates
+        List<Edge> edges = new ArrayList<>();
+        curves(editor, state, null, area, shift, edges);
+        Layout layout = state.layout;
+        if (layout == null) {
+            return;
+        }
+        List<Block> blocks = layout.model().blocks();
+        edges.removeIf(e -> !glows(blocks, e.block(), mode));
+        if (edges.isEmpty()) {
+            return;
+        }
+        float width = editor.getLineHeight();
+        List<Color> colors = new ArrayList<>();
+        List<List<Shape>> outsides = new ArrayList<>();
+        for (Edge e : edges) {
+            colors.add(editor.getColorsScheme().getColor(e.style().key));
+            List<Shape> out = new ArrayList<>();
+            for (Path2D run : e.runs()) {
+                Area outside = new Area(new Rectangle2D.Float(-FAR_RIGHT, e.top() - 2 * width, 2 * FAR_RIGHT,
+                        e.bottom() - e.top() + 4 * width));
+                Point2D start = firstPoint(run);
+                Point2D end = run.getCurrentPoint();
+                Path2D right = new Path2D.Float(run);
+                right.lineTo(FAR_RIGHT, end.getY());
+                right.lineTo(FAR_RIGHT, start.getY());
+                right.closePath();
+                outside.subtract(new Area(right));
+                out.add(outside);
+            }
+            outsides.add(out);
+        }
+        BufferedImage layer = ImageUtil.createImage(g, clip.width, clip.height, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D lg = layer.createGraphics();
+        try {
+            lg.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            lg.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+            lg.setComposite(AlphaComposite.Src);
+            lg.translate(-clip.x + dx, -clip.y);
+            AffineTransform base = lg.getTransform();
+            float band = JBUIScale.scale(GLOW_BAND);
+            for (float d = width; d > 0; d -= band) {
+                float t = Math.max(0, d - band / 2) / width;
+                float alpha = GLOW_ALPHA * (1 - t) * (1 - t);
+                lg.setStroke(new BasicStroke(2 * d, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND));
+                for (int i = 0; i < edges.size(); i++) {
+                    Color c = colors.get(i);
+                    if (c == null) {
+                        continue;
+                    }
+                    lg.setColor(new Color(c.getRed(), c.getGreen(), c.getBlue(), Math.round(c.getAlpha() * alpha)));
+                    List<Path2D> runs = edges.get(i).runs();
+                    for (int k = 0; k < runs.size(); k++) {
+                        lg.setTransform(base);
+                        lg.setClip(outsides.get(i).get(k));
+                        lg.draw(runs.get(k));
+                    }
+                }
+            }
+        } finally {
+            lg.dispose();
+        }
+        UIUtil.drawImage(g, layer, clip.x, clip.y, null);
+    }
+
+    private static Point2D firstPoint(Path2D path) {
+        float[] c = new float[6];
+        PathIterator it = path.getPathIterator(null);
+        it.currentSegment(c);
+        return new Point2D.Float(c[0], c[1]);
+    }
+
     /**
      * Draws the curves in round dots (SCOPE blocks: a thin faint solid line); {@code dx} shifts content coordinates
      * into the target component. {@code shift}: see {@link Layout}.
      */
     private static void paintCurves(Editor editor, State state, Graphics g, int dx, int shift) {
         Rectangle clip = g.getClipBounds();
-        List<Curve> curves = curves(editor, state, null, clip, shift);
+        List<Curve> curves = curves(editor, state, null, clip, shift, null);
         if (curves.isEmpty()) {
             return;
         }
@@ -2049,6 +2224,23 @@ final class CodeBlockArcsHighlighter {
         }
     }
 
+    /**
+     * Paints the glow of function arcs in the text area: after the backgrounds (caret row, selection, ...), before the
+     * text (experimental {@link CustomHighlighterOrder}, as for the class background).
+     */
+    private record GlowPainter(State state) implements CustomHighlighterRenderer {
+        @Override
+        public void paint(@NotNull Editor editor, @NotNull RangeHighlighter highlighter, @NotNull Graphics g) {
+            int shift = horizontalShift(editor);
+            paintGlow(editor, state, g, shift, shift);
+        }
+
+        @Override
+        public @NotNull CustomHighlighterOrder getOrder() {
+            return CustomHighlighterOrder.AFTER_BACKGROUND;
+        }
+    }
+
     /** Paints the class background where it lies in the gutter (lowest layer: under the other line markers). */
     private record GutterTintPainter(State state) implements LineMarkerRendererEx {
         @Override
@@ -2062,7 +2254,10 @@ final class CodeBlockArcsHighlighter {
         }
     }
 
-    /** Paints the parts of the curves that lie left of the text area, in the gutter. */
+    /**
+     * Paints the parts of the glow and of the curves that lie left of the text area, in the gutter. (The glow here,
+     * not after the class background in {@link GutterTintPainter}: there the class background covered it.)
+     */
     private record GutterPainter(State state) implements LineMarkerRendererEx {
         @Override
         public @NotNull Position getPosition() {
@@ -2071,6 +2266,7 @@ final class CodeBlockArcsHighlighter {
 
         @Override
         public void paint(@NotNull Editor editor, @NotNull Graphics g, @NotNull Rectangle r) {
+            paintGlow(editor, state, g, r.x + r.width, horizontalShift(editor));
             paintCurves(editor, state, g, r.x + r.width, horizontalShift(editor));
         }
     }

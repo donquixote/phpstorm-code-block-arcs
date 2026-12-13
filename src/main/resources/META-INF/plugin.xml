@@ -59,6 +59,8 @@
           loops, the outer arc of <code>switch</code> / <code>match</code>, <code>try</code> and <code>finally</code>
           (not <code>catch</code>), and Twig's other blocks (<code>block</code>, <code>embed</code>, ...). The dots
           now stand out for the parts that may or may not run.</li>
+      <li>Add an option for a soft glow on the outside of function arcs, in the arc's color: on functions only, or on
+          functions and methods (Settings | Editor | Code Block Arcs). Default: no glow.</li>
     </ul>
     <p>0.2.0</p>
     <ul>

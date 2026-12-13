@@ -216,7 +216,19 @@ curves. Perceived weight is about the same either way (user: below acuity, width
 argument decided it. **Plugin (2026-11-29): SCOPE blocks (functions, methods, closures, classes) are drawn as a solid
 line, 1px (1.5px with the caret inside), the branch's color at 60% opacity** (`SCOPE_LINE`, `SCOPE_LINE_ACTIVE`,
 `SCOPE_ALPHA`, `Curve.line` in `CodeBlockArcsHighlighter`). Fixed, not configurable (user decision).
-**Glow (2026-12-12, prototype only, not decided):** the user wants try / finally to look like ordinary code
+**Glow (2026-12-12; in the plugin 2026-12-13, simple choices, user decisions):** plugin: setting
+`CodeBlockArcsSettings.glow` (radio buttons "Function Arcs: Glow"): no glow (default), on functions (and closures,
+not methods), on functions and methods; always the arc's color, soft (squared) fade, 1 line height wide, 20% next
+to the arc (`GLOW_ALPHA`). `paintGlow`: the outline per function (`Edge`, collected by `curves(..., edges)`: its
+parts, the counter arcs between them and the connectors at its open ends, as runs of connected parts) stroked in
+bands of 1.5px (`GLOW_BAND`) from the widest, clipped to its outside, on an offscreen layer with `AlphaComposite.Src`
+(a band replaces what is there, so overlapping glows combine by their maximum). Text area: own highlighter
+(`GlowPainter`) with `CustomHighlighterOrder.AFTER_BACKGROUND` (after caret row / selection, before the text;
+experimental API like the class background's: verifyPlugin now "Compatible. 6 usages of experimental API", 3 of
+them in `GlowPainter`); gutter: in `GutterPainter`, before the curves (not after the class
+background in `GutterTintPainter`: there the class background covered the glow of methods, seen in a render). Test
+`CodeBlockArcsRenderTest` (only with `-Dcodeblockarcs.render=<dir>`) writes PNGs of a rendered sample
+(`renderForTest`). Prototype: the user wants try / finally to look like ordinary code
 (idea: a straight bracket instead of a bulge, like option "C"), which would clash with function arcs; so function arcs
 may get a glow on their outside (left): setting "Glow on the outside (left) of" (`glowFor`, user request
 2026-12-13): `no glow` (default), `only functions` (not methods; closures count as functions, also inside a method)
