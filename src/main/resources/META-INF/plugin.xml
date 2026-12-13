@@ -45,6 +45,8 @@
           <code>elseif</code> and loops in PHP, JavaScript and TypeScript). The two arcs of the parameters /
           condition and the body meet in a point, so the start of the body is easy to find. To go back to one arc,
           switch it off in Settings | Editor | Code Block Arcs.</li>
+      <li>With the caret in a <code>catch</code>, show the other catches of the same <code>try</code> as excluded
+          (red arcs, greyed content): they did not run.</li>
     </ul>
     <p>0.2.0</p>
     <ul>

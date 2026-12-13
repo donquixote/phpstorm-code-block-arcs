@@ -67,7 +67,7 @@ The same visualization as Twig Arcs, for other languages, starting with PHP:
    them all red (origin: Twig Arcs' inference commit `3b15fcc`, never a user decision).
    **try/catch/finally** (user decisions): caret in `try`: catches blue (default). Caret in a
    `catch`: that catch *and the try* are green, other catches **red** (excluded, content greyed; user decision
-   2026-12-12, so far only in the prototype; the plugin still shows them blue and excludes nothing). Caret in `finally`: the try green too (the user
+   2026-12-12; `ArcsBlock.alternatives` marks the catches). Caret in `finally`: the try green too (the user
    only specified catch; finally follows the same logic, "the try certainly ran"). **`finally` is green whenever the
    try is known to run**: caret in try / any catch / finally, or caret *after* the block when `certainlyReached`
    holds for it (its own branch is the caret's, or all enclosing blocks up to that one are certainly taken ifs; so a
@@ -383,7 +383,9 @@ rejected before; "shell" means a terminal), Menorah (religious / national symbol
   one: branches connected to the caret's branch this way are not excluded), `endAnchors` (per tag the line where
   the previous branch's curve ends, for joints), `labels` (per branch its case labels / conditions, for parallel
   opening arcs), `caseGroups` (switch case groups / match arms: joints only with the setting), `openStart` /
-  `openEnd` (missing start / end tag: the first / last tag is an empty placeholder, see "Missing tags").
+  `openEnd` (missing start / end tag: the first / last tag is an empty placeholder, see "Missing tags"),
+  `alternatives` (per branch: one of several alternatives of which at most one runs, among branches that fall
+  through; the catches: with the caret in one, the others are excluded).
 - `CodeBlockArcsHighlighter`: language-neutral engine, copied from Twig Arcs' `TwigArcsHighlighter` (painting and
   inference unchanged; Twig PSI and tag backgrounds removed; conditions/scopes/assignments come from the adapter).
   Builds the model (adapter blocks sorted start asc / end desc, parents by containment, pre-order, scope index),

@@ -164,7 +164,7 @@ final class CodeBlockArcsHighlighter {
                          List<TextRange> gaps, int[] endLines, int @Nullable [] @Nullable [] openLines,
                          int @Nullable [] @Nullable [] openEnds, boolean caseGroups, List<TextRange> labelAreas,
                          boolean openStart, boolean openEnd, boolean classLike, int docLine,
-                         int @Nullable [] @Nullable [] heads) {
+                         int @Nullable [] @Nullable [] heads, boolean @Nullable [] alternatives) {
         int branchCount() {
             return tags.size() - 1;
         }
@@ -485,6 +485,14 @@ final class CodeBlockArcsHighlighter {
             }
             if (b.alsoActive() != null && b.alsoActive()[active] >= 0) {
                 st[b.alsoActive()[active]] = Branch.ACTIVE; // e.g. the try, when the caret is in a catch
+            }
+            boolean[] alt = b.alternatives();
+            if (alt != null && alt[active]) {
+                for (int i = 0; i < st.length; i++) {
+                    if (alt[i] && i != active) {
+                        st[i] = Branch.EXCLUDED; // the other catches, when the caret is in a catch
+                    }
+                }
             }
             states.put(b, st);
             if (b.conds() != null && through == null) {
@@ -820,7 +828,7 @@ final class CodeBlockArcsHighlighter {
             blocks.add(new Block(b.range(), b.kind(), parent, depth, scope, b.tags(), tagLines, b.fallsThrough(),
                     b.alsoActive(), b.alwaysRuns(), b.conditions(), highlights, caretRange, matchAreas, bounds, gaps,
                     endLines, openLines, openEnds, b.caseGroups(), labelAreas, b.openStart(), b.openEnd(), b.classLike(),
-                    lead < firstLine && !b.openStart() ? lead : -1, heads));
+                    lead < firstLine && !b.openStart() ? lead : -1, heads, b.alternatives()));
             open.push(blocks.size() - 1);
             maxDepth = Math.max(maxDepth, depth);
         }

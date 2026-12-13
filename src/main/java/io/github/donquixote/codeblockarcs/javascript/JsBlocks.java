@@ -234,7 +234,11 @@ final class JsBlocks {
         boolean[] always = new boolean[parts.size()];
         always[0] = true;
         always[parts.size() - 1] |= f != null;
-        return build(t, Kind.OTHER, parts, through, also, always);
+        // The catches are alternatives: with the caret in one, the others did not run.
+        boolean[] catches = new boolean[parts.size()];
+        Arrays.fill(catches, 1, parts.size() - (f != null ? 1 : 0), true);
+        ArcsBlock block = build(t, Kind.OTHER, parts, through, also, always);
+        return block == null ? null : block.withAlternatives(catches);
     }
 
     /**

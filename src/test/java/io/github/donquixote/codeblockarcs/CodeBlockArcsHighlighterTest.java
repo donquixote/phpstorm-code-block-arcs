@@ -163,9 +163,9 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 conditions:""");
     }
 
-    public void testCatchActivatesTry() {
+    public void testCatchActivatesTryAndExcludesOtherCatches() {
         assertStates(TRY.replace("<a>", "<caret>"), """
-                2: ACTIVE ACTIVE DEFAULT ACTIVE
+                2: ACTIVE ACTIVE EXCLUDED ACTIVE
                 matched:
                 conditions:""");
     }

@@ -46,13 +46,17 @@ import java.util.List;
  *                     {@link #asClass()}).
  * @param heads        null, or per branch its {@link Head} (a parameter list or condition over several lines), or null.
  *                     With the setting, such a branch is drawn as two arcs: the head and the body (see {@link Head}).
+ * @param alternatives null, or per branch whether it is one of several alternatives of which at most one runs, among
+ *                     branches that otherwise don't exclude each other ({@code fallsThrough}): the catch clauses of a
+ *                     try. With the caret in one of them, the others are excluded (see {@link #withAlternatives}).
  */
 public record ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull List<TextRange> tags,
                         int @NotNull [] anchors, boolean @Nullable [] fallsThrough, int @Nullable [] alsoActive,
                         boolean @Nullable [] alwaysRuns,
                         @Nullable List<@Nullable ArcsCondition> conditions, @NotNull List<TextRange> highlights,
                         int @Nullable [] endAnchors, @Nullable List<List<TextRange>> labels, boolean caseGroups,
-                        boolean openStart, boolean openEnd, boolean classLike, @Nullable List<@Nullable Head> heads) {
+                        boolean openStart, boolean openEnd, boolean classLike, @Nullable List<@Nullable Head> heads,
+                        boolean @Nullable [] alternatives) {
 
     /**
      * A branch's head over several lines: a function's parameter list or the condition of an if / elseif / loop, from
@@ -73,7 +77,7 @@ public record ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull L
                      int @Nullable [] endAnchors, @Nullable List<List<TextRange>> labels, boolean caseGroups,
                      boolean openStart, boolean openEnd, boolean classLike) {
         this(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights, endAnchors, labels,
-                caseGroups, openStart, openEnd, classLike, null);
+                caseGroups, openStart, openEnd, classLike, null, null);
     }
 
     /** Role in condition inference. */
@@ -110,13 +114,13 @@ public record ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull L
     /** The same block with a missing start or end tag, see {@link #openStart} / {@link #openEnd}. */
     public ArcsBlock withOpen(boolean openStart, boolean openEnd) {
         return new ArcsBlock(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights,
-                endAnchors, labels, caseGroups, openStart, openEnd, classLike, heads);
+                endAnchors, labels, caseGroups, openStart, openEnd, classLike, heads, alternatives);
     }
 
     /** The same block marked as a class (see {@link #classLike}). */
     public ArcsBlock asClass() {
         return new ArcsBlock(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights,
-                endAnchors, labels, caseGroups, openStart, openEnd, true, heads);
+                endAnchors, labels, caseGroups, openStart, openEnd, true, heads, alternatives);
     }
 
     /** The same block with the given heads (see {@link #heads}); unchanged if none of them is non-null. */
@@ -125,7 +129,13 @@ public record ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull L
             return this;
         }
         return new ArcsBlock(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights,
-                endAnchors, labels, caseGroups, openStart, openEnd, classLike, heads);
+                endAnchors, labels, caseGroups, openStart, openEnd, classLike, heads, alternatives);
+    }
+
+    /** The same block with the given alternatives (see {@link #alternatives}). */
+    public ArcsBlock withAlternatives(boolean @Nullable [] alternatives) {
+        return new ArcsBlock(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights,
+                endAnchors, labels, caseGroups, openStart, openEnd, classLike, heads, alternatives);
     }
 
     /** The same block with a head for branch {@code branch} only (null: unchanged). */
@@ -165,6 +175,9 @@ public record ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull L
         }
         if (conditions != null && conditions.size() != tags.size() - 1) {
             throw new IllegalArgumentException("one condition per branch");
+        }
+        if (alternatives != null && alternatives.length != tags.size() - 1) {
+            throw new IllegalArgumentException("one alternatives flag per branch");
         }
         if (heads != null && heads.size() != tags.size() - 1) {
             throw new IllegalArgumentException("one head per branch");
