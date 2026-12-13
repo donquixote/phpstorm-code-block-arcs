@@ -218,10 +218,12 @@ line, 1px (1.5px with the caret inside), the branch's color at 60% opacity** (`S
 `SCOPE_ALPHA`, `Curve.line` in `CodeBlockArcsHighlighter`). Fixed, not configurable (user decision).
 **Glow (2026-12-12, prototype only, not decided):** the user wants try / finally to look like ordinary code
 (idea: a straight bracket instead of a bulge, like option "C"), which would clash with function arcs; so function arcs
-may get a glow on their outside (left): setting "Function arcs: glow on the outside (left)": `none` (default), `arc
-color` (the branch's color, so it changes with the caret; opacity next to the arc default 0.25) or `class background
-color` (opaque at the arc, never changes with the caret; methods get none while class backgrounds are on, the class
-tint is already around them). Setting "Glow: fade": `soft (squared)` (default; opacity × (1 − d/width)², user: clearly
+may get a glow on their outside (left): setting "Glow on the outside (left) of" (`glowFor`, user request
+2026-12-13): `no glow` (default), `only functions` (not methods; closures count as functions, also inside a method)
+or `functions and methods`; setting "Glow: color" (`scopeGlow`): `arc color` (the branch's color, so it changes with
+the caret; opacity next to the arc default 0.25) or `class background color` (opaque at the arc, never changes with
+the caret). Old saved settings: `none` → no glow, a color → functions and methods. (Before: one setting with `none`,
+and in `class background color` methods got no glow while class backgrounds were on.) Setting "Glow: fade": `soft (squared)` (default; opacity × (1 − d/width)², user: clearly
 better than linear, which was removed) or `S-curve (cosine)` ((1 + cos(π·d/width)) / 2: flat at the arc, so the
 class-background glow really has the class background's intensity next to the arc; user request); width 1, 1.5 or 2
 line heights (setting "Glow: width", default 1). Overlapping glows (wide glows between two methods) combine by their
@@ -233,8 +235,7 @@ at 2 (3-4 ms without glow); the prototype paints the whole document, not just th
 would paint only the visible part.
 `drawGlow` in `drawCurves` (strokes of growing width, clipped to the left of the curve), painted before the text in a
 `glowPass` run; one glow per block along its whole outline, counter arcs included (their concave left side glows too,
-no seam at a joint) and the connectors at the outline's open ends (the glow reaches the code there). The try arc is unchanged for now (user). With a glow, a function gets no teeth (`drawGlow` instead of
-`drawTeeth`).
+no seam at a joint) and the connectors at the outline's open ends (the glow reaches the code there). The try arc is unchanged for now (user). Glow and teeth can be combined (the glow is painted in its own pass, `glowPass`).
 **Non-conditional blocks and parts (2026-12-12; in the plugin 2026-12-13):** user: any block or part that is not
 conditional gets a thin solid line: loops (`foreach` "not strictly conditional"; not the `else` of Twig's
 `for ... else`), the outer block of switch / match (not the case groups / arms), try and finally (not catch), Twig's

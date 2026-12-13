@@ -1018,7 +1018,7 @@ function glowCanvas(i, w, h) {
   if (c.width < w || c.height < h) { c.width = Math.max(c.width, w); c.height = Math.max(c.height, h); }
   return c;
 }
-let glowPass = false; // a drawCurves() run that only paints the glow of function arcs (S.scopeGlow), before the text
+let glowPass = false; // a drawCurves() run that only paints the glow of function arcs (S.glowFor), before the text
 let collectBg = false, classShapes = []; // class background: shapes recorded by a drawCurves() run that draws nothing
 let JS = false; // the current sample is JavaScript / TypeScript (parse() then mimics JsBlocks)
 
@@ -1028,8 +1028,9 @@ let JS = false; // the current sample is JavaScript / TypeScript (parse() then m
 // meet, so that both arrive at 45° and together form a right angle (a heart turned sideways), short of the code.
 const HEART = 'own arcs meeting at 90° (heart)';
 
-// Glow of function arcs (S.scopeGlow): in the arc's color (its state), or in the class background color (opaque at
-// the arc, never changes with the caret; not for methods when class backgrounds are on: the class tint is around them)
+// Glow of function arcs (S.glowFor: none, only functions (not methods; closures count as functions), or functions and
+// methods; user request 2026-12-13) in S.scopeGlow: the arc's color (its state), or the class background color (opaque
+// at the arc, never changes with the caret)
 // Non-conditional blocks and parts (S.nonCond): loops (not a for ... else's else), the outer block of a switch /
 // match (not its cases / arms), try and finally (not catch), Twig's other blocks (block, embed, set, ...). Drawn as
 // a round arc like the others, but as a solid line thinner than function arcs (S.ncWidth) and without the glow.
@@ -1038,7 +1039,8 @@ const NC_DOTS = 'dots (as conditional)', NC_THIN = 'thin solid line';
 // parallel dotted line, as short rays pointing outward, or as triangles (like a shark's). Room for them is reserved
 // (teethExtent).
 const TEETH_NONE = 'none', TEETH_DOTS = 'dots', TEETH_RAYS = 'rays', TEETH_FADING = 'rays, fading', TEETH_TRIANGLES = 'triangles';
-const GLOW_NONE = 'none', GLOW_ARC = 'arc color', GLOW_BG = 'class background color';
+const GLOW_ARC = 'arc color', GLOW_BG = 'class background color';
+const GLOW_OFF = 'no glow', GLOW_FUNCTIONS = 'only functions', GLOW_METHODS = 'functions and methods';
 const DEFAULTS = {
   theme: 'light',
   zoom: 1,
@@ -1076,7 +1078,8 @@ const DEFAULTS = {
   teethBase: 3,
   teethJaw: true,
   classTeeth: false,
-  scopeGlow: 'none',
+  glowFor: GLOW_OFF,
+  scopeGlow: GLOW_ARC,
   glowWidth: 1,
   glowAlpha: 0.25,
   glowFade: 'soft (squared)',
@@ -1136,7 +1139,8 @@ const CONTROLS = [
     ['teethJaw', 'Teeth (triangles): bases touch and replace the arc line', 'check'],
     ['teethBase', 'Teeth (triangles, not replacing the line): base width (px)', 'range', 1, 10, 0.5],
     ['classTeeth', 'Class arcs: the same teeth, pointing inward (right)', 'check'],
-    ['scopeGlow', 'Function arcs: glow on the outside (left)', 'select', [GLOW_NONE, GLOW_ARC, GLOW_BG]],
+    ['glowFor', 'Glow on the outside (left) of', 'select', [GLOW_OFF, GLOW_FUNCTIONS, GLOW_METHODS]],
+    ['scopeGlow', 'Glow: color', 'select', [GLOW_ARC, GLOW_BG]],
     ['glowFade', 'Glow: fade', 'select', ['soft (squared)', 'S-curve (cosine)']],
     ['glowWidth', 'Glow: width (line heights)', 'select', [1, 1.5, 2]],
     ['glowAlpha', 'Glow (arc color): opacity next to the arc', 'range', 0.05, 0.6, 0.01],
@@ -1193,7 +1197,10 @@ function load() {
     const saved = JSON.parse(localStorage.getItem(STORE + '.settings'));
     if (saved) {
       const s = deepMerge(structuredClone(DEFAULTS), saved);
-      if (![GLOW_NONE, GLOW_ARC, GLOW_BG].includes(s.scopeGlow)) s.scopeGlow = GLOW_ARC; // the old linear / soft fade
+      if (![GLOW_OFF, GLOW_FUNCTIONS, GLOW_METHODS].includes(saved.glowFor)) { // before: only the color, 'none' = off
+        s.glowFor = !s.scopeGlow || s.scopeGlow === 'none' ? GLOW_OFF : GLOW_METHODS;
+      }
+      if (![GLOW_ARC, GLOW_BG].includes(s.scopeGlow)) s.scopeGlow = GLOW_ARC; // 'none', the old linear / soft fade
       if (![1, 1.5, 2].includes(+s.glowWidth)) s.glowWidth = 1; // the old free width
       if (s.crown) { // renamed: crown -> teeth
         s.teeth = s.crown === 'rays' ? TEETH_RAYS : s.crown === 'dotted line' ? TEETH_DOTS : TEETH_NONE;
@@ -2265,7 +2272,7 @@ function render() {
   if (S.matched && matched) for (const [a, b] of matched.hl) spanBg(a, b, C.matched);
   if (S.highlightCond) for (const [a, b] of condMarks) spanBg(a, b, C.cond);
 
-  if (S.scopeGlow !== 'none') { if (refit) shifted(paintGlow); else paintGlow(); }
+  if (S.glowFor !== GLOW_OFF) { if (refit) shifted(paintGlow); else paintGlow(); }
 
   // ---- text
   const kinds = new Array(text.length).fill('text');
@@ -3028,7 +3035,7 @@ function render() {
         }
       }
       const method = b.parent && b.parent.kind === 'class';
-      const wantGlow = glowPass && !(S.scopeGlow === GLOW_BG && S.classBg && method);
+      const wantGlow = glowPass && b.kind === 'scope' && (S.glowFor === GLOW_METHODS || (S.glowFor === GLOW_FUNCTIONS && !method));
       const wantTeeth = !glowPass && !collectBg && S.teeth !== TEETH_NONE;
       const classTeeth = b.kind === 'class' && S.classTeeth && wantTeeth;
       if ((b.kind === 'scope' && (wantGlow || wantTeeth)) || classTeeth) {
@@ -3108,7 +3115,7 @@ function render() {
     ctx.restore();
   };
   if (S.classBg) gutterPart(paintClassBackgrounds);
-  if (S.scopeGlow !== 'none') gutterPart(paintGlow);
+  if (S.glowFor !== GLOW_OFF) gutterPart(paintGlow);
   // ---- gutter: line numbers, fold arrows
   ctx.textAlign = 'right';
   ctx.font = `${Math.max(9, S.fontSize - 1)}px "JetBrains Mono", ui-monospace, monospace`;
