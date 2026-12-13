@@ -99,6 +99,60 @@ public class CodeBlockArcsFanTest extends BasePlatformTestCase {
             }
             """;
 
+    static final String HEADS = """
+            <?php
+            function f($user, $status, $label) {
+              // ")" and "{" on one line
+              switch (compute_status(
+                $user,
+                $status,
+              )) {
+                case 1:
+                  <one>$x = 'one';
+                  break;
+
+                case 2:
+                  $x = 'two';
+                  break;
+              }
+
+              // ")" and "{" on separate lines
+              $size = match (strlen(
+                $label
+              ))
+              {
+                0 => <empty>'empty',
+                1, 2, 3 => 'short',
+                default => 'long',
+              };
+            }
+            """;
+
+    public void testHeads() {
+        // switch: the head's own arc from the switch line (3) towards the ")) {" line (6), with its counter arc
+        // starting a line above (5.5, since ")" and "{" share a line); the case arcs start in the middle of the "{"
+        // line. match: the counter arc from the "))" line (19) to the "{" line (20)
+        assertEquals("""
+                SCOPE ACTIVE 1.50-25.50
+                PLAIN ACTIVE 3.50-6.50
+                PLAIN ACTIVE 6.50-14.50
+                GROW EXCLUDED 10.44-11.50
+                GROW ACTIVE 7.00-7.50
+                PLAIN DEFAULT 17.50-20.50
+                PLAIN DEFAULT 20.50-24.50
+                GROW DEFAULT 21.00-21.50
+                GROW DEFAULT 21.44-22.50
+                GROW DEFAULT 22.44-23.50""", curves(HEADS, "one"));
+        // the head's path (with its counter arc) ends where the case arcs start: same point
+        PhpArcsLanguage language = new PhpArcsLanguage();
+        List<float[]> points = CodeBlockArcsHighlighter.describeCurvePoints(language, language.root(myFixture.getFile()),
+                myFixture.getEditor(), myFixture.getCaretOffset());
+        for (int head : new int[]{1, 5}) {
+            assertEquals(points.get(head)[2], points.get(head + 1)[0], 0.01f);
+            assertEquals(points.get(head)[3], points.get(head + 1)[1], 0.01f);
+        }
+    }
+
     public void testSwitchCaretAfterAFallThrough() {
         // caret in the content after 'pending', which 'review' falls through into: both blue (unknown which case
         // matched), the other cases red, the blocks in their groups grey (unreachable). One neutral (PLAIN) path for

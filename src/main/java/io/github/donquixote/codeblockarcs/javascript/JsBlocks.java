@@ -363,7 +363,8 @@ final class JsBlocks {
                 close.getTextRange());
         out.add(new ArcsBlock(union(s.getTextRange(), outerTags), Kind.OTHER, outerTags,
                 new int[]{keyword.getTextRange().getStartOffset(), close.getTextRange().getStartOffset()},
-                null, null, null, null, highlights).asNonConditional().withCases(ArcsBlock.Cases.SWITCH));
+                null, null, null, null, highlights).asNonConditional().withCases(ArcsBlock.Cases.SWITCH)
+                .withHead(0, ArcsHeads.find(s, keyword.getTextRange().getEndOffset(), open.getTextRange().getStartOffset())));
         if (!tags.isEmpty()) {
             PsiElement lastStatement = inGroup ? lastStatement(lastCase) : previousEnd;
             int headerEnd = caseHeaderEnd(lastCase, null);

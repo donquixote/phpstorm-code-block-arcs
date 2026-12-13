@@ -210,7 +210,9 @@ final class CodeBlockArcsHighlighter {
      * <p>{@code heads}: null, or per branch null or {line of the head's {@code )}, line of the body's {@code {}}: the
      * branch is drawn in two parts (see {@link ArcsBlock.Head}; only with the setting).
      *
-     * <p>{@code cases}: the outer block of a switch / match (see {@link ArcsBlock#cases()}).
+     * <p>{@code cases}: the outer block of a switch / match (see {@link ArcsBlock#cases()}). {@code fanHead}: null, or
+     * for such a block with a head over several lines {line of its {@code )}, line of its {@code {}}: drawn by
+     * {@link #fan} (always, not with the setting for heads; the drawing with one arc per case group has no head arc).
      */
     private record Block(TextRange range, ArcsBlock.Kind kind, int parent, int depth, int scope, List<TextRange> tags,
                          int[] tagLines, boolean @Nullable [] fallsThrough, int @Nullable [] alsoActive,
@@ -221,7 +223,8 @@ final class CodeBlockArcsHighlighter {
                          int @Nullable [] @Nullable [] openEnds, boolean caseGroups, List<TextRange> labelAreas,
                          boolean openStart, boolean openEnd, boolean classLike, int docLine,
                          int @Nullable [] @Nullable [] heads, boolean @Nullable [] alternatives,
-                         boolean @Nullable [] nonConditional, ArcsBlock.@Nullable Cases cases) {
+                         boolean @Nullable [] nonConditional, ArcsBlock.@Nullable Cases cases,
+                         int @Nullable [] fanHead) {
         int branchCount() {
             return tags.size() - 1;
         }
@@ -916,10 +919,11 @@ final class CodeBlockArcsHighlighter {
                 }
             }
             // heads (setting): a branch whose head ends on a later line than the branch starts, and whose body goes on
-            // past the line it starts on (not ") {}"); its parentheses join the matching highlights
+            // past the line it starts on (not ") {}"); its parentheses join the matching highlights. The outer block
+            // of a switch / match: its head is drawn by the fan (always, not with the setting), see fanHead
             int[][] heads = null;
             List<TextRange> highlights = b.highlights();
-            if (b.heads() != null && headArcs) {
+            if (b.heads() != null && (headArcs || b.cases() != null)) {
                 highlights = new ArrayList<>(highlights);
                 for (int k = 0; k < n - 1; k++) {
                     ArcsBlock.Head h = b.heads().get(k);
@@ -942,8 +946,8 @@ final class CodeBlockArcsHighlighter {
             blocks.add(new Block(b.range(), b.kind(), parent, depth, scope, b.tags(), tagLines, b.fallsThrough(),
                     b.alsoActive(), b.alwaysRuns(), b.conditions(), highlights, caretRange, matchAreas, bounds, gaps,
                     endLines, openLines, openEnds, b.caseGroups(), labelAreas, b.openStart(), b.openEnd(), b.classLike(),
-                    lead < firstLine && !b.openStart() ? lead : -1, heads, b.alternatives(),
-                    b.nonConditional(), b.cases()));
+                    lead < firstLine && !b.openStart() ? lead : -1, b.cases() != null ? null : heads, b.alternatives(),
+                    b.nonConditional(), b.cases(), b.cases() != null && heads != null ? heads[0] : null));
             open.push(blocks.size() - 1);
             maxDepth = Math.max(maxDepth, depth);
         }
@@ -1471,7 +1475,7 @@ final class CodeBlockArcsHighlighter {
                     float[] pr = radii[b.parent()];
                     parentRadius = pr[Math.min(blocks.get(b.parent()).branchAt(b.range().getStartOffset()), pr.length - 1)];
                 }
-                Fan fan = fan(editor, layout, curves, b, blocks.get(in), states, details, limit, parentRadius);
+                Fan fan = fan(editor, layout, curves, b, blocks.get(in), states, details, limit, parentRadius, tagGap, counterGap);
                 lefts[i] = new float[]{fan.left()};
                 radii[i] = new float[]{fan.radius()};
                 lefts[in] = fan.groupLefts();
@@ -1739,15 +1743,28 @@ final class CodeBlockArcsHighlighter {
      * active, the others excluded; in the content after case j: later cases excluded, earlier ones undecided, or
      * active if j is the first). A match arm: its state.
      *
+     * <p>A head over several lines ({@code switch (} … {@code )}, {@link Block#fanHead}; user decisions 2026-12-13):
+     * its own arc from the switch line to the {@code )} line, joined to the case arcs by a counter arc (also where
+     * {@code )} and {@code {} share a line: no heart). The case arcs start in the middle of the {@code {} line, where
+     * the counter arc ends; it starts at the {@code )} line, or where {@code ) {} share a line, a line above (at least
+     * half a line, less than a line if the head's arc would get under a line of height). The head's arc has the same
+     * radius in its upper and lower turn; its lower turn meets the counter arc tangentially wherever that is, so the
+     * joint may be diagonal (circles bending opposite ways: center distance = the sum of the radii); the radius is
+     * the largest that the nesting limit and the height allow. If none fits: a horizontal joint ({@link #outlineXY}).
+     * After the counter arc, the case arcs start at its x and their lower turn ends at the switch's x, so it may be
+     * bigger than the upper one; the upper one keeps at least the counter arc's radius (see {@link #fromCounter}).
+     *
      * <p>Blocks inside case group k keep right of (and within the radius of) the arc that passes them: the arc to the
      * next group's first case, or the outer arc.
      */
     private static Fan fan(Editor editor, Layout layout, List<Curve> curves, Block b, Block inner,
-                           Map<Block, Branch[]> states, Map<Block, Detail> details, float limit, float parentRadius) {
+                           Map<Block, Branch[]> states, Map<Block, Detail> details, float limit, float parentRadius,
+                           float tagGap, float counterGap) {
         int[] lines = b.tagLines();
         int startLine = lines[0];
         int closeLine = lines[lines.length - 1];
-        int topLine = startLine; // where the case arcs start
+        int[] head = b.fanHead(); // {")" line, "{" line}
+        int topLine = head != null ? head[1] : startLine; // where the case arcs start
         Branch[] outerStates = states.get(b);
         Style outerStyle = outerStates == null ? Style.DEFAULT : style(outerStates[0]);
         Branch[] innerStates = states.get(inner);
@@ -1783,32 +1800,103 @@ final class CodeBlockArcsHighlighter {
         for (int[] e : ends) {
             bx = Math.min(bx, layout.tagX(editor, e[1]));
         }
+        if (head != null) {
+            bx = Math.min(bx, Math.min(layout.tagX(editor, head[0]), layout.tagX(editor, head[1])));
+        }
         if (parentRadius > 0) {
             limit = Math.max(limit, bx - parentRadius);
         }
+        float lh = editor.getLineHeight();
         float yS = lineY(editor, startLine);
         float yT = lineY(editor, topLine);
+        float headLeft = bx;
+        float headRadius = 0;
+        float jx = Float.NaN; // x of the head's counter arc
+        float headRc = 0;
+        if (head != null) {
+            float yH = lineY(editor, head[0]);
+            float yC = yH; // where the counter arc starts
+            if (head[0] == head[1]) {
+                yC = Math.max(yT - lh, Math.min(yT - lh / 2, yS + lh));
+            }
+            int lineAbove = yC < yH - 0.01f ? 1 : 0; // the counter arc also passes the line above ")"
+            float tx = Float.MAX_VALUE;
+            for (int l = head[0] - lineAbove; l <= head[1]; l++) {
+                tx = Math.min(tx, layout.tagX(editor, l));
+            }
+            float rc = Math.min((yT - yC) / 2, lh / 2);
+            headRc = rc;
+            jx = tx + tagGap - counterGap - rc;
+            float ycc = yT - rc;
+            float dx = bx - jx;
+            Path2D path = new Path2D.Float();
+            path.moveTo(layout.tagX(editor, startLine), yS);
+            path.lineTo(bx, yS);
+            float lo = Math.max(0.5f, Math.abs(dx) - rc + 0.01f);
+            float hi = Math.max(lo, bx - limit);
+            Outline sh;
+            if (headFits(lo, rc, dx, ycc, yS)) {
+                if (headFits(hi, rc, dx, ycc, yS)) {
+                    lo = hi;
+                } else {
+                    for (int it = 0; it < 40; it++) {
+                        float mid = (lo + hi) / 2;
+                        if (headFits(mid, rc, dx, ycc, yS)) {
+                            lo = mid;
+                        } else {
+                            hi = mid;
+                        }
+                    }
+                }
+                float r = lo;
+                float cy = headCenterY(r, rc, dx, ycc);
+                float d = r + rc;
+                float qx = bx + (jx - bx) * r / d; // the joint
+                float qy = cy + (ycc - cy) * r / d;
+                sh = new Outline(bx - r, List.of(Piece.arc(bx, yS + r, r, yS, yS + r), Piece.line(bx - r, yS + r, cy),
+                        Piece.arc(bx, cy, r, cy, qy)));
+                appendRange(path, sh.pieces(), yS, qy);
+                // the counter arc from the joint down to the "{" line (Arc2D: degrees counterclockwise, y up)
+                double from = -Math.toDegrees(Math.atan2(qy - ycc, qx - jx));
+                path.append(new Arc2D.Float(jx - rc, ycc - rc, 2 * rc, 2 * rc, (float) from, (float) (-90 - from),
+                        Arc2D.OPEN), true);
+            } else { // no tangential joint fits: a horizontal one at yC
+                sh = outlineXY(bx, yS, jx, yC, limit);
+                appendRange(path, sh.pieces(), yS, yC);
+                path.lineTo(jx, yC);
+                path.append(counterPath(jx, yC, yT, lh / 2), true);
+            }
+            curves.add(new Curve(path, outerStyle, yS, yT, Line.PLAIN));
+            headLeft = sh.left();
+            for (Piece p : sh.pieces()) {
+                if (!p.vertical()) {
+                    headRadius = Math.max(headRadius, p.r());
+                }
+            }
+        }
         float[] yE = new float[m];
         Outline[] shapes = new Outline[m];
         for (int i = 0; i < m; i++) {
             yE[i] = lineY(editor, ends.get(i)[1]);
-            shapes[i] = outline(bx, yT, yE[i], limit);
+            shapes[i] = head != null ? fromCounter(jx, yT, bx, yE[i], limit, headRc) : outline(bx, yT, yE[i], limit);
         }
 
         // the neutral parts, one path
         Path2D neutral = new Path2D.Float();
         for (int i = 0; i < m; i++) {
             boolean outer = ends.get(i)[0] < 0;
-            neutral.moveTo(startX(shapes[i]), yT);
+            neutral.moveTo(head != null ? jx : startX(shapes[i]), yT);
             appendRange(neutral, shapes[i].pieces(), yT, outer ? yE[i] : splitY(shapes[i]));
             if (outer) {
                 neutral.lineTo(layout.tagX(editor, closeLine), yE[i]);
             }
         }
         if (m > 0) {
-            neutral.moveTo(bx, yS);
-            neutral.lineTo(layout.tagX(editor, startLine), yS);
-            curves.add(new Curve(neutral, outerStyle, yS, yE[m - 1], Line.PLAIN));
+            if (head == null) {
+                neutral.moveTo(bx, yS);
+                neutral.lineTo(layout.tagX(editor, startLine), yS);
+            }
+            curves.add(new Curve(neutral, outerStyle, yT, yE[m - 1], Line.PLAIN));
         }
 
         // the conditional turns, by state: excluded / unreachable first, active / inferred last (on top)
@@ -1843,8 +1931,8 @@ final class CodeBlockArcsHighlighter {
             curves.add(new Curve(path, endStyles.get(i), split, yE[i], Line.GROW, outerStyle, trunk));
         }
 
-        float all = bx;
-        float radius = 0;
+        float all = Math.min(bx, headLeft);
+        float radius = headRadius;
         float[] lefts = new float[m];
         float[] rads = new float[m];
         for (int i = 0; i < m; i++) {
@@ -1870,6 +1958,40 @@ final class CodeBlockArcsHighlighter {
             groupRadii[k] = next >= 0 ? rads[next] : 0;
         }
         return new Fan(all, radius, groupLefts, groupRadii);
+    }
+
+    /** The center y of a head's lower turn (radius r) that meets the counter arc (radius rc, center (bx - dx, ycc)) tangentially, or NaN. */
+    private static float headCenterY(float r, float rc, float dx, float ycc) {
+        float d = r + rc;
+        return d * d >= dx * dx ? ycc - (float) Math.sqrt(d * d - dx * dx) : Float.NaN;
+    }
+
+    /** Whether a head arc of radius r fits: its lower turn's center at least r below its upper turn's end. */
+    private static boolean headFits(float r, float rc, float dx, float ycc, float yS) {
+        float cy = headCenterY(r, rc, dx, ycc);
+        return !Float.isNaN(cy) && cy >= yS + r;
+    }
+
+    /**
+     * A case arc after a head's counter arc: from (jx, y0) down to (xe, y1). Its upper turn keeps at least the counter
+     * arc's radius (at most half the height): with one line of height it was squeezed to a corner-like radius next to
+     * the counter arc's. Its lower turn may be bigger; where it can't reach xe, the caller's connector leads on.
+     */
+    private static Outline fromCounter(float jx, float y0, float xe, float y1, float limit, float counterRadius) {
+        Outline sh = outlineXY(jx, y0, xe, y1, limit);
+        if (xe <= jx) {
+            return sh;
+        }
+        float h = y1 - y0;
+        float rMin = Math.min(counterRadius, h / 2);
+        Piece top = sh.pieces().get(0);
+        if (!top.vertical() && top.r() >= rMin - 0.01f) {
+            return sh;
+        }
+        float left = jx - rMin;
+        float rc = Math.min(xe - left, h - rMin);
+        return new Outline(left, List.of(Piece.arc(jx, y0 + rMin, rMin, y0, y0 + rMin),
+                Piece.line(left, y0 + rMin, y1 - rc), Piece.arc(left + rc, y1 - rc, rc, y1 - rc, y1)));
     }
 
     /** Where an arc's neutral part ends and its turn into the case starts: a half circle at its middle, else where its last turn starts. */

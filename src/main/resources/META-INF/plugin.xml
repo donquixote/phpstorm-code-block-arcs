@@ -67,8 +67,9 @@
       <li>Draw a <code>switch</code> / <code>match</code> as one arc per case (PHP, JavaScript and TypeScript): from
           the <code>switch</code> / <code>match</code> line to every <code>case</code> (match: every arm), so it is
           easy to see which cases fall through into the same code. Each arc ends in a line that grows thicker and
-          takes the case's color. The previous drawing, one arc per case group, can be chosen in Settings | Editor |
-          Code Block Arcs.</li>
+          takes the case's color. A <code>switch (...)</code> / <code>match (...)</code> over several lines gets an
+          own arc for the part in parentheses. The previous drawing, one arc per case group, can be chosen in
+          Settings | Editor | Code Block Arcs.</li>
       <li>With one arc per case group: give a group with several cases a rounder curve, so the arcs of its cases
           flow into it smoothly.</li>
     </ul>

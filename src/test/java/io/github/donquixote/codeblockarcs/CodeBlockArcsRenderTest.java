@@ -86,4 +86,23 @@ public class CodeBlockArcsRenderTest extends BasePlatformTestCase {
                     myFixture.getCaretOffset()), "png", new File(dir, "php-switch-" + caret + ".png"));
         }
     }
+
+    /**
+     * Switch / match heads over several lines. Each file in its own test: in one test the fixture reuses the editor,
+     * whose painters keep the state of the first file.
+     */
+    public void testRenderSwitchHeads() throws IOException {
+        String dir = System.getProperty("codeblockarcs.render");
+        if (dir == null) {
+            return;
+        }
+        for (String caret : java.util.List.of("one")) {
+            String text = CodeBlockArcsFanTest.HEADS.replace("<" + caret + ">", "@CARET@").replaceAll("<\\w+>", "")
+                    .replace("@CARET@", "<caret>");
+            PsiFile file = myFixture.configureByText("test.php", text);
+            PhpArcsLanguage language = new PhpArcsLanguage();
+            ImageIO.write(CodeBlockArcsHighlighter.renderForTest(language, language.root(file), myFixture.getEditor(),
+                    myFixture.getCaretOffset()), "png", new File(dir, "php-heads-" + caret + ".png"));
+        }
+    }
 }

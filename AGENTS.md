@@ -35,7 +35,7 @@ dropped it. Variants compared and not taken: fewer / bigger dots, solid lines. N
 Done (2026-12-13, prototype): switch / match redesigned: one arc per case / arm from the switch / match line (see
 "Switch / match rethought" under Files → prototype). Next: port it to the plugin, as decided below.
 
-**Plan for porting the switch / match fan to the plugin** (user decisions 2026-12-14; steps 1-3 and 6 done, see
+**Plan for porting the switch / match fan to the plugin** (user decisions 2026-12-14; steps 1-4 and 6 done, see
 "Switch / match as one arc per case"):
 1. Done (2026-12-14, `CodeBlockArcsShapesTest`): the two geometry fixes from the prototype: `outlineMulti` without the one-line cap (radius = half
    the room below the last opening; long groups get big curves, a visible difference, intended) and the `outlineXY`
@@ -47,7 +47,7 @@ Done (2026-12-13, prototype): switch / match redesigned: one arc per case / arm 
    each case is a solid line "growing thicker and stronger": from the neutral parts' style (`Line.PLAIN`: 1px, 30%,
    40% with the caret inside; the switch's color) to the dots' width (1.5 / 2.5px), full opacity and the case's
    color; where it leaves the shared vertical line, it only adds the missing opacity. States as in the prototype.
-4. Multi-line heads: with the fan always an own head arc + counter arc (not controlled by `headArcs`); the per-group
+4. Done: multi-line heads: with the fan always an own head arc + counter arc (not controlled by `headArcs`); the per-group
    drawing keeps its heads as now. Maybe later: the S curve instead of the heart for functions / conditions too
    (check a parameter list much longer than the body, and a body that is just `{}`).
 5. Match arms with values on several lines: always the inverse S, also with only two value lines; it continues
@@ -467,9 +467,14 @@ first value. Overlapping arcs, all with the same nesting limit (`outline` per en
 (the outer block's state). The turn into each case: `Line.GROW` (`paintGrowing`: per flattened segment, width
 PLAIN_LINE → DOT / DOT_ACTIVE, opacity PLAIN_ALPHA(_ACTIVE) → 1, color from `Curve.from` to the case's; where it
 still runs on a longer arc's vertical line, `Curve.trunkX`, only the missing opacity). States: the group's state;
-in the caret's group with several label lines `Detail.opens`; match: the arm's. Tests: `CodeBlockArcsFanTest`
-(`CodeBlockArcsHighlighterTest` pins `groups`); render: `CodeBlockArcsRenderTest.testRenderSwitch`. Not yet:
-multi-line heads, the match arms' inverse S, the greying of cases (plan steps 4, 5, 9).
+in the caret's group with several label lines `Detail.opens`; match: the arm's. A head over several lines
+(`switch (` … `)`): adapters report it as the outer block's `Head`; `buildModel` keeps it as `Block.fanHead` (always,
+not with `headArcs`; `Block.heads` stays null, so the per-group drawing has no head arc); `fan` draws the head's arc
+and its counter arc (`headFits` / `headCenterY`: same radius in both turns, diagonal tangential joint) and starts the
+case arcs after it (`fromCounter`). Tests: `CodeBlockArcsFanTest` (`CodeBlockArcsHighlighterTest` pins `groups`);
+render: `CodeBlockArcsRenderTest.testRenderSwitch` / `testRenderSwitchHeads` (one file per test method: the fixture
+reuses the editor, whose painters keep the first file's state). Not yet: the match arms' inverse S, the greying of
+cases (plan steps 5, 9).
 
 ## Naming (decided 2026-11-30)
 
