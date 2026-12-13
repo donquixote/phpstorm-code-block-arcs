@@ -399,7 +399,24 @@ curve is quarter + vertical + quarter (`outlineMulti`), radius at most one line 
 opening (prototype 2026-12-13, user: no cap at one line, "limited for no reason": the radius is half the room below
 the last opening, so the last opening's quarter circle is the upper half of the closing turn's circle and flows into
 it tangentially (see "Tangential joints"; a first try with a larger radius made `'pending'` hit the closing turn at an angle);
-not yet in the plugin); each further opening is a quarter circle from its tag into the vertical part (fixed point in
+not yet in the plugin). Prototype setting "Arc per case group: group with several cases / arm with several conditions": default `side
+rivers into the group arc` (user idea 2026-12-13: the same river geometry as the per-case rivers, but the inflows
+start at the case keywords): the group's arc is a plain arc from its first case to its end (the river); each further
+case joins it with a side river: a horizontal piece from its case keyword, then a left turn that meets the river
+tangentially. Its radius (user formula 2026-12-13): R0 = the radius the case's own arc to the group's end would
+have (as in `one arc per case to the group's end`); if a quarter turn of R0 doesn't end on the river's vertical
+part, shrink it until it does, but not below `sideShrink` × R0 (default 0.95, user decision 2026-12-13: "good",
+almost 1); otherwise it meets a turn of the river (a circle inside it, touching it): with R0 above the vertical part,
+with `sideShrink` × R0 below it. The horizontal piece fills the rest up to the case keyword; fallback (nothing fits):
+smaller radii. Setting `sideLimit` chooses this (default) or the alternative tried: shrink, but the horizontal piece
+at most `sideHorizontal` × the radius (default 1), below the vertical part the smallest radius that allows (the
+earliest joint). Replaced a fixed cap of 1/2 line (setting `caseJoinR`, removed). States as with parallel opening arcs (`strokeSideRivers`): with the caret after case j the river is
+green from case j's joint on, i.e. where all possible inflows (cases 0…j) have joined, even if that is only the last
+few px of the arc (user, 2026-12-13). Also
+`one arc per case to the group's end` (user idea 2026-12-13, to compare: each case its own arc down to the group's end,
+so several closing turns per group; each in its opening's state; the arcs of the cases that may have been taken
+turn green, in segment j's state, from where they are less than 1.5px apart: where all possible ways in have come
+together); each further opening is a quarter circle from its tag into the vertical part (fixed point in
 `multiCurves`). If the last condition is on the closing line (`'draft',` / `'review' => 'grey',`), the closing arc
 ends half a line lower; the radii are then tiny (~4.5px): kept (user decision).
 **States of the parts** (user rule, e.g. `case A: do_a(); case B: do_b(); case C: do_c(); break;`): segment j of the
@@ -697,6 +714,29 @@ Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi
   Only each arc's last turn (into its case; a half circle: its lower quarter) is conditional (dotted, the case's
   state); the start, top turn and vertical part are neutral like try / finally (non-conditional style, the switch's
   state; user decision), stroked as one path so overlaps don't add up, the outer arc too.
+  Rivers, tried and kept for comparison (not chosen): "Arcs" option `one arc per case / arm, flowing into rivers`
+  (user idea 2026-12-13), model (user design,
+  2026-12-13): per switch case group (fall-through) a virtual arc from its first `case` to its unconditional
+  terminator (break / continue / return / throw / exit / die as a direct statement; the last group: its last
+  statement), shaped like any arc (top turn, vertical part at `riverPos` 0.5 of the room between the fan's vertical
+  line and the case keywords, bottom turn into the end line). The river = that arc from the first inflow on. Each
+  case's inflow is a 90° counter turn that starts on the case line and ends tangent to the virtual arc at a point Q
+  (rotated with the arc where Q is in its top turn); its radius follows from Q, (Q.y − case line) / (sin φ − cos φ),
+  so it is small in the river's top turn (the first case right after `switch`: all parts below a line, user idea
+  2026-12-13) and grows along the arc up to `riverInR` (16px; later cases: the S-curve). Of the Q the fan arc can
+  reach, the one where min(inflow radius, fan's lower turn radius) is largest. The fan arcs flow left around the
+  rivers and end at the angle the inflow needs (their lower turn), upper turn and vertical part sized to fit the
+  height. If nothing fits: the river closer to the code (position 0.65, 0.8, 0.9). The end turn starts only below the last inflow, radius
+  as large as the room allows. No outflows for break / return inside an if etc. (user decision: they crossed the if's
+  arc). States like the old case-group arcs (group state, segments of the caret's group from `b.detail`). Blocks
+  inside a group keep right of its river (so a river further left gives them room).
+  Match: an arm whose values span several lines gets the same from its first value to the `=>` line (river at most a
+  line left of the values, turns of a line at most; no children expected); arms on one line: a plain arc.
+  Earlier tries (2026-12-13): river 8px left of the case keywords with 14px turns (too close to the code; children
+  squeezed); arcs ending horizontal on the case line with an S-curve inflow, the river at a fixed x (the first case's
+  arc had too big an upper radius and didn't connect, and its little room forced the river close to the code); 45°
+  crossing of the case line with and without a straight part (looked bad / like jitter).
+  Code: `riverGeom`, `riverShape`, `drawRivers` (next to `drawFan`).
   The radius limit (`radiusLimit`) applies to the fan, and blocks inside a case group get the radius of the arc
   passing them.
   States from the inner block (groups = detected fall-through): other groups red; in the caret's group: on a label
@@ -709,7 +749,7 @@ Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi
   own arc has the same radius in its upper and lower turn (user): its lower turn meets the counter arc tangentially
   wherever that is, so the joint may be diagonal (circles bending opposite ways: center distance = sum of the radii);
   the radius is the largest that the nesting limit and the height allow, by bisection; fallback: the horizontal joint.
-  Match arms whose values span several lines (user 2026-12-13): the arm's arc ends
+  Match arms whose values span several lines (`one arc per case`, not with rivers; user 2026-12-13): the arm's arc ends
   at its first value, then an inverse S down to the `=>` line, the head's shape flipped vertically (counter arc from
   the first value line, diagonal tangential joint, an arc bulging left with one radius ending right at the `=>`
   line's text, no horizontal piece (user); its center is then right of the counter arc's, so the joint is on the

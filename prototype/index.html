@@ -1129,8 +1129,13 @@ const TEETH_NONE = 'none', TEETH_DOTS = 'dots', TEETH_RAYS = 'rays', TEETH_FADIN
 // arm from the switch / match keyword to the case keyword (the arm's first value), all fanning out from the keyword's
 // line, nested (the arc to the last case outermost). S.switchOuter: the outer arc (keyword to "}") as the outermost
 // arc of that fan, or none.
+const SIDE_HORIZONTAL = 'horizontal piece at most ratio × radius', SIDE_SHRINK = 'radius at least ratio × its own arc\'s radius';
 const SW_GROUPS = 'one arc per case group / arm', SW_CASES = 'one arc per case / arm, from switch / match';
-const fanMode = () => S.switchArcs === SW_CASES;
+// Rivers: the arcs from the switch / match flow into a "river" per case group (a match arm with values on several
+// lines), joining it tangentially; the river ends at the group's unconditional terminator (the arm's "=>" line) with a
+// turn into its line (see riverGeom, riverShape, drawRivers).
+const SW_RIVERS = 'one arc per case / arm, flowing into rivers';
+const fanMode = () => S.switchArcs === SW_CASES || S.switchArcs === SW_RIVERS;
 const SW_NESTED = 'nested arcs', SW_OVERLAP = 'overlapping arcs (shared trunk)';
 const SW_OUTER = 'thin line to the closing }', SW_NO_OUTER = 'none';
 const GLOW_ARC = 'arc color', GLOW_BG = 'class background color';
@@ -1150,7 +1155,12 @@ const DEFAULTS = {
   switchArcs: SW_CASES,
   switchOuter: SW_OUTER,
   switchShape: SW_OVERLAP,
-  multiOpen: 'parallel opening arcs',
+  riverPos: 0.5,
+  riverInR: 16,
+  multiOpen: 'side rivers into the group arc',
+  sideLimit: SIDE_SHRINK,
+  sideHorizontal: 1,
+  sideShrink: 0.95,
   scopeLine: 'thin solid',
   classLine: 'same as functions',
   classAlpha: 0.35,
@@ -1219,11 +1229,16 @@ const CONTROLS = [
     ['counterGap', 'Counter arc: space to code (px)', 'range', 0, 10, 0.5],
   ]],
   ['Switch / match', [
-    ['switchArcs', 'Arcs', 'select', [SW_GROUPS, SW_CASES]],
+    ['switchArcs', 'Arcs', 'select', [SW_GROUPS, SW_CASES, SW_RIVERS]],
     ['caseJoints', 'Arc per case group: between case groups / match arms', 'select', ['as Joint shape', 'separate']],
-    ['multiOpen', 'Arc per case group: group with several cases / arm with several conditions', 'select', ['parallel opening arcs', 'single opening arc']],
+    ['multiOpen', 'Arc per case group: group with several cases / arm with several conditions', 'select', ['side rivers into the group arc', 'parallel opening arcs', 'one arc per case to the group\'s end', 'single opening arc']],
+    ['sideLimit', 'Arc per case group: side rivers: how far the turn may shrink to reach the river\'s vertical part', 'select', [SIDE_HORIZONTAL, SIDE_SHRINK]],
+    ['sideHorizontal', 'Arc per case group: side rivers: horizontal piece at most (× the turn\'s radius)', 'range', 0, 3, 0.25],
+    ['sideShrink', 'Arc per case group: side rivers: radius at least (× its own arc\'s radius)', 'range', 0, 1, 0.05],
     ['switchShape', 'One arc per case: shape', 'select', [SW_OVERLAP, SW_NESTED]],
     ['switchOuter', 'One arc per case: outer arc (switch / match to })', 'select', [SW_OUTER, SW_NO_OUTER]],
+    ['riverPos', 'Rivers: position between the arcs\' vertical line (0) and the case keyword (1)', 'range', 0.1, 0.9, 0.05],
+    ['riverInR', 'Rivers: radius of the inflows (px; match: at most a line)', 'range', 4, 40, 1],
   ]],
   ['Function / method / class arcs', [
     ['attrMode', 'Attributes #[...]', 'select', ['not part of the arc', 'one arc including attributes', 'separate arc + joint']],
@@ -1300,6 +1315,7 @@ function load() {
       if (![GLOW_OFF, GLOW_FUNCTIONS, GLOW_METHODS].includes(saved.glowFor)) { // before: only the color, 'none' = off
         s.glowFor = !saved.scopeGlow || saved.scopeGlow === 'none' ? GLOW_OFF : GLOW_METHODS; // saved: not the default
       }
+      if (s.switchArcs === SW_RIVERS + ' (switch)') s.switchArcs = SW_RIVERS; // renamed (match arms got rivers too)
       if (![GLOW_ARC, GLOW_BG].includes(s.scopeGlow)) s.scopeGlow = GLOW_ARC; // 'none', the old linear / soft fade
       if (![1, 1.5, 2].includes(+s.glowWidth)) s.glowWidth = 1; // the old free width
       if (s.crown) { // renamed: crown -> teeth
@@ -3050,6 +3066,20 @@ function render() {
       }
       const left = [], rad = []; // per end: the x and radius of the arc that leads there (nesting of the content)
       // the arcs' shapes; overlapping arcs (S.switchShape SW_OVERLAP: same limit) share their top and vertical parts
+      // rivers: per case group its geometry (riverGeom): x, end line, radii of the inflow and the arc's lower turn
+      // switch: every case group; match: the arms whose values span several lines (from the first value to "=>")
+      const rivers = S.switchArcs === SW_RIVERS && b.inner && b.inner.tags.length > 1;
+      const riv = [];
+      if (rivers) ends.forEach((e, i) => {
+        if (e.outer || riv[e.k] || (b.kind === 'match' && (b.inner.tags[e.k].opens || []).length < 2)) return;
+        // where the group's first arc can't reach its river (too little height, e.g. right after the switch line):
+        // the river closer to the code, step by step
+        for (const f of [S.riverPos, ...[0.65, 0.8, 0.9].filter(f => f > S.riverPos)]) {
+          const g = riverGeom(b, e.k, ends, yE, limit, f);
+          if (g && riverShape(bx, jx, null, yT, yE[i], g, limitOf(i))) { riv[e.k] = g; break; }
+        }
+      });
+      const riverX = riv.map(g => g && g.rx);
       // after a counter arc (jx): the upper turn starts at jx, the lower one ends at xe (bx: the switch's x, then the
       // connector covers the indentation of the cases), so the lower turn may be bigger (user, 2026-12-13). The upper
       // turn keeps at least the counter arc's radius (at most half the height; else, with one line of height, it was
@@ -3068,7 +3098,7 @@ function render() {
         return { left: L, pieces: P };
       };
       /*
-       * Match arms whose values span several lines (one arc per case; user, 2026-12-13): from the arm's
+       * Match arms whose values span several lines (one arc per case, no rivers; user, 2026-12-13): from the arm's
        * first value an inverse S down to the "=>" line, the head's shape flipped vertically: a counter arc (radius rc,
        * keeping clear of the code) from the first value line, then an arc bulging left with the same radius R in both
        * turns, ending right at the "=>" line's text (xe, no horizontal piece); the two meet tangentially (diagonal
@@ -3100,7 +3130,8 @@ function render() {
         const xe = armS[i] ? armS[i].jx : bx;
         return jx !== null ? fromCounter(i, xe) : xe === bx ? shape(bx, yT, yE[i], limitOf(i)) : shapeXY(bx, yT, xe, yE[i], limitOf(i));
       };
-      const shapes = ends.map((_, i) => plainShape(i));
+      // rivers: the arc into the river (null where no inflow fits: then the plain arc to the case)
+      const shapes = ends.map((e, i) => (!e.outer && riv[e.k] && riverShape(bx, jx, null, yT, yE[i], riv[e.k], limitOf(i))) || plainShape(i));
       /*
        * Only the turn into a case is conditional (dotted, the case's state); the start, the top turn and the vertical
        * part are neutral, like try / finally (S.nonCond, the switch's state), and so is the whole outer arc. Split at
@@ -3108,6 +3139,7 @@ function render() {
        * they overlap the opacity doesn't add up.
        */
       const splitY = sh => {
+        if (sh.split !== undefined) return sh.split;
         const P = sh.pieces.filter(q => !q.h), last = P[P.length - 1];
         return P.length === 1 && last.x === undefined ? (last.a + last.b) / 2 : last.x === undefined ? last.a : last.b;
       };
@@ -3130,8 +3162,11 @@ function render() {
         const e = ends[i], sh = shapes[i];
         if (!e.outer) {
           strokeStyle(e.st);
-          strokeRange(sh.pieces, splitY(sh), yE[i]);
-          if (armS[i]) { // the inverse S down to the "=>" line
+          strokeRange(sh.pieces, splitY(sh), sh.end ?? yE[i]);
+          if (sh.inflow) { // the inflow: a 90° counter turn into the river
+            const f = sh.inflow;
+            if (f.r > 0.5) { ctx.beginPath(); ctx.arc(f.cx, f.cy, f.r, f.a0, f.a1, false); stroke(); }
+          } else if (armS[i]) { // the inverse S down to the "=>" line
             const a = armS[i];
             ctx.beginPath(); ctx.arc(a.jx, a.ycc, a.rc, -Math.PI / 2, Math.atan2(a.qy - a.ycc, a.qx - a.jx), false); stroke();
             strokeRange(a.pieces, a.qy, a.yB);
@@ -3140,6 +3175,7 @@ function render() {
         left[i] = sh.left; rad[i] = radiusOf(sh.pieces);
         lefts.push(sh.left);
       }
+      if (rivers) drawRivers(b, ends, yE, riv, shapes);
       const all = lefts.length ? Math.min(...lefts) : bx;
       leftmost.set(b, [all]);
       radii.set(b, [Math.max(0, ...headRadii, ...rad.filter(r => r !== undefined))]);
@@ -3149,6 +3185,142 @@ function render() {
         const groups = b.inner.tags.length - 1, next = k => ends.findIndex(e => e.outer || e.k > k);
         leftmost.set(b.inner, Array.from({ length: groups }, (_, k) => next(k) >= 0 ? left[next(k)] : all));
         radii.set(b.inner, Array.from({ length: groups }, (_, k) => next(k) >= 0 ? rad[next(k)] : 0));
+        // rivers: blocks inside a group keep right of its river (straight: no radius limit)
+        if (rivers) {
+          leftmost.set(b.inner, Array.from({ length: groups }, (_, k) => riverX[k] ?? leftmost.get(b.inner)[k]));
+          radii.set(b.inner, Array.from({ length: groups }, () => 0));
+        }
+      }
+    };
+    /*
+     * Rivers (S.switchArcs = SW_RIVERS). Per case group (switch) or arm with values on several lines (match) a
+     * virtual arc (riverGeom) from its first case / value to its end: the group's unconditional terminator (the
+     * break / return / ... that ends it, or an earlier one that is a direct statement of the case; the last group:
+     * its last statement) or the arm's "=>" line. It is shaped like any arc: a connector from the case keyword, a
+     * top turn of radius rT, a vertical part at rx (S.riverPos of the room between the fan's vertical line and the
+     * case keywords), a bottom turn into the end line. The river is that arc from the first inflow on (drawRivers).
+     * An inflow (riverShape) is a 90° counter turn of radius S.riverInR that ends tangent to the virtual arc at a point
+     * Q, so where Q is in the top turn, the inflow is rotated with it. The fan arc ends where the inflow starts, at the
+     * matching angle (its lower turn), with its upper turn and vertical part sized to fit the height. Q: the first
+     * point along the virtual arc where the inflow starts at or below the case line and the fan arc can reach it.
+     * A break / return / ... inside an if etc. gets no outflow (user decision: it crossed the if's arc).
+     * Match: the river at most a line left of the values, turns of a line at most (no children expected).
+     */
+    const TERMINATORS = new Set(['break', 'continue', 'return', 'throw', 'exit', 'die']);
+    const riverGeom = (b, k, ends, yE, L0, pos) => {
+      const inner = b.inner, match = b.kind === 'match';
+      let endLine, tc, yc0;
+      if (match) {
+        const opens = inner.tags[k].opens;
+        endLine = opens[opens.length - 1].line;
+        tc = Math.min(...opens.map(o => targetX(o.line)));
+        yc0 = midY(opens[0].line) + 0.5;
+      } else {
+        const a = inner.tags[k].b, z = inner.tags[k + 1].a;
+        endLine = inner.tags[k + 1].endLine;
+        for (const t of tokens) {
+          if (t.a < a || t.a >= z || !TERMINATORS.has(t.s) || t.t === 'comment' || t.t === 'str' || t.t === 'var') continue;
+          if (blocks.some(x => x !== inner && x !== b && x.start > inner.start && x.start <= t.a && t.a < x.end)) continue;
+          endLine = Math.min(endLine, lineOf(t.a));
+          break;
+        }
+        const mine = ends.map((e, i) => i).filter(i => !ends[i].outer && ends[i].k === k);
+        tc = Math.min(...mine.map(i => targetX(ends[i].line)));
+        yc0 = yE[mine[0]];
+      }
+      let rx = L0 + pos * Math.max(0, tc - L0);
+      if (match) rx = Math.max(rx, tc - lh);
+      const yEnd = midY(endLine) + 0.5;
+      if (!(tc - rx > 1) || !(yEnd - yc0 > 1)) return null;
+      const rT = Math.min(tc - rx, (yEnd - yc0) / 2);
+      return { rx, tc, yc0, endLine, yEnd, rT, te: targetX(endLine), Ri: match ? Math.min(S.riverInR, lh) : S.riverInR,
+               maxOut: match ? lh : Infinity };
+    };
+    /*
+     * The arc from the switch (start xTop, or the counter arc's jx, or cut at the heart point pTop; from y0) into the
+     * river g of the case on line yc; null if none fits. The inflow starts on the case line: for a point Q on the
+     * virtual arc (heading phi), its radius follows, (Q.y - yc) / (sin phi - cos phi), so it is small where Q is in the
+     * river's top turn (the first case, right below the switch) and grows along the arc (at most S.riverInR). Of the
+     * points the fan arc can reach, the one where the smaller of the inflow and the fan arc's lower turn is largest
+     * (so neither becomes a kink). sh.split: where the conditional part starts (the lower turn), sh.end: where the arc
+     * ends, sh.inflow: the inflow's circle and angles, sh.q: where it joins the river.
+     */
+    const riverShape = (bx, jx, pTop, y0, yc, g, lim) => {
+      const xTop = jx ?? bx, xT = pTop ?? xTop;
+      const topExt = L => pTop !== null ? (pTop - L) * G * K : xTop - L;
+      // the leftmost trunk x L (not left of lim) from which the arc reaches S heading psi (0 = right, π/2 = down)
+      const solve = (Sx, Sy, psi) => {
+        const sn = 1 - Math.sin(psi), c = Math.cos(psi);
+        const r2 = L => sn < 1e-9 ? 0 : (Sx - L) / sn;
+        const v = L => Sy - y0 - topExt(L) - r2(L) * c; // the vertical part's length
+        const hi = Math.min(xT, Sx) - 0.01;
+        if (hi < lim || v(hi) < 0) return null;
+        if (sn < 1e-9) return null;
+        if (v(lim) >= 0) return lim;
+        let lo = lim, h = hi;
+        for (let n = 0; n < 40; n++) { const m = (lo + h) / 2; if (v(m) >= 0) h = m; else lo = m; }
+        return h;
+      };
+      // candidates Q along the virtual arc: its top turn (heading phi from π to π/2), then its vertical part
+      const cx = g.rx + g.rT, cy = g.yc0 + g.rT;
+      const cands = [];
+      for (let deg = 179.5; deg > 90; deg -= 0.5) { const f = deg * Math.PI / 180; cands.push([cx - g.rT * Math.sin(f), cy + g.rT * Math.cos(f), f]); }
+      for (let y = cy; y < g.yEnd - 1; y += 0.5) cands.push([g.rx, y, Math.PI / 2]);
+      let best = null;
+      for (const [qx, qy, phi] of cands) {
+        const Ri = (qy - yc) / (Math.sin(phi) - Math.cos(phi));
+        if (Ri < 0.5) continue;
+        if (Ri > g.Ri) break;
+        const Sx = qx - Ri * (Math.sin(phi) + Math.cos(phi)), psi = phi - Math.PI / 2;
+        const L = solve(Sx, yc, psi);
+        if (L === null) continue;
+        const r2 = (Sx - L) / (1 - Math.sin(psi)), score = Math.min(Ri, r2);
+        if (!best || score > best.score + 1e-6) best = { qx, qy, phi, Ri, Sx, psi, L, r2, score };
+      }
+      if (!best) return null;
+      const { qx, qy, phi, Ri, Sx, psi, L, r2 } = best;
+      let top;
+      if (pTop !== null) { const Rt = (pTop - L) * G; top = { cx: L + Rt, cy: y0 + Rt * K, r: Rt, a: y0, b: y0 + Rt * K }; }
+      else { const rt = xTop - L; top = { cx: xTop, cy: y0 + rt, r: rt, a: y0, b: y0 + rt }; }
+      const c2y = yc - r2 * Math.cos(psi);
+      return { left: L, split: c2y, end: yc, q: [qx, qy],
+               pieces: [top, { x: L, a: top.b, b: c2y }, { cx: L + r2, cy: c2y, r: r2, a: c2y, b: yc }],
+               inflow: { cx: qx - Ri * Math.sin(phi), cy: qy + Ri * Math.cos(phi), r: Ri, a0: phi - Math.PI, a1: phi - Math.PI / 2 } };
+    };
+    /*
+     * The rivers: per group the virtual arc from its first inflow down to its end, where it turns into the end line
+     * (only below the last inflow; radius as large as the room to the code and that height allow; match: a line at
+     * most). State like the old case group arc: the group's state; in the caret's group, the part from case j to case
+     * j+1 (match: from value line j) in the state of segment j of its parallel openings (b.detail).
+     */
+    const drawRivers = (b, ends, yE, riv, shapes) => {
+      const inner = b.inner, d = inner.detail;
+      for (let k = 0; k + 1 < inner.tags.length; k++) {
+        const g = riv[k];
+        if (!g) continue;
+        const ins = ends.map((e, i) => i).filter(i => !ends[i].outer && ends[i].k === k && shapes[i].q);
+        if (!ins.length) continue;
+        const qys = ins.map(i => shapes[i].q[1]);
+        const startY = Math.min(...qys), lastJoin = Math.max(...qys);
+        const caseYs = b.kind === 'match' ? (inner.tags[k].opens || []).map(o => midY(o.line) + 0.5) : qys;
+        const stAt = y => {
+          if (!(d && d.k === k)) return stateOf(inner, k);
+          let j = 0;
+          caseYs.forEach((cy, n) => { if (cy <= y) j = n; });
+          return d.segs[Math.min(j, d.segs.length - 1)];
+        };
+        const rB = Math.max(0, Math.min(g.te - g.rx, g.yEnd - Math.max(lastJoin, g.yc0 + g.rT), g.maxOut));
+        const P = [{ cx: g.rx + g.rT, cy: g.yc0 + g.rT, r: g.rT, a: g.yc0, b: g.yc0 + g.rT },
+                   { x: g.rx, a: g.yc0 + g.rT, b: g.yEnd - rB },
+                   { cx: g.rx + rB, cy: g.yEnd - rB, r: rB, a: g.yEnd - rB, b: g.yEnd }];
+        // split where the state may change (at the inflows / value lines)
+        const cuts = [startY, ...caseYs.filter(y => y > startY + 0.01 && y < g.yEnd), g.yEnd];
+        for (let n = 0; n + 1 < cuts.length; n++) {
+          strokeStyle(stAt(cuts[n] + 0.01));
+          strokeRange(P, cuts[n], cuts[n + 1]);
+        }
+        strokeStyle(stAt(g.yEnd));
+        hstroke(g.rx + rB, g.te, g.yEnd);
       }
     };
     const rank = s => s === 'act' ? 3 : s === 'inf' ? 2 : s === 'def' ? 1 : 0;
@@ -3188,6 +3360,10 @@ function render() {
       classMode = isClass && n === 2 && !inFunction ? S.classLine : 'same as functions';
       const caseLike = b.kind === 'cases' || b.kind === 'arms';
       const parallel = caseLike && S.multiOpen === 'parallel opening arcs';
+      // one arc per case to the group's end: each further case gets its own arc (own closing turn), see strokeBranch0
+      const separate = caseLike && S.multiOpen === 'one arc per case to the group\'s end';
+      // side rivers: the group's arc is a plain arc (first case to the end), further cases join it (strokeBranch0)
+      const side = caseLike && S.multiOpen === 'side rivers into the group arc';
       const mode = caseLike && S.caseJoints === 'separate' ? 'separate arcs' : S.joint;
       // Per branch: its lines and the y of its top and bottom. A branch on a single line (a one-line match arm) gets
       // a small half circle: from a quarter line above the middle to a quarter line below.
@@ -3201,7 +3377,7 @@ function render() {
         if (k === n - 2 && b.openEnd) y1 += lh / 2;
         if (y1 - y0 < 1) { y0 -= q; y1 += q; }
         // parallel opening arcs: y of the last one (null: none); on the closing line, close a quarter line lower
-        const opens = parallel ? (tg[k].opens || []) : [];
+        const opens = parallel || side ? (tg[k].opens || []) : [];
         const last = opens.length > 1 ? midY(opens[opens.length - 1].line) + 0.5 : null;
         if (last !== null && y1 - last < 2 * q) y1 = last + 2 * q;
         L0.push(l0); L1.push(l1); Y0.push(y0); Y1.push(y1); lastY.push(last);
@@ -3211,7 +3387,7 @@ function render() {
       // A placeholder for a missing tag doesn't count.
       const bx = Math.min(...L0.filter((_, k) => k > 0 || !b.openStart).map(targetX),
                           ...L1.filter((_, k) => k < n - 2 || !b.openEnd).map(targetX),
-                          ...(parallel ? tg.flatMap(t => (t.opens || []).map(o => targetX(o.line))) : []));
+                          ...(parallel || separate || side ? tg.flatMap(t => (t.opens || []).map(o => targetX(o.line))) : []));
       /*
        * S.radiusLimit: a curve's radius is at most the radius of the parent branch it is in, so its vertical part
        * stays as far right of its start as the parent's does: with properly indented code, nested curves stay one
@@ -3269,12 +3445,132 @@ function render() {
         strokeBranch0(k, P, yA, yB, topConn, botConn);
         ncLine = false;
       };
+      /*
+       * Side rivers (S.multiOpen): the group's arc P is a plain arc from its first case to its end (the river); each
+       * further case joins it with a side river: a horizontal piece from its case keyword, then a left turn of radius
+       * r that meets the river tangentially (r: see join below). States as with parallel opening arcs (b.detail): the
+       * side river j in the state of opening j, the river from join j to join j+1 in the state of segment j.
+       */
+      const strokeSideRivers = (k, P, yA, yB, topConn, botConn, opens, base) => {
+        const d = b.detail && b.detail.k === vk[k] ? b.detail : null;
+        const openSt = j => d ? d.opens[j] : base, segSt = j => d ? d.segs[j] : base;
+        // the river: its vertical part (none for a half circle) and its lower turn
+        const vert = P.find(q => q.x !== undefined && q.b > q.a), bot = P[P.length - 1];
+        /*
+         * A side river's turn (user formula 2026-12-13): R0 = the radius of the case's own arc to the group's end (as
+         * in "one arc per case to the group's end"). If a quarter turn of R0 doesn't end on the river's vertical part,
+         * shrink it until it does, but the horizontal piece to the case keyword may not get longer than the radius
+         * times S.sideHorizontal (user, 2026-12-13; default 1). If that doesn't reach the vertical part, it meets a turn of the river tangentially (a
+         * circle inside it, touching it): above the vertical part with R0, below it with the smallest radius the
+         * limit allows (the earliest joint). Fallback (nothing fits): the largest radius that fits, any horizontal.
+         */
+        const tx = topConn ? topConn[0] : bx, xBot = botConn ? botConn[0] : bx;
+        const onVertical = (y, te, r) => vert && y + r >= vert.a - 0.01 && y + r <= vert.b + 0.01 && vert.x + r <= te + 0.01
+          ? { y, te, xs: vert.x + r, r, phi: Math.PI / 2, jy: y + r, v: true } : null;
+        const onTurn = (y, te, r) => {
+          for (const q of P) {
+            if (q.r === undefined || q.r <= r) continue;
+            const c = (y + r - q.cy) / (q.r - r); // cos of the joint's angle (0: the turn's leftmost point)
+            if (c < -1 || c > 1) continue;
+            const phi = Math.acos(c), xs = q.cx - (q.r - r) * Math.sin(phi), jy = q.cy + q.r * c;
+            if (xs > te + 0.01 || jy < q.a - 0.01 || jy > q.b + 0.01 || jy < y) continue;
+            return { y, te, xs, r, phi, jy };
+          }
+          return null;
+        };
+        const join = line => {
+          const y = midY(line) + 0.5, te = targetX(line);
+          const R0 = shapeXY(tx, y, xBot, yB, limit).pieces.find(q => q.r !== undefined).r;
+          const at = r => onVertical(y, te, r) || onTurn(y, te, r);
+          const above = vert && y + R0 < vert.a;
+          if (S.sideLimit === SIDE_SHRINK) {
+            // the radius shrinks to reach the vertical part, but not below S.sideShrink × R0; else a turn of the
+            // river: R0 above the vertical part, S.sideShrink × R0 below it
+            const rMin = S.sideShrink * R0;
+            for (let r = R0; r >= rMin - 0.01; r -= 0.25) { const g = onVertical(y, te, r); if (g) return g; }
+            for (let r = above ? R0 : rMin; r >= 0.5; r -= 0.25) { const g = at(r); if (g) return g; }
+            return null;
+          }
+          const short = g => g && te - g.xs <= S.sideHorizontal * g.r + 0.01; // horizontal piece at most ratio × radius
+          let turn = null;
+          for (let r = R0; r >= 0.5; r -= 0.25) {
+            const g = at(r);
+            if (!short(g)) { if (g) break; continue; }
+            if (g.v || above) return g;
+            turn = g; // a turn below the vertical part: keep shrinking
+          }
+          if (turn) return turn;
+          for (let r = R0; r >= 0.5; r -= 0.25) { const g = at(r); if (g) return g; }
+          return null;
+        };
+        const joins = opens.slice(1).map(o => join(o.line));
+        // the river: its top turn in the state of the first case (opening 0), then segment j from join j (the top
+        // turn's end for j = 0) to join j + 1
+        const jys = joins.map(g => g ? g.jy : null), firstJoin = jys.find(y => y !== null) ?? yB;
+        const topEnd = Math.min(firstJoin, vert ? vert.a : bot.cy);
+        strokeStyle(openSt(0));
+        strokeRange(P, yA, topEnd);
+        if (topConn) hstroke(...topConn);
+        const bounds = [topEnd];
+        jys.forEach(y => bounds.push(Math.max(bounds[bounds.length - 1], y ?? bounds[bounds.length - 1])));
+        bounds.push(yB);
+        for (let j = 0; j + 1 < bounds.length; j++) {
+          strokeStyle(segSt(j));
+          strokeRange(P, bounds[j], bounds[j + 1]);
+        }
+        if (botConn) { strokeStyle(segSt(opens.length - 1)); hstroke(...botConn); }
+        joins.forEach((g, i) => {
+          if (!g) return;
+          strokeStyle(openSt(i + 1));
+          hstroke(g.xs, g.te, g.y);
+          ctx.beginPath(); ctx.arc(g.xs, g.y + g.r, g.r, -Math.PI / 2, Math.PI / 2 + g.phi, true); stroke();
+        });
+      };
       const strokeBranch0 = (k, P, yA, yB, topConn, botConn) => {
         pieces[k] = P;
         outlineParts[k] = { P, yA, yB, topConn, botConn }; // the outline, for the glow and the teeth
         if (glowPass) return;
         if (collectBg && (b.kind === 'class' || (b.kind === 'scope' && b.parent && b.parent.kind === 'class'))) classShapes.push({ b, k, P, yA, yB });
         const base = st(k);
+        const d0 = b.detail && b.detail.k === vk[k] ? b.detail : null;
+        const sOpens = separate ? (tg[k].opens || []) : [];
+        if (sOpens.length >= 2) {
+          // one arc per case, each from its case line to the group's end (the first one: the branch's own curve);
+          // each in the state of its opening (see b.detail), shorter ones drawn last (on top where they meet). The
+          // arcs of the cases that may have been taken (not excluded) meet near the end: from where they are less
+          // than 1.5px apart, the end is in the state of the last of them (segment j: green with the caret after
+          // case j, where all possible ways in have come together).
+          const tx = topConn ? topConn[0] : bx, xBot = botConn ? botConn[0] : bx;
+          const arcs = sOpens.map((o, j) => {
+            const y = j === 0 ? yA : midY(o.line) + 0.5;
+            return { y, P: j === 0 ? P : shapeXY(tx, y, xBot, yB, limit).pieces };
+          });
+          const open = arcs.map((_, j) => j).filter(j => !d0 || d0.opens[j] !== 'exc');
+          const jl = open.length ? open[open.length - 1] : sOpens.length - 1;
+          let yM = yB;
+          if (d0 && open.length) {
+            for (let y = yB - 0.5; y > Math.max(...open.map(j => arcs[j].y)); y -= 0.5) {
+              const xs = open.map(j => xAt(arcs[j].P, y));
+              if (xs.some(x => x === null) || Math.max(...xs) - Math.min(...xs) >= 1.5) break;
+              yM = y;
+            }
+          }
+          for (let j = sOpens.length - 1; j >= 0; j--) {
+            const { y: yj, P: Pj } = arcs[j];
+            strokeStyle(d0 ? d0.opens[j] : base);
+            strokeRange(Pj, yj, d0 && open.includes(j) ? yM : yB);
+            if (j === 0) { if (topConn) hstroke(...topConn); } else hstroke(tx, targetX(sOpens[j].line), yj);
+            if (!d0 && botConn) hstroke(...botConn);
+          }
+          if (d0) {
+            strokeStyle(d0.segs[jl]);
+            if (yM < yB) strokeRange(arcs[jl].P, yM, yB);
+            if (botConn) hstroke(...botConn);
+          }
+          return;
+        }
+        const rOpens = side ? (tg[k].opens || []) : [];
+        if (rOpens.length >= 2) { strokeSideRivers(k, P, yA, yB, topConn, botConn, rOpens, base); return; }
         const opens = parallel ? (tg[k].opens || []) : [];
         if (opens.length < 2) {
           strokeStyle(base);
