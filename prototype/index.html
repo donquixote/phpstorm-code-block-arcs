@@ -1125,6 +1125,14 @@ const NC_DOTS = 'dots (as conditional)', NC_THIN = 'thin solid line';
 // parallel dotted line, as short rays pointing outward, or as triangles (like a shark's). Room for them is reserved
 // (teethExtent).
 const TEETH_NONE = 'none', TEETH_DOTS = 'dots', TEETH_RAYS = 'rays', TEETH_FADING = 'rays, fading', TEETH_TRIANGLES = 'triangles';
+// Switch / match (S.switchArcs): one arc per case group / arm (from its first case to its break), or one arc per case /
+// arm from the switch / match keyword to the case keyword (the arm's first value), all fanning out from the keyword's
+// line, nested (the arc to the last case outermost). S.switchOuter: the outer arc (keyword to "}") as the outermost
+// arc of that fan, or none.
+const SW_GROUPS = 'one arc per case group / arm', SW_CASES = 'one arc per case / arm, from switch / match';
+const fanMode = () => S.switchArcs === SW_CASES;
+const SW_NESTED = 'nested arcs', SW_OVERLAP = 'overlapping arcs (shared trunk)';
+const SW_OUTER = 'thin line to the closing }', SW_NO_OUTER = 'none';
 const GLOW_ARC = 'arc color', GLOW_BG = 'class background color';
 const GLOW_OFF = 'no glow', GLOW_FUNCTIONS = 'only functions', GLOW_METHODS = 'functions and methods';
 const DEFAULTS = {
@@ -1139,6 +1147,9 @@ const DEFAULTS = {
   jointColor: 'blue unless both same',
   counterGap: 2,
   caseJoints: 'separate',
+  switchArcs: SW_CASES,
+  switchOuter: SW_OUTER,
+  switchShape: SW_OVERLAP,
   multiOpen: 'parallel opening arcs',
   scopeLine: 'thin solid',
   classLine: 'same as functions',
@@ -1206,8 +1217,13 @@ const CONTROLS = [
     ['joint', 'Shape', 'select', ['small arc', 'counter arc (cut arcs)', 'counter arc (full 180°)', 'separate arcs', 'arc to else (current)']],
     ['jointColor', 'Joint color', 'select', ['blue unless both same', 'blue', 'branch above', 'branch below']],
     ['counterGap', 'Counter arc: space to code (px)', 'range', 0, 10, 0.5],
-    ['caseJoints', 'Between switch cases / match arms', 'select', ['as Joint shape', 'separate']],
-    ['multiOpen', 'Case group with several cases / arm with several conditions', 'select', ['parallel opening arcs', 'single opening arc']],
+  ]],
+  ['Switch / match', [
+    ['switchArcs', 'Arcs', 'select', [SW_GROUPS, SW_CASES]],
+    ['caseJoints', 'Arc per case group: between case groups / match arms', 'select', ['as Joint shape', 'separate']],
+    ['multiOpen', 'Arc per case group: group with several cases / arm with several conditions', 'select', ['parallel opening arcs', 'single opening arc']],
+    ['switchShape', 'One arc per case: shape', 'select', [SW_OVERLAP, SW_NESTED]],
+    ['switchOuter', 'One arc per case: outer arc (switch / match to })', 'select', [SW_OUTER, SW_NO_OUTER]],
   ]],
   ['Function / method / class arcs', [
     ['attrMode', 'Attributes #[...]', 'select', ['not part of the arc', 'one arc including attributes', 'separate arc + joint']],
@@ -1746,7 +1762,9 @@ function parse(tk) {
         // A head over several lines: a function's parameter list, the condition of an if / elseif / loop ("(" on
         // another line than ")"). The branch stays one branch; only its curve is drawn in two parts (S.headArcs):
         // keyword through "(", then ")" through "{". Not when the body is on the "{" line (undone at "}").
-        if (['scope', 'if', 'loop'].includes(pending.block.kind) && pending.from !== undefined) {
+        // switch / match: only with one arc per case (S.switchArcs), where the case arcs start at the ")" / "{" line
+        const sw = ['switch', 'match'].includes(pending.block.kind);
+        if ((['scope', 'if', 'loop'].includes(pending.block.kind) || (sw && fanMode())) && pending.from !== undefined) {
           let o = -1;
           for (let j = pending.from; j < i; j++) if (code[j].s === '(') { o = j; break; }
           const c = o >= 0 ? matchParen(o) : -1;
@@ -2305,6 +2323,34 @@ function render() {
     }
   }
   const stateOf = (b, br) => (states.get(b) || [])[br] || 'def';
+  /*
+   * One arc per case / arm (S.switchArcs): b.fan.ends = per arc {k: its case group / arm, line, st}. Switch: one arc
+   * per line with case labels (two labels on one line share it); match: one per arm, to its first value.
+   * States (the case groups come from the detected fall-through: a group = the cases that fall through into each
+   * other, up to a break / return / ...): caret in group k: the arcs of the other groups are red. Within group k, caret
+   * on a case label: that case's arc green, the group's other arcs red; caret in the content after case j: the cases
+   * after j red (they come later), the cases up to j blue (unknown which one matched and fell through to here), or
+   * green if j is the group's first case (the only way in). Match: the caret's arm green. Caret not in a case / arm
+   * (switch line, a blank line between groups): the inner block's states (blue, or grey when unreachable).
+   */
+  for (const b of blocks) {
+    b.fan = null;
+    if (!(b.kind === 'switch' || b.kind === 'match') || !b.inner || b.inner.tags.length < 2) continue;
+    const inner = b.inner, ends = [];
+    inner.tags.slice(0, -1).forEach((t, k) => {
+      const opens = t.opens || [];
+      (b.kind === 'match' ? opens.slice(0, 1) : opens).forEach(o => ends.push({ k, line: o.line, ranges: o.ranges, st: stateOf(inner, k) }));
+    });
+    if (active.has(inner)) {
+      const br = active.get(inner), mine = ends.filter(e => e.k === br), cl = lineOf(caret);
+      const on = mine.findIndex(e => e.line === cl && caret <= e.ranges[e.ranges.length - 1][1]);
+      let j = 0;
+      mine.forEach((e, i) => { if (lineStarts[e.line] <= caret) j = i; });
+      for (const e of ends) e.st = 'exc';
+      mine.forEach((e, i) => { e.st = on >= 0 ? (i === on ? 'act' : 'exc') : i > j ? 'exc' : j === 0 ? 'act' : 'def'; });
+    }
+    b.fan = { ends };
+  }
   const excluded = [];
   for (const b of blocks) {
     const p = b.parent;
@@ -2912,8 +2958,207 @@ function render() {
         default: return above === below ? above : 'def';
       }
     };
+    /*
+     * One arc per case / arm (S.switchArcs = SW_CASES): from the switch / match line to each case's line (a match
+     * arm's first value), dotted in the case's state (b.fan); with S.switchOuter the outer arc (to the closing "}",
+     * thin line, the switch's state) as the last one. S.switchShape:
+     * - nested arcs: all start at the same point, the arc to the last case outermost (leftmost); each a half circle if
+     *   it fits, else quarter + vertical + quarter.
+     * - overlapping arcs (a shared trunk): the same, but all with the same nesting limit, so each arc keeps its own
+     *   radius (a half circle if it fits) and the long ones share their top turn and vertical part.
+     * Only each arc's turn into its case is conditional (dotted, in the case's state); the rest is neutral (see below).
+     * A head over several lines ("switch (" ... ")"): an own arc from the keyword to the ")" line, always joined to the
+     * case arcs by a counter arc (user, 2026-12-13): the case arcs start in the middle of the "{" line, where the
+     * counter arc ends; it starts at the ")" line, or where ")" and "{" share a line, a line above (if there is room).
+     * S.radiusLimit: the arcs' radii are at most the parent branch's, like any block's; blocks inside a case group get
+     * the radius of the arc that passes them (the arc to the next group's first case).
+     */
+    const drawFan = b => {
+      variant = null; isClass = false; classMode = 'same as functions'; hideLine = false; ncLine = false;
+      const t0 = b.tags[0], closeLine = b.tags[b.tags.length - 1].endLine;
+      const head = t0.head && S.headArcs !== 'one arc' ? t0.head : null;
+      const topLine = head ? head.startLine : t0.startLine; // where the case arcs start
+      const ends = b.fan.ends.filter(e => e.line > topLine).map(e => ({ ...e, nc: false }));
+      if (S.switchOuter === SW_OUTER && closeLine > topLine) ends.push({ line: closeLine, st: stateOf(b, 0), nc: S.nonCond === NC_THIN, outer: true });
+      const bx = Math.min(targetX(t0.startLine), ...ends.map(e => targetX(e.line)),
+                          ...(head ? [targetX(head.endLine), targetX(head.startLine)] : []));
+      let limit = limitFor(b);
+      if (S.radiusLimit && b.parent && radii.has(b.parent)) {
+        const R = radii.get(b.parent)[Math.min(branchAt(b.parent, b.start), radii.get(b.parent).length - 1)];
+        if (R > 0) limit = Math.max(limit, bx - R);
+      }
+      const m = ends.length;
+      // nested: arc i (by line) gets the limit of the arcs outside it; squeezed when there is little room.
+      // Overlapping: all the same limit
+      const step = m && S.switchShape === SW_NESTED ? Math.min(S.nestStep, Math.max(1, (bx - limit - 2) / m)) : 0;
+      const limitOf = i => limit + (m - 1 - i) * step;
+      const yS = midY(t0.startLine) + 0.5;
+      let yT = midY(topLine) + 0.5;
+      const yE = ends.map(e => midY(e.line) + 0.5);
+      const headSt = stateOf(b, 0), headNc = S.nonCond === NC_THIN;
+      const lefts = [], radiusOf = P => Math.max(0, ...P.filter(q => q.r !== undefined).map(q => q.r));
+      const headRadii = [];
+      // the head's own arc and how the case arcs start: after its counter arc at jx, or a plain start at bx
+      let jx = null, headRc = 0;
+      if (head) {
+        const yH = midY(head.endLine) + 0.5;
+        // always a counter arc (user, 2026-12-13; no heart). The case arcs start in the middle of the "{" line (yT);
+        // the counter arc ends there and starts at yC: at the ")" line where "{" is on a later line; where they share
+        // a line, one line above (above the ")" line), or if the head's own arc then has less than a line of height,
+        // as high as that allows, but at least half a line above
+        let yC = yH;
+        if (head.endLine === head.startLine) yC = Math.max(yT - lh, Math.min(yT - lh / 2, yS + lh));
+        const lineAbove = yC < yH - 0.01 ? 1 : 0; // the counter arc also passes the line above ")"
+        let tx = Infinity;
+        for (let l = head.endLine - lineAbove; l <= head.startLine; l++) tx = Math.min(tx, targetX(l));
+        jx = tx + S.tagGap - S.counterGap - Math.max(S.curveWidth, S.curveWidthActive) / 2 - Math.min((yT - yC) / 2, lh / 2);
+        /*
+         * The head's own arc has the same radius R in its upper and lower turn (user, 2026-12-13); its lower turn
+         * meets the counter arc (radius rc, ending at jx on the "{" line) tangentially wherever that happens, so the
+         * joint may be diagonal. Tangent circles bending opposite ways: center distance R + rc, so the lower turn's
+         * center (bx, cy) has cy = yCc - sqrt((R + rc)^2 - (bx - jx)^2). R: as large as the nesting limit allows and
+         * there is room for (cy at least yS + R: the upper turn ends before the lower one starts), by bisection.
+         */
+        const rc = Math.min((yT - yC) / 2, lh / 2), ycc = yT - rc, dx = bx - jx;
+        headRc = rc;
+        const cyOf = R => (R + rc) ** 2 >= dx * dx ? ycc - Math.sqrt((R + rc) ** 2 - dx * dx) : null;
+        const fits = R => { const cy = cyOf(R); return cy !== null && cy >= yS + R; };
+        let lo = Math.max(0.5, Math.abs(dx) - rc + 0.01), hi = Math.max(lo, bx - limit);
+        let sh = null;
+        if (fits(lo)) {
+          if (fits(hi)) lo = hi;
+          else for (let it = 0; it < 40; it++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; }
+          const R = lo, cy = cyOf(R), d = R + rc;
+          const qx = bx + (jx - bx) * R / d, qy = cy + (ycc - cy) * R / d; // the joint
+          sh = { left: bx - R, pieces: [{ cx: bx, cy: yS + R, r: R, a: yS, b: yS + R }, { x: bx - R, a: yS + R, b: cy },
+                                        { cx: bx, cy, r: R, a: cy, b: qy }] };
+          ncLine = headNc;
+          strokeStyle(headSt);
+          strokeRange(sh.pieces, yS, qy);
+          ctx.beginPath(); ctx.arc(jx, ycc, rc, Math.atan2(qy - ycc, qx - jx), Math.PI / 2, false); stroke();
+        } else { // no tangential joint fits: the old shape (horizontal joint at yC)
+          sh = shapeXY(bx, yS, jx, yC, limit);
+          ncLine = headNc;
+          strokeStyle(headSt);
+          strokeRange(sh.pieces, yS, yC);
+          counterFull(headSt, jx, yC, yT);
+        }
+        hstroke(bx, targetX(t0.startLine), yS);
+        ncLine = false;
+        lefts.push(sh.left);
+        headRadii.push(radiusOf(sh.pieces));
+      }
+      const left = [], rad = []; // per end: the x and radius of the arc that leads there (nesting of the content)
+      // the arcs' shapes; overlapping arcs (S.switchShape SW_OVERLAP: same limit) share their top and vertical parts
+      // after a counter arc (jx): the upper turn starts at jx, the lower one ends at xe (bx: the switch's x, then the
+      // connector covers the indentation of the cases), so the lower turn may be bigger (user, 2026-12-13). The upper
+      // turn keeps at least the counter arc's radius (at most half the height; else, with one line of height, it was
+      // squeezed to a corner-like radius next to the counter arc's); where the lower turn can't reach xe then, a
+      // horizontal piece leads on to xe
+      const fromCounter = (i, xe) => {
+        if (xe <= jx) return shapeXY(jx, yT, xe, yE[i], limitOf(i));
+        const h = yE[i] - yT, rMin = Math.min(headRc, h / 2);
+        const sh = shapeXY(jx, yT, xe, yE[i], limitOf(i));
+        const top = sh.pieces.find(q => q.r !== undefined);
+        if (top && top.r >= rMin - 0.01) return sh;
+        const L = jx - rMin, rc = Math.min(xe - L, h - rMin);
+        const P = [{ cx: jx, cy: yT + rMin, r: rMin, a: yT, b: yT + rMin }, { x: L, a: yT + rMin, b: yE[i] - rc },
+                   { cx: L + rc, cy: yE[i] - rc, r: rc, a: yE[i] - rc, b: yE[i] }];
+        if (L + rc < xe - 0.01) P.push({ h: true, x0: L + rc, x1: xe, y: yE[i] });
+        return { left: L, pieces: P };
+      };
+      /*
+       * Match arms whose values span several lines (one arc per case; user, 2026-12-13): from the arm's
+       * first value an inverse S down to the "=>" line, the head's shape flipped vertically: a counter arc (radius rc,
+       * keeping clear of the code) from the first value line, then an arc bulging left with the same radius R in both
+       * turns, ending right at the "=>" line's text (xe, no horizontal piece); the two meet tangentially (diagonal
+       * joint, on the left half of the upper turn since xe is right of the counter arc's center). The arm's fan arc
+       * ends at the counter arc's start (armS[i].jx).
+       */
+      const armS = ends.map((e, i) => {
+        if (e.outer || b.kind !== 'match' || S.switchArcs !== SW_CASES) return null;
+        const os = b.inner.tags[e.k].opens || [], last = os.length ? os[os.length - 1].line : e.line;
+        if (last <= e.line) return null;
+        const yA = yE[i], yB = midY(last) + 0.5, rc = Math.min(lh / 2, (yB - yA) / 4);
+        let tx = Infinity;
+        for (let l = e.line; l <= last; l++) tx = Math.min(tx, targetX(l));
+        const cx = tx + S.tagGap - S.counterGap - Math.max(S.curveWidth, S.curveWidthActive) / 2 - rc;
+        const xe = targetX(last), ycc = yA + rc, dx = xe - cx;
+        const cyOf = R => (R + rc) ** 2 >= dx * dx ? ycc + Math.sqrt((R + rc) ** 2 - dx * dx) : null;
+        const fits = R => { const cy = cyOf(R); return cy !== null && cy <= yB - R; };
+        if (dx <= 0) return null;
+        let lo = Math.max(0.5, Math.abs(dx) - rc + 0.01), hi = Math.max(lo, xe - limitOf(i));
+        if (!fits(lo)) return null;
+        if (fits(hi)) lo = hi;
+        else for (let it = 0; it < 40; it++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; }
+        const R = lo, cy = cyOf(R), d = R + rc;
+        const qx = cx + (xe - cx) * rc / d, qy = ycc + (cy - ycc) * rc / d; // the joint
+        return { jx: cx, rc, ycc, qx, qy, yB, last, left: xe - R, R,
+                 pieces: [{ cx: xe, cy, r: R, a: qy, b: cy }, { x: xe - R, a: cy, b: yB - R }, { cx: xe, cy: yB - R, r: R, a: yB - R, b: yB }] };
+      });
+      const plainShape = i => {
+        const xe = armS[i] ? armS[i].jx : bx;
+        return jx !== null ? fromCounter(i, xe) : xe === bx ? shape(bx, yT, yE[i], limitOf(i)) : shapeXY(bx, yT, xe, yE[i], limitOf(i));
+      };
+      const shapes = ends.map((_, i) => plainShape(i));
+      /*
+       * Only the turn into a case is conditional (dotted, the case's state); the start, the top turn and the vertical
+       * part are neutral, like try / finally (S.nonCond, the switch's state), and so is the whole outer arc. Split at
+       * the start of the last turn (a half circle: at its middle). The neutral parts are stroked as one path, so where
+       * they overlap the opacity doesn't add up.
+       */
+      const splitY = sh => {
+        const P = sh.pieces.filter(q => !q.h), last = P[P.length - 1];
+        return P.length === 1 && last.x === undefined ? (last.a + last.b) / 2 : last.x === undefined ? last.a : last.b;
+      };
+      ncLine = S.nonCond === NC_THIN;
+      strokeStyle(stateOf(b, 0));
+      ctx.beginPath();
+      ends.forEach((e, i) => {
+        tracePieces(shapes[i].pieces, yT, e.outer ? yE[i] : splitY(shapes[i]), false, ctx);
+        if (e.outer) { // the connector to "}" (from where the arc ends: a horizontal piece is part of it)
+          const hp = shapes[i].pieces.find(q => q.h && Math.abs(q.y - yE[i]) < 0.01);
+          ctx.moveTo(hp ? hp.x0 : bx, yE[i]); ctx.lineTo(targetX(e.line), yE[i]);
+        }
+      });
+      if (!head && m) { ctx.moveTo(jx ?? bx, yS); ctx.lineTo(targetX(t0.startLine), yS); }
+      stroke();
+      ncLine = false;
+      // the conditional turns: green last (on top where they touch)
+      const order = ends.map((_, i) => i).sort((i, j) => rank(ends[i].st) - rank(ends[j].st));
+      for (const i of order) {
+        const e = ends[i], sh = shapes[i];
+        if (!e.outer) {
+          strokeStyle(e.st);
+          strokeRange(sh.pieces, splitY(sh), yE[i]);
+          if (armS[i]) { // the inverse S down to the "=>" line
+            const a = armS[i];
+            ctx.beginPath(); ctx.arc(a.jx, a.ycc, a.rc, -Math.PI / 2, Math.atan2(a.qy - a.ycc, a.qx - a.jx), false); stroke();
+            strokeRange(a.pieces, a.qy, a.yB);
+          } else hstroke(bx, targetX(e.line), yE[i]);
+        }
+        left[i] = sh.left; rad[i] = radiusOf(sh.pieces);
+        lefts.push(sh.left);
+      }
+      const all = lefts.length ? Math.min(...lefts) : bx;
+      leftmost.set(b, [all]);
+      radii.set(b, [Math.max(0, ...headRadii, ...rad.filter(r => r !== undefined))]);
+      // blocks inside case group k keep right of (and, with S.radiusLimit, within the radius of) the innermost arc
+      // that passes them: the arc to the next group's first case (or the outer arc)
+      if (b.inner) {
+        const groups = b.inner.tags.length - 1, next = k => ends.findIndex(e => e.outer || e.k > k);
+        leftmost.set(b.inner, Array.from({ length: groups }, (_, k) => next(k) >= 0 ? left[next(k)] : all));
+        radii.set(b.inner, Array.from({ length: groups }, (_, k) => next(k) >= 0 ? rad[next(k)] : 0));
+      }
+    };
+    const rank = s => s === 'act' ? 3 : s === 'inf' ? 2 : s === 'def' ? 1 : 0;
 
     for (const b of blocks) {
+      if (fanMode()) {
+        // one arc per case: the switch / match draws the fan (drawFan), its cases / arms block draws nothing
+        if (b.kind === 'cases' || b.kind === 'arms') continue;
+        if ((b.kind === 'switch' || b.kind === 'match') && b.fan) { drawFan(b); continue; }
+      }
       hideLine = (b.kind === 'scope' || (b.kind === 'class' && S.classTeeth)) && jaw(); // the teeth replace the line (drawn after the curves, see drawTeeth)
       // Drawn branches: with S.headArcs, a branch with a multi-line head (parameters / condition) is drawn as two:
       // the head (from its keyword to the ")" line) and the body (from the "{" line); both in the branch's state.
@@ -2999,7 +3244,7 @@ function render() {
         const g = geom(L0[k], L1[k], Y0[k], Y1[k], limit, bx);
         if (hearted(k)) g.sh = shapeHeart(g.tx, Y0[k], g.tx, Y1[k], limit, heartX[k], heartX[k + 1]);
         else if (openTop(k) || openBot(k)) g.sh = shapeOpen(g.tx, Y0[k], Y1[k], limit, openTop(k));
-        else if (lastY[k] !== null) g.sh = shapeMulti(g.tx, Y0[k], g.tx, Y1[k], lastY[k], limit);
+        else if (parallel && lastY[k] !== null) g.sh = shapeMulti(g.tx, Y0[k], g.tx, Y1[k], lastY[k], limit);
         return g;
       };
       const pieces = []; // per branch, the pieces of its curve
@@ -3105,7 +3350,7 @@ function render() {
           if (joined && y1 - y0 <= 2 * q + 0.5) xTop = xBot = Math.min(xTop, xBot); // one-line branch: half circle
           const sh = hearted(k) ? shapeHeart(xTop, y0, xBot, y1, limit, heartX[k], heartX[k + 1])
                    : openTop(k) || openBot(k) ? shapeOpen(openTop(k) ? xBot : xTop, y0, y1, limit, openTop(k))
-                   : lastY[k] !== null ? shapeMulti(xTop, y0, xBot, y1, lastY[k], limit)
+                   : parallel && lastY[k] !== null ? shapeMulti(xTop, y0, xBot, y1, lastY[k], limit)
                    : joined ? shapeXY(xTop, y0, xBot, y1, limit) : shape(tx, y0, y1, limit);
           strokeBranch(k, sh.pieces, y0, y1, jointX[k] === null && !openTop(k) && heartX[k] === null ? [joined ? xTop : tx, t0, y0] : null,
                        jointX[k + 1] === null && !openBot(k) && heartX[k + 1] === null ? [joined ? xBot : tx, t1, y1] : null);

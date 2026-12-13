@@ -32,6 +32,9 @@ spacing 5.24 → 5.2, because 5.24 left the last dot 0.01 before the arc's end (
 dropped it. Variants compared and not taken: fewer / bigger dots, solid lines. No per-size icons: the IDE only knows
 `pluginIcon.svg` + `pluginIcon_dark.svg` (none so far; the light one is used on dark themes too).
 
+Done (2026-12-13, prototype): switch / match redesigned: one arc per case / arm from the switch / match line (see
+"Switch / match rethought" under Files → prototype). Next: port it to the plugin.
+
 Done (2026-12-07): JavaScript + TypeScript adapter (see "JavaScript / TypeScript adapter" below). Not yet tried in
 the IDE: next step is the user trying it (`./gradlew runIde`). In the prototype too (samples "JavaScript: ...").
 
@@ -683,6 +686,41 @@ Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi
   draws each tag with a head as two parts, `vk` maps them to the real branch, both parts in its state), so
   exclusion / inference are unchanged; `(` and `)` join the matching highlights. No split when the body is on the `)`
   line (`) {}`). `heartX` / `shapeHeart` in `drawCurves`.
+  Switch / match rethought (user idea 2026-12-13; user decision 2026-12-13: the per-case fan is the new default, not
+  yet in the plugin): section "Switch / match", setting "Arcs": `one arc per case / arm, from switch / match`
+  (default) or `one arc per case group / arm` (what the plugin does now): one dotted arc from the keyword's line to every case line (two labels on one line share one) or to every
+  arm's first value. "One arc per case: shape": `overlapping arcs (shared trunk)` (default; the user's intent: every arc
+  its own shape with the same nesting limit, so short ones are half circles and long ones share the top turn and
+  the vertical line, drawn over each other: red / grey, then blue, then green on top, so a shared part is green if
+  one of its arcs is, else blue if one is; tried first and rejected: one vertical trunk with branch-offs, all turns got the tiny radius of the first case)
+  or `nested arcs` (all start at one point, last case outermost; squeezed when room is short).
+  Only each arc's last turn (into its case; a half circle: its lower quarter) is conditional (dotted, the case's
+  state); the start, top turn and vertical part are neutral like try / finally (non-conditional style, the switch's
+  state; user decision), stroked as one path so overlaps don't add up, the outer arc too.
+  The radius limit (`radiusLimit`) applies to the fan, and blocks inside a case group get the radius of the arc
+  passing them.
+  States from the inner block (groups = detected fall-through): other groups red; in the caret's group: on a label
+  that case green, the rest red; in the content after case j: later cases red, cases up to j blue (green if j is
+  the group's first). "One arc per case: outer arc": the outer arc (thin line to `}`) as the fan's outermost arc,
+  or none. A multi-line head (`switch (` … `)`): own arc to the `)` line, always joined to the case arcs by a
+  counter arc (user, 2026-12-13; first: a heart where `) {`). The case arcs always start in the middle of the `{`
+  line, where the counter arc ends; it starts at the `)` line, or where `) {` share a line, one full line above (above
+  the `)`, user), less if the head's own arc would get under a line of height, at least half a line above. The head's
+  own arc has the same radius in its upper and lower turn (user): its lower turn meets the counter arc tangentially
+  wherever that is, so the joint may be diagonal (circles bending opposite ways: center distance = sum of the radii);
+  the radius is the largest that the nesting limit and the height allow, by bisection; fallback: the horizontal joint.
+  Match arms whose values span several lines (user 2026-12-13): the arm's arc ends
+  at its first value, then an inverse S down to the `=>` line, the head's shape flipped vertically (counter arc from
+  the first value line, diagonal tangential joint, an arc bulging left with one radius ending right at the `=>`
+  line's text, no horizontal piece (user); its center is then right of the counter arc's, so the joint is on the
+  drawn left half of its upper turn: centered at the arcs' common end x, left of the counter arc, it was on the right
+  half and the arcs didn't join; `armS` in `drawFan`). After a head's counter arc, the case arcs start at its end
+  and their lower turn ends at the switch's x as without a head (the connector covers the cases' indentation), so
+  the lower turn may be bigger than the upper one (user); the upper turn keeps at least the counter arc's radius (at
+  most half the height): with one line of height it was otherwise squeezed to ~4px next to the counter arc's 9px,
+  which looked like a corner; then a horizontal piece leads on (`fromCounter`). The outer arc's connector to `}`
+  starts where its arc ends (it was missing after a counter arc). Code: `b.fan` (states, in `render`), `drawFan` in `drawCurves`; sample
+  "Switch and match".
   Screenshots without a desktop browser: `npm i playwright` +
   `npx playwright install --with-deps chromium` in a scratch directory, then load the file and screenshot `#c`. Settings "Joint" compare the `}`/`else` variants. Adapted from Twig Arcs' prototype
   (which also holds the rejected Twig-era variants: gutter columns, directional connectors, ...). Not part of the
