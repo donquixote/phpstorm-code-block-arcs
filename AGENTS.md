@@ -393,7 +393,10 @@ arc** (its tag starts at the first attribute); **not part of the arc**. An attri
 A case group with several cases (stacked labels or cases that fall through into it) or an arm with conditions on
 several lines gets one opening arc per case / condition line and one shared closing arc (user idea). The group's
 curve is quarter + vertical + quarter (`outlineMulti`), radius at most one line and leaving room below the last
-opening; each further opening is a quarter circle from its tag into the vertical part (fixed point in
+opening (prototype 2026-12-13, user: no cap at one line, "limited for no reason": the radius is half the room below
+the last opening, so the last opening's quarter circle is the upper half of the closing turn's circle and flows into
+it tangentially (see "Tangential joints"; a first try with a larger radius made `'pending'` hit the closing turn at an angle);
+not yet in the plugin); each further opening is a quarter circle from its tag into the vertical part (fixed point in
 `multiCurves`). If the last condition is on the closing line (`'draft',` / `'review' => 'grey',`), the closing arc
 ends half a line lower; the radii are then tiny (~4.5px): kept (user decision).
 **States of the parts** (user rule, e.g. `case A: do_a(); case B: do_b(); case C: do_c(); break;`): segment j of the

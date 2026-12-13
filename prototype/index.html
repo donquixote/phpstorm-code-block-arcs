@@ -2815,8 +2815,22 @@ function render() {
      * left as the radii allow (they must fit in the height), but not left of the nesting limit.
      */
     const shapeXY = (xTop, y0, xBot, y1, limit) => {
-      let L = Math.max(limit, (xTop + xBot - (y1 - y0)) / 2);
-      L = Math.min(L, xTop - 0.5, xBot - 0.5); // does not fit: give up the nesting limit rather than the shape
+      const h = y1 - y0;
+      let L = Math.max(limit, (xTop + xBot - h) / 2);
+      if (L > Math.min(xTop, xBot) - 0.5) {
+        // the ends are further apart than the height allows (e.g. a counter arc ending far left of the cases): the
+        // turn at the nearer end takes at most half the height, the other the rest (tangential: they meet on the
+        // vertical at L), and a horizontal piece leads on to the farther end
+        const x0 = Math.min(xTop, xBot), r = Math.max(0.5, Math.min(x0 - limit, h / 2));
+        L = x0 - r;
+        const ro = xTop === x0 ? r : Math.min(xTop - L, h - r), rc = xTop === x0 ? Math.min(xBot - L, h - r) : r;
+        const P = [{ cx: L + ro, cy: y0 + ro, r: ro, a: y0, b: y0 + ro },
+                   { x: L, a: y0 + ro, b: y1 - rc },
+                   { cx: L + rc, cy: y1 - rc, r: rc, a: y1 - rc, b: y1 }];
+        if (L + ro < xTop - 0.01) P.unshift({ h: true, x0: L + ro, x1: xTop, y: y0 });
+        if (L + rc < xBot - 0.01) P.push({ h: true, x0: L + rc, x1: xBot, y: y1 });
+        return { left: L, pieces: P };
+      }
       const ro = xTop - L, rc = xBot - L;
       return { left: L, pieces: [{ cx: xTop, cy: y0 + ro, r: ro, a: y0, b: y0 + ro },
                                  { x: L, a: y0 + ro, b: y1 - rc },
@@ -2852,12 +2866,14 @@ function render() {
     };
     /*
      * Branch with parallel opening arcs (several cases / conditions): quarter circle, vertical line at L, quarter
-     * circle, so every opening arc can merge into the vertical part with the same radius. The radius leaves room
-     * below the last opening (lastY) for the closing quarter; at most one line.
+     * circle, so every opening arc can merge into the vertical part with the same radius. The radius is half the room
+     * below the last opening (lastY): then the last opening's quarter circle is the upper half of the closing turn's
+     * circle and flows into it where it starts curving (tangential, no corner). No cap at one line (user,
+     * 2026-12-13).
      */
     const shapeMulti = (xTop, y0, xBot, y1, lastY, limit) => {
       const room = Math.max(1, (y1 - lastY) / 2);
-      let L = Math.max(limit, Math.max(xTop, xBot) - Math.min(lh, room));
+      let L = Math.max(limit, Math.max(xTop, xBot) - room);
       L = Math.min(L, xTop - 0.5, xBot - 0.5);
       const ro = xTop - L, rc = xBot - L;
       return { left: L, pieces: [{ cx: xTop, cy: y0 + ro, r: ro, a: y0, b: y0 + ro },
