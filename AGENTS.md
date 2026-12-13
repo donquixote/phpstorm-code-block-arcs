@@ -35,14 +35,15 @@ dropped it. Variants compared and not taken: fewer / bigger dots, solid lines. N
 Done (2026-12-13, prototype): switch / match redesigned: one arc per case / arm from the switch / match line (see
 "Switch / match rethought" under Files → prototype). Next: port it to the plugin, as decided below.
 
-**Plan for porting the switch / match fan to the plugin** (user decisions 2026-12-14; step 1 done):
+**Plan for porting the switch / match fan to the plugin** (user decisions 2026-12-14; steps 1-3 and 6 done, see
+"Switch / match as one arc per case"):
 1. Done (2026-12-14, `CodeBlockArcsShapesTest`): the two geometry fixes from the prototype: `outlineMulti` without the one-line cap (radius = half
    the room below the last opening; long groups get big curves, a visible difference, intended) and the `outlineXY`
    guard (ends further apart than the height: the turns share the height, a horizontal piece covers the rest).
-2. Both drawings, chosen by a setting (radio buttons, each with a line on what it does): one arc per case / arm
+2. Done: both drawings, chosen by a setting (radio buttons, each with a line on what it does): one arc per case / arm
    (the fan, default) and one arc per case group / arm (the current drawing; `caseJoints` stays as its sub-option).
    One of them may be removed later, after trying the fan in the IDE; say so in AGENTS.md.
-3. The fan without sub-settings: overlapping arcs (shared trunk), always the thin outer arc to `}`. The turn into
+3. Done: the fan without sub-settings: overlapping arcs (shared trunk), always the thin outer arc to `}`. The turn into
    each case is a solid line "growing thicker and stronger": from the neutral parts' style (`Line.PLAIN`: 1px, 30%,
    40% with the caret inside; the switch's color) to the dots' width (1.5 / 2.5px), full opacity and the case's
    color; where it leaves the shared vertical line, it only adds the missing opacity. States as in the prototype.
@@ -51,7 +52,7 @@ Done (2026-12-13, prototype): switch / match redesigned: one arc per case / arm 
    (check a parameter list much longer than the body, and a body that is just `{}`).
 5. Match arms with values on several lines: always the inverse S, also with only two value lines; it continues
    with the growing line's end width / opacity.
-6. PHP (switch, match) and JavaScript / TypeScript (switch), same rules; the setting is shared by all languages.
+6. Done: PHP (switch, match) and JavaScript / TypeScript (switch), same rules; the setting is shared by all languages.
 7. Not ported: rivers, side rivers, one arc per case to the group's end (prototype only).
 8. Tests with fixtures covering the prototype's "Switch and match" sample (also in the untracked
    `examples/php/switch-and-match.php`); change notes in the unreleased 0.3.0 entry.
@@ -452,6 +453,23 @@ Match arms the same (on a condition = on a label; in the result = content after 
 condition also triggers the matching highlight. Engine: `ArcsBlock.labels` (per branch the label ranges),
 `Block.openLines` / `openEnds` / `labelAreas`, `Detail` (states, computed in `details()`), `multiCurves()`.
 Prototype: `b.detail`, `strokeBranch`, `tag.opens`, sample function `steps()`.
+
+## Switch / match as one arc per case (in the plugin, 2026-12-14)
+
+The prototype's fan (see "Switch / match rethought" under Files → prototype), default of the setting "Switch and
+Match" (`CodeBlockArcsSettings.switchArcs`: `cases` / `groups`; the second is the drawing with one arc per case group
+/ arm, `caseJoints` its sub-option; one of them may be removed after trying the fan in the IDE). Adapters mark the
+outer block of a switch / match with `ArcsBlock.withCases(SWITCH / MATCH)`; its inner block (`caseGroups`, directly
+inside) is then not drawn itself: `CodeBlockArcsHighlighter.fan` draws both, called from `curves()` for the outer
+block, and sets the inner block's per-group lefts / radii for the blocks inside (the arc to the next group's first
+case, or the outer arc). Ends: switch: every label line (`openLines`, or the group's tag line); match: each arm's
+first value. Overlapping arcs, all with the same nesting limit (`outline` per end). Neutral parts: one PLAIN path
+(the outer block's state). The turn into each case: `Line.GROW` (`paintGrowing`: per flattened segment, width
+PLAIN_LINE → DOT / DOT_ACTIVE, opacity PLAIN_ALPHA(_ACTIVE) → 1, color from `Curve.from` to the case's; where it
+still runs on a longer arc's vertical line, `Curve.trunkX`, only the missing opacity). States: the group's state;
+in the caret's group with several label lines `Detail.opens`; match: the arm's. Tests: `CodeBlockArcsFanTest`
+(`CodeBlockArcsHighlighterTest` pins `groups`); render: `CodeBlockArcsRenderTest.testRenderSwitch`. Not yet:
+multi-line heads, the match arms' inverse S, the greying of cases (plan steps 4, 5, 9).
 
 ## Naming (decided 2026-11-30)
 

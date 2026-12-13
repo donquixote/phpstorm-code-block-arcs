@@ -15,12 +15,15 @@ import io.github.donquixote.codeblockarcs.php.PhpArcsLanguage;
 public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
 
     // Teeth and glow are on by default; these tests check the curves, which the teeth would replace (and move: they
-    // get room), so they run without both. The settings service is shared by all tests: restore the defaults.
+    // get room), so they run without both. Switch / match: these tests check the drawing with one arc per case group
+    // (the fan, one arc per case, is the default: CodeBlockArcsFanTest). The settings service is shared by all tests:
+    // restore the defaults.
     @Override
     protected void setUp() throws Exception {
         super.setUp();
         CodeBlockArcsSettings.getInstance().setGlow(CodeBlockArcsSettings.GLOW_NONE);
         CodeBlockArcsSettings.getInstance().setTeeth(CodeBlockArcsSettings.TEETH_NONE);
+        CodeBlockArcsSettings.getInstance().setSwitchArcs(CodeBlockArcsSettings.SWITCH_GROUPS);
     }
 
     @Override
@@ -28,6 +31,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
         try {
             CodeBlockArcsSettings.getInstance().setGlow(CodeBlockArcsSettings.GLOW_METHODS); // the defaults
             CodeBlockArcsSettings.getInstance().setTeeth(CodeBlockArcsSettings.TEETH_FUNCTIONS);
+            CodeBlockArcsSettings.getInstance().setSwitchArcs(CodeBlockArcsSettings.SWITCH_CASES);
         } finally {
             super.tearDown();
         }

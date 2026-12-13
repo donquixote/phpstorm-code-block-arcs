@@ -25,7 +25,17 @@ public final class CodeBlockArcsSettings implements PersistentStateComponent<Cod
          */
         public Map<String, Boolean> languages = new HashMap<>();
 
-        /** Join switch case groups / match arms with counter arcs (like } / else). Default: separate arcs. */
+        /**
+         * How switch / match is drawn: {@link #SWITCH_CASES} (default: one arc per case / arm, fanning out from the
+         * switch / match line) or {@link #SWITCH_GROUPS} (one arc per case group / arm). One of them may be removed
+         * after trying the first in the IDE (user, 2026-12-14).
+         */
+        public String switchArcs = SWITCH_CASES;
+
+        /**
+         * With {@link #SWITCH_GROUPS}: join switch case groups / match arms with counter arcs (like } / else).
+         * Default: separate arcs.
+         */
         public boolean caseJoints = false;
 
         /**
@@ -64,6 +74,9 @@ public final class CodeBlockArcsSettings implements PersistentStateComponent<Cod
          */
         public String teeth = TEETH_FUNCTIONS;
     }
+
+    public static final String SWITCH_CASES = "cases";
+    public static final String SWITCH_GROUPS = "groups";
 
     public static final String ATTRIBUTES_SEPARATE = "separate";
     public static final String ATTRIBUTES_INCLUDE = "include";
@@ -132,6 +145,14 @@ public final class CodeBlockArcsSettings implements PersistentStateComponent<Cod
 
     public void setHeadArcs(boolean value) {
         data.headArcs = value;
+    }
+
+    public @NotNull String getSwitchArcs() {
+        return SWITCH_GROUPS.equals(data.switchArcs) ? SWITCH_GROUPS : SWITCH_CASES;
+    }
+
+    public void setSwitchArcs(@NotNull String value) {
+        data.switchArcs = value;
     }
 
     public boolean isCaseJoints() {

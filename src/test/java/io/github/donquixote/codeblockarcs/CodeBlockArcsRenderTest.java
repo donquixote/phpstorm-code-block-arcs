@@ -70,4 +70,20 @@ public class CodeBlockArcsRenderTest extends BasePlatformTestCase {
         settings.setTeeth(CodeBlockArcsSettings.TEETH_FUNCTIONS);
         settings.setClassBackground(true);
     }
+
+    /** Switch / match as one arc per case (the fan), with the caret in some of the cases. */
+    public void testRenderSwitch() throws IOException {
+        String dir = System.getProperty("codeblockarcs.render");
+        if (dir == null) {
+            return;
+        }
+        for (String caret : CodeBlockArcsFanTest.CARETS) {
+            String text = CodeBlockArcsFanTest.SWITCH.replace("<" + caret + ">", "@CARET@").replaceAll("<\\w+>", "")
+                    .replace("@CARET@", "<caret>");
+            PsiFile file = myFixture.configureByText("test.php", text);
+            PhpArcsLanguage language = new PhpArcsLanguage();
+            ImageIO.write(CodeBlockArcsHighlighter.renderForTest(language, language.root(file), myFixture.getEditor(),
+                    myFixture.getCaretOffset()), "png", new File(dir, "php-switch-" + caret + ".png"));
+        }
+    }
 }

@@ -146,7 +146,15 @@ final class CodeBlockArcsHighlighter {
      * How a curve is drawn: round dots, or a thin solid line (functions, methods; classes fainter; non-conditional
      * blocks and parts thinner and fainter still, see {@link ArcsBlock#nonConditional}).
      */
-    private enum Line { DOTS, SCOPE, CLASS, PLAIN }
+    private enum Line {
+        DOTS, SCOPE, CLASS, PLAIN,
+        /**
+         * The turn into a case of a switch / match drawn as one arc per case (user decision 2026-12-14): a solid line
+         * that starts like the PLAIN line it leaves (its width, opacity and the color of {@link Curve#from}) and grows
+         * towards the case: to the dots' width, full opacity and the case's color.
+         */
+        GROW
+    }
     /*
      * Glow (setting, user decisions 2026-12-13): on the outside (left) of function arcs, in the arc's color, at
      * GLOW_ALPHA next to the arc, fading out over one line height (soft: alpha * (1 - d / width)^2). Painted in bands
@@ -201,6 +209,8 @@ final class CodeBlockArcsHighlighter {
      *
      * <p>{@code heads}: null, or per branch null or {line of the head's {@code )}, line of the body's {@code {}}: the
      * branch is drawn in two parts (see {@link ArcsBlock.Head}; only with the setting).
+     *
+     * <p>{@code cases}: the outer block of a switch / match (see {@link ArcsBlock#cases()}).
      */
     private record Block(TextRange range, ArcsBlock.Kind kind, int parent, int depth, int scope, List<TextRange> tags,
                          int[] tagLines, boolean @Nullable [] fallsThrough, int @Nullable [] alsoActive,
@@ -211,7 +221,7 @@ final class CodeBlockArcsHighlighter {
                          int @Nullable [] @Nullable [] openEnds, boolean caseGroups, List<TextRange> labelAreas,
                          boolean openStart, boolean openEnd, boolean classLike, int docLine,
                          int @Nullable [] @Nullable [] heads, boolean @Nullable [] alternatives,
-                         boolean @Nullable [] nonConditional) {
+                         boolean @Nullable [] nonConditional, ArcsBlock.@Nullable Cases cases) {
         int branchCount() {
             return tags.size() - 1;
         }
@@ -330,8 +340,15 @@ final class CodeBlockArcsHighlighter {
         }
     }
 
-    /** One branch curve, connectors included, in content coordinates. */
-    private record Curve(Path2D path, Style style, float top, float bottom, Line line) {
+    /**
+     * One branch curve, connectors included, in content coordinates. For {@link Line#GROW}: {@code from} is the style
+     * the line starts with (the PLAIN line it leaves); {@code trunkX}: where a PLAIN vertical line goes on below the
+     * start (a longer arc's), its x, else NaN.
+     */
+    private record Curve(Path2D path, Style style, float top, float bottom, Line line, @Nullable Style from, float trunkX) {
+        Curve(Path2D path, Style style, float top, float bottom, Line line) {
+            this(path, style, top, bottom, line, null, Float.NaN);
+        }
     }
 
     /**
@@ -926,7 +943,7 @@ final class CodeBlockArcsHighlighter {
                     b.alsoActive(), b.alwaysRuns(), b.conditions(), highlights, caretRange, matchAreas, bounds, gaps,
                     endLines, openLines, openEnds, b.caseGroups(), labelAreas, b.openStart(), b.openEnd(), b.classLike(),
                     lead < firstLine && !b.openStart() ? lead : -1, heads, b.alternatives(),
-                    b.nonConditional()));
+                    b.nonConditional(), b.cases()));
             open.push(blocks.size() - 1);
             maxDepth = Math.max(maxDepth, depth);
         }
@@ -1394,6 +1411,17 @@ final class CodeBlockArcsHighlighter {
         List<Curve> curves = new ArrayList<>();
 
         boolean caseJoints = CodeBlockArcsSettings.getInstance().isCaseJoints();
+        // one arc per case (setting): the outer block of a switch / match draws its inner block's arcs too
+        boolean fanMode = CodeBlockArcsSettings.SWITCH_CASES.equals(CodeBlockArcsSettings.getInstance().getSwitchArcs());
+        int[] innerOf = new int[blocks.size()];
+        Arrays.fill(innerOf, -1);
+        for (int j = 0; fanMode && j < blocks.size(); j++) {
+            Block in = blocks.get(j);
+            if (in.caseGroups() && in.parent() >= 0 && blocks.get(in.parent()).cases() != null) {
+                innerOf[in.parent()] = j;
+            }
+        }
+        boolean[] fanned = new boolean[blocks.size()];
         String teethMode = CodeBlockArcsSettings.getInstance().getTeeth();
         float teethLength = JBUIScale.scale(TEETH_LENGTH);
         float q = lineHeight / 4f;
@@ -1417,6 +1445,9 @@ final class CodeBlockArcsHighlighter {
                     continue; // lefts[i] stays null; its children are outside the clip too
                 }
             }
+            if (fanned[i]) {
+                continue; // drawn with its switch / match (lefts and radii set there)
+            }
             float limit = rootLimit;
             if (b.parent() >= 0 && lefts[b.parent()] != null) {
                 Block p = blocks.get(b.parent());
@@ -1433,6 +1464,21 @@ final class CodeBlockArcsHighlighter {
             // with teeth, they replace the line (also the counter arcs and connectors); not for a one-line block
             boolean hide = teeth(b, teethMode) && !b.isSingleLine();
             Branch[] st = states.get(b);
+            if (innerOf[i] >= 0 && !b.isSingleLine()) {
+                int in = innerOf[i];
+                float parentRadius = 0;
+                if (b.parent() >= 0 && radii[b.parent()] != null) {
+                    float[] pr = radii[b.parent()];
+                    parentRadius = pr[Math.min(blocks.get(b.parent()).branchAt(b.range().getStartOffset()), pr.length - 1)];
+                }
+                Fan fan = fan(editor, layout, curves, b, blocks.get(in), states, details, limit, parentRadius);
+                lefts[i] = new float[]{fan.left()};
+                radii[i] = new float[]{fan.radius()};
+                lefts[in] = fan.groupLefts();
+                radii[in] = fan.groupRadii();
+                fanned[in] = true;
+                continue;
+            }
             Line lineStyle = b.kind() != ArcsBlock.Kind.SCOPE ? Line.DOTS : b.classLike() ? Line.CLASS : Line.SCOPE;
             boolean[] plain = b.kind() == ArcsBlock.Kind.SCOPE ? null : b.nonConditional();
 
@@ -1672,6 +1718,177 @@ final class CodeBlockArcsHighlighter {
             }
         }
         return curves;
+    }
+
+    /** Result of {@link #fan}: the outer block's leftmost x and largest radius, and per case group / arm the same. */
+    private record Fan(float left, float radius, float[] groupLefts, float[] groupRadii) {
+    }
+
+    /**
+     * Switch / match drawn as one arc per case / arm (setting, the default; user design 2026-12-13, decisions
+     * 2026-12-14), instead of the inner block's arc per case group / arm: from the switch / match line, one arc to
+     * every line with case labels (switch; two labels on one line share it) or to every arm's first value (match), and
+     * the outer arc to the closing brace. Every arc has its own shape with the same nesting limit, so short ones are
+     * half circles and long ones share the top turn and the vertical line (overlapping arcs). The start, top turn and
+     * vertical part are neutral (non-conditional: {@link Line#PLAIN}, the outer block's state), stroked as one path so
+     * overlaps don't add up; the outer arc too. Only the last turn into a case is conditional: a {@link Line#GROW}
+     * line in the case's state, drawn by state (excluded first, active last, on top).
+     *
+     * <p>States: the case groups / arms of the inner block are its branches. A switch case gets its group's state;
+     * in the caret's group with several label lines the opening's state from {@link Detail} (on a label: that case
+     * active, the others excluded; in the content after case j: later cases excluded, earlier ones undecided, or
+     * active if j is the first). A match arm: its state.
+     *
+     * <p>Blocks inside case group k keep right of (and within the radius of) the arc that passes them: the arc to the
+     * next group's first case, or the outer arc.
+     */
+    private static Fan fan(Editor editor, Layout layout, List<Curve> curves, Block b, Block inner,
+                           Map<Block, Branch[]> states, Map<Block, Detail> details, float limit, float parentRadius) {
+        int[] lines = b.tagLines();
+        int startLine = lines[0];
+        int closeLine = lines[lines.length - 1];
+        int topLine = startLine; // where the case arcs start
+        Branch[] outerStates = states.get(b);
+        Style outerStyle = outerStates == null ? Style.DEFAULT : style(outerStates[0]);
+        Branch[] innerStates = states.get(inner);
+        Detail detail = details.get(inner);
+        boolean match = b.cases() == ArcsBlock.Cases.MATCH;
+
+        // the ends: per case line / arm {group, line}; the outer arc's group is -1
+        List<int[]> ends = new ArrayList<>();
+        List<Style> endStyles = new ArrayList<>();
+        int groups = inner.branchCount();
+        for (int k = 0; k < groups; k++) {
+            int[] open = inner.openLines() == null ? null : inner.openLines()[k];
+            int[] labelLines = open != null ? open : new int[]{inner.tagLines()[k]};
+            for (int j = 0; j < labelLines.length && !(match && j > 0); j++) {
+                if (labelLines[j] <= topLine) {
+                    continue;
+                }
+                Branch s = innerStates == null ? Branch.DEFAULT : innerStates[k];
+                if (!match && open != null && detail != null && detail.k() == k) {
+                    s = detail.opens()[j];
+                }
+                ends.add(new int[]{k, labelLines[j]});
+                endStyles.add(style(s));
+            }
+        }
+        if (closeLine > topLine) {
+            ends.add(new int[]{-1, closeLine});
+            endStyles.add(outerStyle);
+        }
+        int m = ends.size();
+
+        float bx = layout.tagX(editor, startLine);
+        for (int[] e : ends) {
+            bx = Math.min(bx, layout.tagX(editor, e[1]));
+        }
+        if (parentRadius > 0) {
+            limit = Math.max(limit, bx - parentRadius);
+        }
+        float yS = lineY(editor, startLine);
+        float yT = lineY(editor, topLine);
+        float[] yE = new float[m];
+        Outline[] shapes = new Outline[m];
+        for (int i = 0; i < m; i++) {
+            yE[i] = lineY(editor, ends.get(i)[1]);
+            shapes[i] = outline(bx, yT, yE[i], limit);
+        }
+
+        // the neutral parts, one path
+        Path2D neutral = new Path2D.Float();
+        for (int i = 0; i < m; i++) {
+            boolean outer = ends.get(i)[0] < 0;
+            neutral.moveTo(startX(shapes[i]), yT);
+            appendRange(neutral, shapes[i].pieces(), yT, outer ? yE[i] : splitY(shapes[i]));
+            if (outer) {
+                neutral.lineTo(layout.tagX(editor, closeLine), yE[i]);
+            }
+        }
+        if (m > 0) {
+            neutral.moveTo(bx, yS);
+            neutral.lineTo(layout.tagX(editor, startLine), yS);
+            curves.add(new Curve(neutral, outerStyle, yS, yE[m - 1], Line.PLAIN));
+        }
+
+        // the conditional turns, by state: excluded / unreachable first, active / inferred last (on top)
+        Integer[] order = new Integer[m];
+        for (int i = 0; i < m; i++) {
+            order[i] = i;
+        }
+        Arrays.sort(order, Comparator.comparingInt(i -> rank(endStyles.get(i))));
+        for (int i : order) {
+            if (ends.get(i)[0] < 0) {
+                continue;
+            }
+            Outline sh = shapes[i];
+            float split = splitY(sh);
+            Path2D path = new Path2D.Float();
+            appendRange(path, sh.pieces(), split, yE[i]);
+            if (path.getCurrentPoint() == null) {
+                path.moveTo(endX(sh), yE[i]);
+            }
+            path.lineTo(layout.tagX(editor, ends.get(i)[1]), yE[i]);
+            // where a longer arc's vertical line goes on below this turn's start, the turn first runs on top of it
+            float trunk = Float.NaN;
+            for (Piece p : sh.pieces()) {
+                if (p.vertical() && p.b() > p.a()) {
+                    for (int i2 = 0; i2 < m; i2++) {
+                        if (i2 != i && yE[i2] > yE[i] && Math.abs(shapes[i2].left() - p.x()) < 0.5f) {
+                            trunk = p.x();
+                        }
+                    }
+                }
+            }
+            curves.add(new Curve(path, endStyles.get(i), split, yE[i], Line.GROW, outerStyle, trunk));
+        }
+
+        float all = bx;
+        float radius = 0;
+        float[] lefts = new float[m];
+        float[] rads = new float[m];
+        for (int i = 0; i < m; i++) {
+            lefts[i] = shapes[i].left();
+            for (Piece p : shapes[i].pieces()) {
+                if (!p.vertical()) {
+                    rads[i] = Math.max(rads[i], p.r());
+                }
+            }
+            all = Math.min(all, lefts[i]);
+            radius = Math.max(radius, rads[i]);
+        }
+        float[] groupLefts = new float[groups];
+        float[] groupRadii = new float[groups];
+        for (int k = 0; k < groups; k++) {
+            int next = -1;
+            for (int i = 0; i < m && next < 0; i++) {
+                if (ends.get(i)[0] < 0 || ends.get(i)[0] > k) {
+                    next = i;
+                }
+            }
+            groupLefts[k] = next >= 0 ? lefts[next] : all;
+            groupRadii[k] = next >= 0 ? rads[next] : 0;
+        }
+        return new Fan(all, radius, groupLefts, groupRadii);
+    }
+
+    /** Where an arc's neutral part ends and its turn into the case starts: a half circle at its middle, else where its last turn starts. */
+    private static float splitY(Outline sh) {
+        List<Piece> pieces = sh.pieces();
+        Piece last = pieces.get(pieces.size() - 1);
+        if (pieces.size() == 1 && !last.vertical()) {
+            return (last.a() + last.b()) / 2;
+        }
+        return last.vertical() ? last.b() : last.a();
+    }
+
+    /** Drawing order of states: excluded / unreachable below, active / inferred on top. */
+    private static int rank(Style style) {
+        return switch (style) {
+            case EXCLUDED, UNREACHABLE -> 0;
+            case DEFAULT -> 1;
+            case ACTIVE, INFERRED -> 2;
+        };
     }
 
     private static float lineY(Editor editor, int line) {
@@ -2217,6 +2434,10 @@ final class CodeBlockArcsHighlighter {
                 if (color == null) {
                     continue;
                 }
+                if (curve.line() == Line.GROW) {
+                    paintGrowing(editor, g2, curve, color);
+                    continue;
+                }
                 if (curve.line() != Line.DOTS) {
                     boolean active = style == Style.ACTIVE || style == Style.INFERRED;
                     boolean plain = curve.line() == Line.PLAIN;
@@ -2255,6 +2476,66 @@ final class CodeBlockArcsHighlighter {
         } finally {
             g2.dispose();
         }
+    }
+
+    /**
+     * A {@link Line#GROW} curve: along its flattened path, segment by segment, the width grows from the PLAIN line's
+     * to the dots', the opacity from the PLAIN line's to full, and the color from {@code from}'s to the curve's
+     * style's. Where it still runs on a shared PLAIN vertical line ({@code trunkX}), the two strokes would add up
+     * (30% + 30% looks like 51%); there it only adds the opacity that is missing.
+     */
+    private static void paintGrowing(Editor editor, Graphics2D g2, Curve curve, Color c1) {
+        Style from = curve.from() == null ? Style.DEFAULT : curve.from();
+        Color c0 = editor.getColorsScheme().getColor(from.key);
+        if (c0 == null) {
+            c0 = c1;
+        }
+        float w0 = JBUIScale.scale(PLAIN_LINE);
+        boolean active1 = curve.style() == Style.ACTIVE || curve.style() == Style.INFERRED;
+        float w1 = JBUIScale.scale(active1 ? DOT_ACTIVE : DOT);
+        float a0 = from == Style.ACTIVE || from == Style.INFERRED ? PLAIN_ALPHA_ACTIVE : PLAIN_ALPHA;
+        List<float[]> pts = new ArrayList<>();
+        float[] seg = new float[6];
+        for (PathIterator it = curve.path().getPathIterator(null, 0.05); !it.isDone(); it.next()) {
+            int type = it.currentSegment(seg);
+            if (type == PathIterator.SEG_MOVETO || type == PathIterator.SEG_LINETO) {
+                pts.add(new float[]{seg[0], seg[1]});
+            }
+        }
+        float total = 0;
+        float[] len = new float[pts.size()];
+        for (int k = 1; k < pts.size(); k++) {
+            total += (float) Math.hypot(pts.get(k)[0] - pts.get(k - 1)[0], pts.get(k)[1] - pts.get(k - 1)[1]);
+            len[k] = total;
+        }
+        if (total <= 0) {
+            return;
+        }
+        for (int k = 1; k < pts.size(); k++) {
+            float[] p = pts.get(k - 1);
+            float[] q = pts.get(k);
+            float t = (len[k - 1] + len[k]) / 2 / total;
+            float w = w0 + (w1 - w0) * t;
+            float alpha = a0 + (1 - a0) * t;
+            if (!Float.isNaN(curve.trunkX())) {
+                float d = Math.abs((p[0] + q[0]) / 2 - curve.trunkX());
+                float f = Math.max(0, Math.min(1, 1 - d / ((w + w0) / 2))); // how much of the vertical line it covers
+                float missing = Math.max(0, 1 - (1 - alpha) / (1 - a0)); // over a0, what gives alpha in total
+                alpha = alpha + (missing - alpha) * f;
+            }
+            g2.setColor(mix(c0, c1, t, alpha));
+            g2.setStroke(new BasicStroke(w, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND));
+            g2.draw(new java.awt.geom.Line2D.Float(p[0], p[1], q[0], q[1]));
+        }
+    }
+
+    /** {@code c0} mixed with {@code c1} by {@code t}, at the given opacity. */
+    private static Color mix(Color c0, Color c1, float t, float alpha) {
+        int r = Math.round(c0.getRed() + (c1.getRed() - c0.getRed()) * t);
+        int g = Math.round(c0.getGreen() + (c1.getGreen() - c0.getGreen()) * t);
+        int b = Math.round(c0.getBlue() + (c1.getBlue() - c0.getBlue()) * t);
+        float a = (c0.getAlpha() + (c1.getAlpha() - c0.getAlpha()) * t) / 255f;
+        return new Color(r, g, b, Math.max(0, Math.min(255, Math.round(255 * a * alpha))));
     }
 
     /**

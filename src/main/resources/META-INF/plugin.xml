@@ -64,6 +64,13 @@
       <li>Draw function and method arcs as a row of small triangles like a shark's teeth on the outside, instead of
           a line. In sharp curves they get shorter and narrower. They can be added to classes too (pointing inward),
           or switched off in Settings | Editor | Code Block Arcs.</li>
+      <li>Draw a <code>switch</code> / <code>match</code> as one arc per case (PHP, JavaScript and TypeScript): from
+          the <code>switch</code> / <code>match</code> line to every <code>case</code> (match: every arm), so it is
+          easy to see which cases fall through into the same code. Each arc ends in a line that grows thicker and
+          takes the case's color. The previous drawing, one arc per case group, can be chosen in Settings | Editor |
+          Code Block Arcs.</li>
+      <li>With one arc per case group: give a group with several cases a rounder curve, so the arcs of its cases
+          flow into it smoothly.</li>
     </ul>
     <p>0.2.0</p>
     <ul>

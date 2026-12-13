@@ -34,6 +34,8 @@ public final class CodeBlockArcsConfigurable implements Configurable {
     private JBRadioButton scrollStay;
     private JBRadioButton scrollFit;
     private JBCheckBox headArcs;
+    private JBRadioButton switchCases;
+    private JBRadioButton switchGroups;
     private JBRadioButton casesSeparate;
     private JBRadioButton casesJoined;
     /** In the order of {@link #ATTRIBUTE_VALUES}. */
@@ -111,19 +113,26 @@ public final class CodeBlockArcsConfigurable implements Configurable {
                             + "doc comments keep the regular background. Color: Color Scheme | Code Block Arcs.");
             classNoBackground = radio(form, "No background", "Only the class arc.");
             group(classBackground, classNoBackground);
+
+            section(form, "Switch and Match");
+            switchCases = radio(form, "One arc per case",
+                    "An arc from the switch / match line to every case (match: every arm). Cases that fall "
+                            + "through into each other share the code below them.");
+            switchGroups = radio(form, "One arc per case group",
+                    "An arc from the first case of each group of cases to its break / return (match: one per arm).");
+            group(switchCases, switchGroups);
+            form.addVerticalGap(JBUI.scale(8)).addComponent(new JBLabel("With one arc per case group:"));
+            casesSeparate = radio(form, "Each case group on its own",
+                    "Every case group or match arm gets its own arc, not connected to the ones before and after it.");
+            casesJoined = radio(form, "Connected, like if / else",
+                    "Where one case group ends and the next starts on another line (break; / case), a small arc "
+                            + "connects the two, like } and else on separate lines.");
+            group(casesSeparate, casesJoined);
         }
 
         if (languages.containsKey("php")) {
             section(form, "PHP");
-            form.addComponent(new JBLabel("Switch cases and match arms:"));
-            casesSeparate = radio(form, "Each case on its own",
-                    "Every case group or match arm gets its own arc, not connected to the ones before and after it.");
-            casesJoined = radio(form, "Connected, like if / else",
-                    "Where one case ends and the next starts on another line (break; / case), a small arc connects "
-                            + "the two, like } and else on separate lines.");
-            group(casesSeparate, casesJoined);
-
-            form.addVerticalGap(JBUI.scale(8)).addComponent(new JBLabel("Attributes #[...] on the lines above functions and classes:"));
+            form.addComponent(new JBLabel("Attributes #[...] on the lines above functions and classes:"));
             attributes = new JBRadioButton[]{
                     radio(form, "Own arc, connected to the declaration's arc",
                             "The attribute lines get an arc of their own, joined to the function's or class's arc "
@@ -222,8 +231,11 @@ public final class CodeBlockArcsConfigurable implements Configurable {
         if (teeth != null && !selected(teeth, TEETH_VALUES).equals(settings.getTeeth())) {
             return true;
         }
-        if (attributes != null && (casesJoined.isSelected() != settings.isCaseJoints()
-                || !selectedAttributes().equals(settings.getAttributes()))) {
+        if (switchCases != null && (switchGroups.isSelected() != CodeBlockArcsSettings.SWITCH_GROUPS.equals(settings.getSwitchArcs())
+                || casesJoined.isSelected() != settings.isCaseJoints())) {
+            return true;
+        }
+        if (attributes != null && !selectedAttributes().equals(settings.getAttributes())) {
             return true;
         }
         for (Map.Entry<String, JBCheckBox> e : languages.entrySet()) {
@@ -252,8 +264,11 @@ public final class CodeBlockArcsConfigurable implements Configurable {
         if (teeth != null) {
             settings.setTeeth(selected(teeth, TEETH_VALUES));
         }
-        if (attributes != null) {
+        if (switchCases != null) {
+            settings.setSwitchArcs(switchGroups.isSelected() ? CodeBlockArcsSettings.SWITCH_GROUPS : CodeBlockArcsSettings.SWITCH_CASES);
             settings.setCaseJoints(casesJoined.isSelected());
+        }
+        if (attributes != null) {
             settings.setAttributes(selectedAttributes());
         }
         languages.forEach((id, box) -> settings.setEnabled(id, box.isSelected()));
@@ -278,8 +293,11 @@ public final class CodeBlockArcsConfigurable implements Configurable {
         if (teeth != null) {
             teeth[java.util.Arrays.asList(TEETH_VALUES).indexOf(settings.getTeeth())].setSelected(true);
         }
-        if (attributes != null) {
+        if (switchCases != null) {
+            (CodeBlockArcsSettings.SWITCH_GROUPS.equals(settings.getSwitchArcs()) ? switchGroups : switchCases).setSelected(true);
             (settings.isCaseJoints() ? casesJoined : casesSeparate).setSelected(true);
+        }
+        if (attributes != null) {
             attributes[java.util.Arrays.asList(ATTRIBUTE_VALUES).indexOf(settings.getAttributes())].setSelected(true);
         }
         languages.forEach((id, box) -> box.setSelected(settings.isEnabled(id)));
@@ -294,6 +312,8 @@ public final class CodeBlockArcsConfigurable implements Configurable {
         headArcs = null;
         glow = null;
         teeth = null;
+        switchCases = null;
+        switchGroups = null;
         casesSeparate = null;
         casesJoined = null;
         attributes = null;

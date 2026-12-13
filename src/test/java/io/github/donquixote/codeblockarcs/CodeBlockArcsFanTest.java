@@ -1,0 +1,207 @@
+package io.github.donquixote.codeblockarcs;
+
+import com.intellij.psi.PsiFile;
+import com.intellij.testFramework.fixtures.BasePlatformTestCase;
+import io.github.donquixote.codeblockarcs.javascript.JsArcsLanguage;
+import io.github.donquixote.codeblockarcs.php.PhpArcsLanguage;
+
+import java.util.List;
+
+/**
+ * Switch / match drawn as one arc per case / arm (the default, see {@code CodeBlockArcsHighlighter.fan}). Fixtures
+ * from the prototype's sample "Switch and match" (also {@code examples/php/switch-and-match.php}, untracked).
+ */
+public class CodeBlockArcsFanTest extends BasePlatformTestCase {
+
+    @Override
+    protected void setUp() throws Exception {
+        super.setUp();
+        CodeBlockArcsSettings.getInstance().setGlow(CodeBlockArcsSettings.GLOW_NONE);
+        CodeBlockArcsSettings.getInstance().setTeeth(CodeBlockArcsSettings.TEETH_NONE);
+    }
+
+    @Override
+    protected void tearDown() throws Exception {
+        try {
+            CodeBlockArcsSettings.getInstance().setGlow(CodeBlockArcsSettings.GLOW_METHODS); // the defaults
+            CodeBlockArcsSettings.getInstance().setTeeth(CodeBlockArcsSettings.TEETH_FUNCTIONS);
+        } finally {
+            super.tearDown();
+        }
+    }
+
+    static final String SWITCH = """
+            <?php
+            function render_status($status, $user) {
+              switch ($status) {
+                case 'draft':
+                  $label = 'Draft';
+                  break;
+
+                case 'review':
+                  // A long case that falls through into the next one.
+                  notify_editor($user);
+                  log_review($status, $user);
+                  $reviewed = TRUE;
+                  // falls through
+                case 'pending':
+                  <pending>$label = 'Waiting';
+                  break;
+
+                case 'published':
+                  if (!$user) {
+                    return NULL;
+                  }
+                  <published>notify($user);
+                  // falls through
+                <archived>case 'archived':
+                  if ($user->isAdmin()) {
+                    $label = 'Visible';
+                  }
+                  else {
+                    $label = 'Hidden';
+                  }
+                  break;
+
+                default:
+                  $label = 'Unknown';
+              }
+            }
+            """;
+
+    /** The caret markers in {@link #SWITCH}. */
+    static final List<String> CARETS = List.of("pending", "published", "archived");
+
+    static final String MATCH = """
+            <?php
+            function f($status) {
+              $color = match ($status) {
+                'draft' => 'grey',
+                'review',
+                'pending' => <pending>'yellow',
+                'published' => 'green',
+                default => 'red',
+              };
+            }
+            """;
+
+    static final String JS = """
+            function f(status) {
+              switch (status) {
+                case 'draft':
+                  label = 'Draft';
+                  break;
+                case 'review':
+                case 'pending':
+                  <pending>label = 'Waiting';
+                  break;
+              }
+            }
+            """;
+
+    public void testSwitchCaretAfterAFallThrough() {
+        // caret in the content after 'pending', which 'review' falls through into: both blue (unknown which case
+        // matched), the other cases red, the blocks in their groups grey (unreachable). One neutral (PLAIN) path for
+        // the start, the top turns and the vertical line, and the outer arc to "}" (line 34); one growing turn per
+        // case line (from the middle of a half circle, or where the last quarter starts), excluded drawn first
+        assertEquals("""
+                SCOPE ACTIVE 1.50-35.50
+                PLAIN ACTIVE 2.50-34.50
+                GROW EXCLUDED 3.00-3.50
+                GROW EXCLUDED 16.91-17.50
+                GROW EXCLUDED 22.91-23.50
+                GROW EXCLUDED 31.91-32.50
+                GROW DEFAULT 6.91-7.50
+                GROW DEFAULT 12.91-13.50
+                DOTS UNREACHABLE 18.50-20.50
+                DOTS UNREACHABLE 24.50-26.50
+                DOTS UNREACHABLE 27.50-29.50
+                DOTS UNREACHABLE 26.50-27.50""", curves(SWITCH, "pending"));
+    }
+
+    public void testSwitchCaretInAGroupsFirstCase() {
+        // caret in the content of 'published', the first case of its group: green (the only way in); 'archived',
+        // which it falls through into, red (the switch can't enter there to get here)
+        assertEquals("""
+                SCOPE ACTIVE 1.50-35.50
+                PLAIN ACTIVE 2.50-34.50
+                GROW EXCLUDED 3.00-3.50
+                GROW EXCLUDED 6.91-7.50
+                GROW EXCLUDED 12.91-13.50
+                GROW EXCLUDED 22.91-23.50
+                GROW EXCLUDED 31.91-32.50
+                GROW ACTIVE 16.91-17.50
+                DOTS DEFAULT 18.50-20.50
+                DOTS DEFAULT 24.50-26.50
+                DOTS DEFAULT 27.50-29.50
+                DOTS DEFAULT 26.50-27.50""", curves(SWITCH, "published"));
+    }
+
+    public void testSwitchCaretOnALabel() {
+        // caret on "case 'archived':": the switch entered there, so 'archived' green, 'published' red
+        assertEquals("""
+                SCOPE ACTIVE 1.50-35.50
+                PLAIN ACTIVE 2.50-34.50
+                GROW EXCLUDED 3.00-3.50
+                GROW EXCLUDED 6.91-7.50
+                GROW EXCLUDED 12.91-13.50
+                GROW EXCLUDED 16.91-17.50
+                GROW EXCLUDED 31.91-32.50
+                GROW ACTIVE 22.91-23.50
+                DOTS DEFAULT 18.50-20.50
+                DOTS DEFAULT 24.50-26.50
+                DOTS DEFAULT 27.50-29.50
+                DOTS DEFAULT 26.50-27.50""", curves(SWITCH, "archived"));
+    }
+
+    public void testMatchOneArcPerArm() {
+        // one arc per arm, to its first value ('review', line 4); the caret's arm green, the others red
+        assertEquals("""
+                SCOPE ACTIVE 1.50-9.50
+                PLAIN ACTIVE 2.50-8.50
+                GROW EXCLUDED 3.00-3.50
+                GROW EXCLUDED 5.91-6.50
+                GROW EXCLUDED 6.91-7.50
+                GROW ACTIVE 3.91-4.50""", curves(MATCH, "pending"));
+    }
+
+    public void testJavaScriptSwitch() {
+        assertEquals("""
+                SCOPE ACTIVE 0.50-10.50
+                PLAIN ACTIVE 1.50-9.50
+                GROW EXCLUDED 2.00-2.50
+                GROW DEFAULT 4.91-5.50
+                GROW DEFAULT 5.91-6.50""", curves(JS, "pending", "test.js"));
+    }
+
+    public void testOneArcPerCaseGroupSetting() {
+        // the other drawing: the inner block's arcs (dots), no growing lines
+        CodeBlockArcsSettings.getInstance().setSwitchArcs(CodeBlockArcsSettings.SWITCH_GROUPS);
+        try {
+            String curves = curves(SWITCH, "pending");
+            assertFalse(curves, curves.contains("GROW"));
+            assertTrue(curves, curves.contains("DOTS ACTIVE"));
+        } finally {
+            CodeBlockArcsSettings.getInstance().setSwitchArcs(CodeBlockArcsSettings.SWITCH_CASES);
+        }
+    }
+
+    /** Per curve: "LINE STYLE top-bottom" (in lines, 0 = first line), with the caret at {@code <caret>}. */
+    private String curves(String php, String caret) {
+        return curves(php, caret, "test.php");
+    }
+
+    private String curves(String code, String caret, String fileName) {
+        String text = code.replace("<" + caret + ">", "@CARET@").replaceAll("<\\w+>", "").replace("@CARET@", "<caret>");
+        PsiFile file = myFixture.configureByText(fileName, text);
+        ArcsLanguage language = fileName.endsWith(".js") ? new JsArcsLanguage() : new PhpArcsLanguage();
+        int offset = myFixture.getCaretOffset();
+        String[] curves = CodeBlockArcsHighlighter.describeCurves(language, language.root(file), myFixture.getEditor(), offset).split("\n");
+        List<String> lines = CodeBlockArcsHighlighter.describeCurveLines(language, language.root(file), myFixture.getEditor(), offset);
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < curves.length; i++) {
+            out.append(lines.get(i)).append(' ').append(curves[i]).append('\n');
+        }
+        return out.toString().strip();
+    }
+}

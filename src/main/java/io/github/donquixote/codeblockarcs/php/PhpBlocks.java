@@ -469,7 +469,7 @@ final class PhpBlocks {
         List<TextRange> outerTags = List.of(new TextRange(start(keyword), end(opener)), endTag);
         out.add(new ArcsBlock(union(s.getTextRange(), outerTags), Kind.OTHER, outerTags,
                 new int[]{keyword.getTextRange().getStartOffset(), anchorOf(s, endTag)}, null, null, null, null, highlights)
-                .asNonConditional());
+                .asNonConditional().withCases(ArcsBlock.Cases.SWITCH));
         if (!tags.isEmpty()) {
             PhpCase lastCase = cases.get(cases.size() - 1);
             PsiElement lastStatement = open ? lastStatement(lastCase) : previousEnd;
@@ -544,7 +544,7 @@ final class PhpBlocks {
         List<TextRange> outerTags = List.of(new TextRange(start(keyword), end(open)), close.getTextRange());
         out.add(new ArcsBlock(union(m.getTextRange(), outerTags), Kind.OTHER, outerTags,
                 new int[]{keyword.getTextRange().getStartOffset(), close.getTextRange().getStartOffset()},
-                null, null, null, null, highlights).asNonConditional());
+                null, null, null, null, highlights).asNonConditional().withCases(ArcsBlock.Cases.MATCH));
         if (previousArm != null) {
             int lastEnd = previousArm.getTextRange().getEndOffset();
             TextRange end = previousComma != null ? previousComma.getTextRange() : new TextRange(lastEnd, lastEnd);
