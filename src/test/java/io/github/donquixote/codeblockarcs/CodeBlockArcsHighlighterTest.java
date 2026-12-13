@@ -817,14 +817,33 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                   <caret>foo();
                 } else {
                   foreach ($x as $y) {
-                    bar();
+                    if ($y) {
+                      bar();
+                    }
                   }
                 }
                 """, """
                 2: ACTIVE EXCLUDED
-                5: EXCLUDED
+                5: UNREACHABLE
+                6: UNREACHABLE
                 matched:
                 conditions:""");
+    }
+
+    public void testUnreachableCurvesAreGrey() {
+        assertCurves("""
+                <?php
+                if ($a) {
+                  <caret>foo();
+                } else {
+                  foreach ($x as $y) {
+                    bar();
+                  }
+                }
+                """, """
+                ACTIVE 1.50-3.50
+                EXCLUDED 3.50-7.50
+                UNREACHABLE 4.50-6.50""");
     }
 
     public void testMatchedOnElseLine() {

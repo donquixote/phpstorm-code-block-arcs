@@ -63,8 +63,13 @@ The same visualization as Twig Arcs, for other languages, starting with PHP:
 2. **Greyed text**: content of excluded branches gets `EXCLUDED_TEXT` (falls back to `NOT_USED_ELEMENT_ATTRIBUTES`).
    Blocks inside an excluded branch are unreachable: their arcs are grey (the greyed text's color), not red (user
    decision 2026-12-12; red means "the alternative to what runs here", and a nested block is no alternative, just
-   unreachable; low opacity was tried as well). Only in the prototype so far (state `'unr'`); the plugin still draws
-   them all red (origin: Twig Arcs' inference commit `3b15fcc`, never a user decision).
+   unreachable; low opacity was tried as well). Engine: state `UNREACHABLE` (prototype: `'unr'`), color key
+   `UNREACHABLE` "Blocks inside excluded branches (unreachable)" (user decision: an own key), default the greys of
+   "Unused symbol" (`#808080` / `#6f737a`; a color key can't inherit from a text style). The greyed text keeps
+   `EXCLUDED_TEXT` → "Unused symbol": that is also what the debugger uses for code it predicts to be unreachable
+   (`DfaAssistBase`, PHP debugger setting "Gray out blocks of code that are predicted to be unreachable"), so no
+   new text style (user question 2026-12-13). Before: all red (Twig Arcs' inference commit `3b15fcc`, never a user
+   decision).
    **try/catch/finally** (user decisions): caret in `try`: catches blue (default). Caret in a
    `catch`: that catch *and the try* are green, other catches **red** (excluded, content greyed; user decision
    2026-12-12; `ArcsBlock.alternatives` marks the catches). Caret in `finally`: the try green too (the user

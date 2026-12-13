@@ -217,9 +217,18 @@ final class CodeBlockArcsHighlighter {
 
     /**
      * State of one branch. ACTIVE: the caret's branch, or certainly taken. EXCLUDED: cannot run together with the
-     * caret's line. INFERRED: taken if reached, decided by a block with the same condition.
+     * caret's line. INFERRED: taken if reached, decided by a block with the same condition. UNREACHABLE: inside an
+     * excluded branch (drawn grey, not red: it is no alternative to the caret's branch, it just can't run; user
+     * decision 2026-12-12).
      */
-    private enum Branch { DEFAULT, ACTIVE, EXCLUDED, INFERRED }
+    private enum Branch {
+        DEFAULT, ACTIVE, EXCLUDED, INFERRED, UNREACHABLE;
+
+        /** Can't run together with the caret's line: excluded or unreachable. */
+        boolean ruledOut() {
+            return this == EXCLUDED || this == UNREACHABLE;
+        }
+    }
 
     /**
      * Where connectors end (content coordinates): per line, {@code TAG_GAP} before its first character. Depends on the
@@ -260,7 +269,9 @@ final class CodeBlockArcsHighlighter {
         ACTIVE(CodeBlockArcsColors.ACTIVE, DOT_ACTIVE, DOT_GAP_ACTIVE, false),
         EXCLUDED(CodeBlockArcsColors.OPPOSITE, DOT, DOT_GAP, false),
         /** Taken if reached: every other dot in the DEFAULT color and size (taken, but maybe never reached). */
-        INFERRED(CodeBlockArcsColors.INFERRED, DOT_ACTIVE, DOT_GAP_ACTIVE, true);
+        INFERRED(CodeBlockArcsColors.INFERRED, DOT_ACTIVE, DOT_GAP_ACTIVE, true),
+        /** Inside an excluded branch. */
+        UNREACHABLE(CodeBlockArcsColors.UNREACHABLE, DOT, DOT_GAP, false);
 
         final ColorKey key;
         final float dot;
@@ -478,7 +489,7 @@ final class CodeBlockArcsHighlighter {
      * reached) and the rest EXCLUDED, known false = EXCLUDED, unknown = stop. EXCLUDED stays valid under an undecided
      * parent; INFERRED only means "taken if the code gets there". Facts only apply within the same scope (nearest
      * enclosing loop / function) and not across an assignment of a variable in the condition. Blocks inside an
-     * EXCLUDED branch are unreachable: all EXCLUDED. Finally, INFERRED becomes ACTIVE (certainly taken) where the
+     * EXCLUDED (or UNREACHABLE) branch are unreachable: all UNREACHABLE. Finally, INFERRED becomes ACTIVE (certainly taken) where the
      * block always runs together with the caret's line, see {@link #certainlyReached}. The blocks around the
      * caret's function get no states, see {@link #aroundFunction}.
      */
@@ -576,16 +587,17 @@ final class CodeBlockArcsHighlighter {
             }
         }
 
-        // Unreachable: inside an EXCLUDED branch of the parent (pre-order: parents are final before children).
+        // Unreachable: inside an EXCLUDED or UNREACHABLE branch of the parent (pre-order: parents are final before
+        // children).
         for (Block b : blocks) {
             if (b.parent() < 0) {
                 continue;
             }
             Block p = blocks.get(b.parent());
             Branch[] ps = states.get(p);
-            if (ps != null && ps[p.branchAt(b.range().getStartOffset())] == Branch.EXCLUDED) {
+            if (ps != null && ps[p.branchAt(b.range().getStartOffset())].ruledOut()) {
                 Branch[] st = new Branch[b.branchCount()];
-                Arrays.fill(st, Branch.EXCLUDED);
+                Arrays.fill(st, Branch.UNREACHABLE);
                 states.put(b, st);
             }
         }
@@ -624,7 +636,7 @@ final class CodeBlockArcsHighlighter {
                 states.put(b, st);
             }
             for (int i = 0; i < st.length; i++) {
-                if (always[i] && st[i] != Branch.EXCLUDED) {
+                if (always[i] && !st[i].ruledOut()) {
                     st[i] = Branch.ACTIVE;
                 }
             }
@@ -1090,8 +1102,8 @@ final class CodeBlockArcsHighlighter {
             if (block.parent() >= 0) {
                 Block p = blocks.get(block.parent());
                 Branch[] ps = result.states().get(p);
-                if (ps != null && ps[p.branchAt(block.range().getStartOffset())] == Branch.EXCLUDED) {
-                    continue;
+                if (ps != null && ps[p.branchAt(block.range().getStartOffset())].ruledOut()) {
+                    continue; // already greyed with the parent's branch
                 }
             }
             Branch[] st = e.getValue();
@@ -1753,6 +1765,7 @@ final class CodeBlockArcsHighlighter {
             case ACTIVE -> Style.ACTIVE;
             case EXCLUDED -> Style.EXCLUDED;
             case INFERRED -> Style.INFERRED;
+            case UNREACHABLE -> Style.UNREACHABLE;
         };
     }
 
@@ -1762,6 +1775,7 @@ final class CodeBlockArcsHighlighter {
             return Style.DEFAULT;
         }
         boolean allExcluded = true;
+        boolean allUnreachable = true;
         for (Branch b : st) {
             if (b == Branch.ACTIVE) {
                 return Style.ACTIVE;
@@ -1770,8 +1784,9 @@ final class CodeBlockArcsHighlighter {
                 return Style.INFERRED;
             }
             allExcluded &= b == Branch.EXCLUDED;
+            allUnreachable &= b == Branch.UNREACHABLE;
         }
-        return allExcluded ? Style.EXCLUDED : Style.DEFAULT;
+        return allExcluded ? Style.EXCLUDED : allUnreachable ? Style.UNREACHABLE : Style.DEFAULT;
     }
 
     // ---------------------------------------------------------------- painting

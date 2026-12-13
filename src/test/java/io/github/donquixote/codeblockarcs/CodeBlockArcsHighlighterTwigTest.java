@@ -119,7 +119,7 @@ public class CodeBlockArcsHighlighterTwigTest extends BasePlatformTestCase {
                 {% endif %}
                 """, """
                 1: ACTIVE EXCLUDED
-                4: EXCLUDED
+                4: UNREACHABLE
                 matched:
                 conditions:""");
     }

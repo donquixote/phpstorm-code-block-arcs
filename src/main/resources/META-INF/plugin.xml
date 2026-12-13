@@ -50,6 +50,9 @@
       <li>Show only the function around the caret as active, not the function or class it is in. The blocks around
           it (an enclosing function or class, an <code>if</code> around a closure) now look as if the caret were
           outside them.</li>
+      <li>Draw the arcs of blocks inside an excluded branch in grey instead of red: they can't run at all, they are
+          no alternative to the caret's branch. The grey has its own entry in Settings | Editor | Color Scheme |
+          Code Block Arcs.</li>
     </ul>
     <p>0.2.0</p>
     <ul>

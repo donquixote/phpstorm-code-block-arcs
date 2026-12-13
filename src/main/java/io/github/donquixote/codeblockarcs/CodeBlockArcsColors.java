@@ -30,6 +30,14 @@ public final class CodeBlockArcsColors {
     public static final ColorKey OPPOSITE = ColorKey.createColorKey("CODE_BLOCK_ARCS_EXCLUDED_BRANCH",
             new JBColor(new Color(0xE5484D), new Color(0xF06A6A)));
 
+    /**
+     * Curves of blocks inside an excluded branch (they can't run at all; no alternative to the caret's branch, so not
+     * red). Defaults to the grey of the "unused symbol" style that greys their text (and the debugger's
+     * predicted-unreachable code); a color key can't inherit from a text style, so these are fixed defaults.
+     */
+    public static final ColorKey UNREACHABLE = ColorKey.createColorKey("CODE_BLOCK_ARCS_UNREACHABLE_BLOCK",
+            new JBColor(new Color(0x808080), new Color(0x6F737A)));
+
     /** Text in excluded branches. Defaults to the "unused code" style (greyed out). */
     public static final TextAttributesKey EXCLUDED_TEXT =
             TextAttributesKey.createTextAttributesKey("CODE_BLOCK_ARCS_EXCLUDED_TEXT", CodeInsightColors.NOT_USED_ELEMENT_ATTRIBUTES);
