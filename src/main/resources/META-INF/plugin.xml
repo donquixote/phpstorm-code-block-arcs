@@ -47,9 +47,9 @@
           switch it off in Settings | Editor | Code Block Arcs.</li>
       <li>With the caret in a <code>catch</code>, show the other catches of the same <code>try</code> as excluded
           (red arcs, greyed content): they did not run.</li>
-      <li>Show only the function around the caret as active, not the function or class it is in. The blocks around
-          it (an enclosing function or class, an <code>if</code> around a closure) now look as if the caret were
-          outside them.</li>
+      <li>Show only the function around the caret as active (and the class of a method), not the blocks further
+          out: an enclosing function, an <code>if</code> around a closure, or the method around a closure now look
+          as if the caret were outside them.</li>
       <li>Draw the arcs of blocks inside an excluded branch in grey instead of red: they can't run at all, they are
           no alternative to the caret's branch. The grey has its own entry in Settings | Editor | Color Scheme |
           Code Block Arcs.</li>

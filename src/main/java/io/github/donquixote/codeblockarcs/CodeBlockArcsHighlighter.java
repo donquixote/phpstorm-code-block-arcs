@@ -454,7 +454,7 @@ final class CodeBlockArcsHighlighter {
     /**
      * The blocks around the innermost function / method / closure / class (SCOPE block) that holds the caret: they
      * get no states (user decision 2026-12-12: only the current function is active, not the function or class it is
-     * in, nor an {@code if} around a closure). As if the caret were outside them: no active branch, nothing excluded,
+     * in, nor an {@code if} around a closure). Except the class of a method (user decision 2026-12-13). As if the caret were outside them: no active branch, nothing excluded,
      * no facts, no part states.
      */
     private static Set<Block> aroundFunction(Model model, int offset) {
@@ -468,6 +468,11 @@ final class CodeBlockArcsHighlighter {
         Set<Block> out = Collections.newSetFromMap(new IdentityHashMap<>());
         for (int p = home == null ? -1 : home.parent(); p >= 0; p = blocks.get(p).parent()) {
             out.add(blocks.get(p));
+        }
+        // except (user decision 2026-12-13): the class of a method is active with it (only that class, nothing
+        // around it)
+        if (home != null && !home.classLike() && home.parent() >= 0 && blocks.get(home.parent()).classLike()) {
+            out.remove(blocks.get(home.parent()));
         }
         return out;
     }

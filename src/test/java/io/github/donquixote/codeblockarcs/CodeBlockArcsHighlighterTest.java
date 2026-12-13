@@ -390,7 +390,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 }
                 class B {}
                 """, """
-                2: -
+                2: ACTIVE
                 3: -
                 7: ACTIVE
                 matched:
@@ -426,6 +426,29 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 4: ACTIVE
                 5: ACTIVE EXCLUDED
                 16: -
+                matched:
+                conditions:""");
+    }
+
+    public void testMethodActivatesItsClassButNothingAroundIt() {
+        // user decision: the class of the caret's method is active too, but not the function around the class
+        assertStates("""
+                <?php
+                function make() {
+                  if ($a) {
+                    class A {
+                      public function foo() {
+                        <caret>bar();
+                      }
+                    }
+                  }
+                }
+                class B {}
+                """, """
+                2: -
+                3: -
+                4: ACTIVE
+                5: ACTIVE
                 matched:
                 conditions:""");
     }

@@ -2120,6 +2120,8 @@ function render() {
   for (const b of blocks) if ((b.kind === 'scope' || b.kind === 'class') && holds(b, caret)) home = b; // pre-order: last = innermost
   const outside = new Set();
   for (let p = home && home.parent; p; p = p.parent) outside.add(p);
+  // except (user decision 2026-12-13): the class of a method is active with it (only that class, nothing around it)
+  if (home && home.kind === 'scope' && home.parent && home.parent.kind === 'class') outside.delete(home.parent);
   for (const b of blocks) {
     if (!holds(b, caret)) continue;
     if (outside.has(b)) continue;

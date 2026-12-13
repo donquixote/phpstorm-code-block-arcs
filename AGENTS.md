@@ -60,7 +60,9 @@ The same visualization as Twig Arcs, for other languages, starting with PHP:
    to the innermost function / method / closure / class around the caret get states (engine: `aroundFunction`;
    prototype: `home` in its state code); blocks around it (the enclosing function or class, an `if` around a closure) behave as if the caret
    were outside them: no green branch, nothing red or greyed, no inference facts. So only the current function is
-   green, not the function or class it is in.
+   green, not the function or class it is in. **Except the class of a method** (user decision 2026-12-13): with the
+   caret in a method, its class is active too (its direct parent; nothing around that class, and not with the caret
+   in a closure inside the method).
 2. **Greyed text**: content of excluded branches gets `EXCLUDED_TEXT` (falls back to `NOT_USED_ELEMENT_ATTRIBUTES`).
    Blocks inside an excluded branch are unreachable: their arcs are grey (the greyed text's color), not red (user
    decision 2026-12-12; red means "the alternative to what runs here", and a nested block is no alternative, just
