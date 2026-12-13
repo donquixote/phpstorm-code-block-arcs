@@ -120,6 +120,16 @@ The same visualization as Twig Arcs, for other languages, starting with PHP:
 
 ## Decisions (from the planning discussion with the user)
 
+- **Tangential joints** (user, 2026-12-13): wherever two arc parts meet (a turn and a vertical line, an opening
+  arc and its group's curve, an inflow and a river, a connector and a turn), they meet tangentially: same point,
+  same direction, no corner. To build a joint, solve for it: a circle that meets a straight line tangentially has
+  its center on the perpendicular at the meeting point; two circles that meet tangentially have their centers on
+  one line through the meeting point (internally tangent: center distance = difference of the radii; externally,
+  e.g. a counter arc: = their sum). If the radii fit nowhere, make them smaller or add a straight piece (e.g. a
+  horizontal connector) rather than accept a corner. The only intentional corners: 90° at the heart (parameter list
+  / condition over several lines, `) {` on one line) and 180° where the arcs of two conditional branches meet on one
+  line (e.g. `} else {`). Check every new shape for this, also in edge cases (short groups, little height, cases
+  right after `switch`, a last value on the closing line).
 - **One multi-language plugin** (not one plugin per language): the painting engine, colors and settings are shared;
   only block detection is per language. Language support is loaded through optional dependencies
   (`<depends optional="true" config-file="codeblockarcs-<lang>.xml">`), so the plugin installs in any IDE that has at
