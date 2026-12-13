@@ -242,6 +242,50 @@ public class CodeBlockArcsFanTest extends BasePlatformTestCase {
                 GROWN ACTIVE 7.50-9.50""", curves(MATCH, "spam"));
     }
 
+    public void testGreyingCasesWhenExcluded() {
+        // default: a case is greyed when it is excluded, the code under it only when no earlier case of its group
+        // falls through into it. Caret in 'published': 'archived' greyed, but not the code under it; the other
+        // groups whole, with their break (it is part of the next group's tag)
+        assertEquals(List.of("case 'draft':", "$label = 'Draft';\n      break;",
+                "case 'review':", """
+                        // A long case that falls through into the next one.
+                              notify_editor($user);
+                              log_review($status, $user);
+                              $reviewed = TRUE;
+                              // falls through""",
+                "case 'pending':", "$label = 'Waiting';\n      break;",
+                "case 'archived':",
+                "default:", "$label = 'Unknown';"), greyed(SWITCH, "published"));
+        // match: a value line greyed with its comma; "=>" only with the result (the whole arm excluded)
+        assertEquals(List.of("'draft'", "=> 'grey',", "'review',", "'pending'", "=> 'yellow',", "'published'",
+                "=> 'green',", "default", "=> 'red',"), greyed(MATCH, "spam"));
+    }
+
+    public void testGreyingOnlyTheCode() {
+        CodeBlockArcsSettings.getInstance().setCaseGrey(CodeBlockArcsSettings.CASE_GREY_NEVER);
+        try {
+            // cases and values never greyed; the code of excluded groups / arms, with its break / comma
+            assertEquals(List.of("$label = 'Draft';\n      break;", """
+                    // A long case that falls through into the next one.
+                          notify_editor($user);
+                          log_review($status, $user);
+                          $reviewed = TRUE;
+                          // falls through""", "$label = 'Waiting';\n      break;", "$label = 'Unknown';"),
+                    greyed(SWITCH, "published"));
+            assertEquals(List.of("'grey',", "'yellow',", "'green',", "'red',"), greyed(MATCH, "spam"));
+        } finally {
+            CodeBlockArcsSettings.getInstance().setCaseGrey(CodeBlockArcsSettings.CASE_GREY_EXCLUDED);
+        }
+    }
+
+    private List<String> greyed(String php, String caret) {
+        String text = php.replace("<" + caret + ">", "@CARET@").replaceAll("<\\w+>", "").replace("@CARET@", "<caret>");
+        PsiFile file = myFixture.configureByText("test.php", text);
+        PhpArcsLanguage language = new PhpArcsLanguage();
+        return CodeBlockArcsHighlighter.describeGreyed(language, language.root(file), myFixture.getEditor().getDocument(),
+                myFixture.getCaretOffset());
+    }
+
     public void testJavaScriptSwitch() {
         assertEquals("""
                 SCOPE ACTIVE 0.50-10.50

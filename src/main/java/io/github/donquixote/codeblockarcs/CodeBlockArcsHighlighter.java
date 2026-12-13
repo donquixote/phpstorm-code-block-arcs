@@ -215,6 +215,7 @@ final class CodeBlockArcsHighlighter {
      * <p>{@code cases}: the outer block of a switch / match (see {@link ArcsBlock#cases()}). {@code fanHead}: null, or
      * for such a block with a head over several lines {line of its {@code )}, line of its {@code {}}: drawn by
      * {@link #fan} (always, not with the setting for heads; the drawing with one arc per case group has no head arc).
+     * {@code labels}, {@code branchEnds}: see {@link ArcsBlock}.
      */
     private record Block(TextRange range, ArcsBlock.Kind kind, int parent, int depth, int scope, List<TextRange> tags,
                          int[] tagLines, boolean @Nullable [] fallsThrough, int @Nullable [] alsoActive,
@@ -226,7 +227,7 @@ final class CodeBlockArcsHighlighter {
                          boolean openStart, boolean openEnd, boolean classLike, int docLine,
                          int @Nullable [] @Nullable [] heads, boolean @Nullable [] alternatives,
                          boolean @Nullable [] nonConditional, ArcsBlock.@Nullable Cases cases,
-                         int @Nullable [] fanHead) {
+                         int @Nullable [] fanHead, @Nullable List<List<TextRange>> labels, int @Nullable [] branchEnds) {
         int branchCount() {
             return tags.size() - 1;
         }
@@ -949,13 +950,140 @@ final class CodeBlockArcsHighlighter {
                     b.alsoActive(), b.alwaysRuns(), b.conditions(), highlights, caretRange, matchAreas, bounds, gaps,
                     endLines, openLines, openEnds, b.caseGroups(), labelAreas, b.openStart(), b.openEnd(), b.classLike(),
                     lead < firstLine && !b.openStart() ? lead : -1, b.cases() != null ? null : heads, b.alternatives(),
-                    b.nonConditional(), b.cases(), b.cases() != null && heads != null ? heads[0] : null));
+                    b.nonConditional(), b.cases(), b.cases() != null && heads != null ? heads[0] : null, b.labels(),
+                    b.branchEnds()));
             open.push(blocks.size() - 1);
             maxDepth = Math.max(maxDepth, depth);
         }
         List<ArcsAssignment> assignments = new ArrayList<>(structure.assignments());
         assignments.sort(Comparator.comparingInt(ArcsAssignment::offset));
         return new Model(stamp, language, blocks, maxDepth, assignments);
+    }
+
+    /**
+     * The text to grey out: the content of excluded branches (not again inside a branch that is already greyed).
+     * Switch case groups / match arms (user decisions 2026-12-14, see {@link #caseText}): per case.
+     */
+    private static List<TextRange> excludedText(Model model, Map<Block, Branch[]> states, Map<Block, Detail> details,
+                                                String caseGrey) {
+        List<Block> blocks = model.blocks();
+        List<TextRange> excluded = new ArrayList<>();
+        for (Map.Entry<Block, Branch[]> e : states.entrySet()) {
+            Block block = e.getKey();
+            if (block.parent() >= 0) {
+                Block p = blocks.get(block.parent());
+                Branch[] ps = states.get(p);
+                if (ps != null && ps[p.branchAt(block.range().getStartOffset())].ruledOut()) {
+                    continue; // already greyed with the parent's branch
+                }
+            }
+            Branch[] st = e.getValue();
+            boolean arms = block.parent() >= 0 && blocks.get(block.parent()).cases() == ArcsBlock.Cases.MATCH;
+            for (int branch = 0; branch < st.length; branch++) {
+                if (block.caseGroups() && block.labels() != null && !block.labels().get(branch).isEmpty()) {
+                    Detail d = details.get(block);
+                    caseText(block, branch, st[branch], d != null && d.k() == branch ? d : null, arms, caseGrey, excluded);
+                } else if (st[branch] == Branch.EXCLUDED) {
+                    excluded.add(block.branchContent(branch));
+                }
+            }
+        }
+        excluded.sort(Comparator.comparingInt(TextRange::getStartOffset));
+        return excluded;
+    }
+
+    /**
+     * Greying in a switch case group / match arm (user decisions 2026-12-14). Per line with case labels (match:
+     * values) j: label j and code j, from label j (the tag for the first) to label j + 1 (the end: the group's content
+     * end, its {@code break;} / {@code return ...;} or the arm's comma, {@link ArcsBlock#branchEnds}). Match: the values
+     * are no code; label j runs on to the next value line, the last one through "=>", and the code is only the result.
+     * {@link CodeBlockArcsSettings#CASE_GREY_NEVER}: when the branch is excluded, only the code. Default
+     * ({@link CodeBlockArcsSettings#CASE_GREY_EXCLUDED}): label j greyed when its own state (the caret's group:
+     * {@link Detail}) is excluded; code j only when labels 0…j all are (else it may run by falling through); match:
+     * "=>" goes with the result, so it stays while any value or the result can be reached.
+     */
+    private static void caseText(Block block, int branch, Branch st, @Nullable Detail d, boolean arms, String caseGrey,
+                                 List<TextRange> out) {
+        // labels grouped by line, as for the opening arcs: per line its first start and last end
+        List<int[]> lines = new ArrayList<>(); // {start, end}
+        int previousLine = -1;
+        for (TextRange label : block.labels().get(branch)) {
+            int line = lineIndex(block, branch, label.getStartOffset());
+            if (!lines.isEmpty() && line == previousLine) {
+                lines.get(lines.size() - 1)[1] = Math.max(lines.get(lines.size() - 1)[1], label.getEndOffset());
+            } else {
+                lines.add(new int[]{label.getStartOffset(), label.getEndOffset()});
+            }
+            previousLine = line;
+        }
+        int n = lines.size();
+        int tagEnd = block.tags().get(branch).getEndOffset();
+        int contentEnd = block.branchEnds() != null ? block.branchEnds()[branch] : block.tags().get(branch + 1).getStartOffset();
+        int[] la = new int[n];
+        int[] lb = new int[n];
+        int[] codeA = new int[n];
+        int[] codeB = new int[n];
+        for (int j = 0; j < n; j++) {
+            la[j] = lines.get(j)[0];
+        }
+        for (int j = 0; j < n; j++) {
+            lb[j] = arms ? (j + 1 < n ? la[j + 1] : tagEnd) : lines.get(j)[1];
+            codeA[j] = j == 0 && !arms ? tagEnd : lb[j];
+            codeB[j] = j + 1 < n ? la[j + 1] : contentEnd;
+        }
+        if (CodeBlockArcsSettings.CASE_GREY_NEVER.equals(caseGrey)) {
+            if (st == Branch.EXCLUDED) {
+                for (int j = 0; j < n; j++) {
+                    addRange(out, codeA[j], codeB[j]);
+                }
+            }
+            return;
+        }
+        boolean all = true;
+        for (int j = 0; j < n; j++) {
+            boolean x = (d != null && d.opens().length == n ? d.opens()[j] : st) == Branch.EXCLUDED;
+            int labelEnd = arms && j == n - 1 ? lines.get(j)[1] : lb[j];
+            if (x) {
+                addRange(out, la[j], labelEnd);
+            }
+            all &= x;
+            if (all) {
+                addRange(out, arms && j == n - 1 ? labelEnd : codeA[j], codeB[j]);
+            }
+        }
+    }
+
+    /** A number that is the same for labels on one line: the label's line in the block (by the open lines' ends). */
+    private static int lineIndex(Block block, int branch, int offset) {
+        int[] ends = block.openEnds() == null ? null : block.openEnds()[branch];
+        if (ends == null) {
+            return 0; // all labels on one line
+        }
+        for (int j = 0; j < ends.length; j++) {
+            if (offset <= ends[j]) {
+                return j;
+            }
+        }
+        return ends.length - 1;
+    }
+
+    private static void addRange(List<TextRange> out, int a, int b) {
+        if (b > a) {
+            out.add(new TextRange(a, b));
+        }
+    }
+
+    /** Test hook: the text that the caret at {@code offset} greys out, one piece per line. */
+    static List<String> describeGreyed(ArcsLanguage language, PsiFile root, Document document, int offset) {
+        Model model = buildModel(language, root, document, document.getModificationStamp());
+        Map<Block, Branch[]> states = branchStates(model, offset, new ArrayList<>());
+        List<String> out = new ArrayList<>();
+        CharSequence text = document.getCharsSequence();
+        for (TextRange r : excludedText(model, states, details(model, document, offset),
+                CodeBlockArcsSettings.getInstance().getCaseGrey())) {
+            out.add(r.subSequence(text).toString().strip());
+        }
+        return out;
     }
 
     /**
@@ -1235,25 +1363,8 @@ final class CodeBlockArcsHighlighter {
         }
         addAll(markup, state.caretHighlighters, result.conditions(), CodeBlockArcsColors.MATCHED_CONDITION, LAYER, length);
 
-        // Grey out excluded branches (not again inside a branch that is already greyed).
-        List<Block> blocks = result.model().blocks();
-        List<TextRange> excluded = new ArrayList<>();
-        for (Map.Entry<Block, Branch[]> e : result.states().entrySet()) {
-            Block block = e.getKey();
-            if (block.parent() >= 0) {
-                Block p = blocks.get(block.parent());
-                Branch[] ps = result.states().get(p);
-                if (ps != null && ps[p.branchAt(block.range().getStartOffset())].ruledOut()) {
-                    continue; // already greyed with the parent's branch
-                }
-            }
-            Branch[] st = e.getValue();
-            for (int branch = 0; branch < st.length; branch++) {
-                if (st[branch] == Branch.EXCLUDED) {
-                    excluded.add(block.branchContent(branch));
-                }
-            }
-        }
+        List<TextRange> excluded = excludedText(result.model(), result.states(), result.details(),
+                CodeBlockArcsSettings.getInstance().getCaseGrey());
         addAll(markup, state.caretHighlighters, excluded, CodeBlockArcsColors.EXCLUDED_TEXT, EXCLUDED_TEXT_LAYER, length);
 
         repaint(editor);

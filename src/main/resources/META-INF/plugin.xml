@@ -71,6 +71,10 @@
           own arc for the part in parentheses, and a match arm with values on several lines an S-shaped line from
           its first to its last value. The previous drawing, one arc per case group, can be chosen in
           Settings | Editor | Code Block Arcs.</li>
+      <li>Grey out an excluded <code>case</code> together with the code under it, and an excluded match value, unless
+          an earlier case falls through into that code. Also grey out the <code>break;</code> of an excluded case
+          group and the comma of an excluded match arm. To keep cases and values readable, choose "Grey out only the
+          code" in Settings | Editor | Code Block Arcs.</li>
       <li>With one arc per case group: give a group with several cases a rounder curve, so the arcs of its cases
           flow into it smoothly.</li>
     </ul>

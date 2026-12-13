@@ -36,6 +36,8 @@ public final class CodeBlockArcsConfigurable implements Configurable {
     private JBCheckBox headArcs;
     private JBRadioButton switchCases;
     private JBRadioButton switchGroups;
+    private JBRadioButton caseGreyExcluded;
+    private JBRadioButton caseGreyNever;
     private JBRadioButton casesSeparate;
     private JBRadioButton casesJoined;
     /** In the order of {@link #ATTRIBUTE_VALUES}. */
@@ -121,6 +123,13 @@ public final class CodeBlockArcsConfigurable implements Configurable {
             switchGroups = radio(form, "One arc per case group",
                     "An arc from the first case of each group of cases to its break / return (match: one per arm).");
             group(switchCases, switchGroups);
+            form.addVerticalGap(JBUI.scale(8)).addComponent(new JBLabel("Greying out cases that are excluded:"));
+            caseGreyExcluded = radio(form, "Grey out the case and the code under it",
+                    "A case (match: a value) that can't have been matched is greyed out with the code under it. "
+                            + "The code stays where an earlier case can fall through into it.");
+            caseGreyNever = radio(form, "Grey out only the code",
+                    "Cases and match values always stay readable; only the code between them is greyed out.");
+            group(caseGreyExcluded, caseGreyNever);
             form.addVerticalGap(JBUI.scale(8)).addComponent(new JBLabel("With one arc per case group:"));
             casesSeparate = radio(form, "Each case group on its own",
                     "Every case group or match arm gets its own arc, not connected to the ones before and after it.");
@@ -232,7 +241,8 @@ public final class CodeBlockArcsConfigurable implements Configurable {
             return true;
         }
         if (switchCases != null && (switchGroups.isSelected() != CodeBlockArcsSettings.SWITCH_GROUPS.equals(settings.getSwitchArcs())
-                || casesJoined.isSelected() != settings.isCaseJoints())) {
+                || casesJoined.isSelected() != settings.isCaseJoints()
+                || caseGreyNever.isSelected() != CodeBlockArcsSettings.CASE_GREY_NEVER.equals(settings.getCaseGrey()))) {
             return true;
         }
         if (attributes != null && !selectedAttributes().equals(settings.getAttributes())) {
@@ -267,6 +277,7 @@ public final class CodeBlockArcsConfigurable implements Configurable {
         if (switchCases != null) {
             settings.setSwitchArcs(switchGroups.isSelected() ? CodeBlockArcsSettings.SWITCH_GROUPS : CodeBlockArcsSettings.SWITCH_CASES);
             settings.setCaseJoints(casesJoined.isSelected());
+            settings.setCaseGrey(caseGreyNever.isSelected() ? CodeBlockArcsSettings.CASE_GREY_NEVER : CodeBlockArcsSettings.CASE_GREY_EXCLUDED);
         }
         if (attributes != null) {
             settings.setAttributes(selectedAttributes());
@@ -296,6 +307,7 @@ public final class CodeBlockArcsConfigurable implements Configurable {
         if (switchCases != null) {
             (CodeBlockArcsSettings.SWITCH_GROUPS.equals(settings.getSwitchArcs()) ? switchGroups : switchCases).setSelected(true);
             (settings.isCaseJoints() ? casesJoined : casesSeparate).setSelected(true);
+            (CodeBlockArcsSettings.CASE_GREY_NEVER.equals(settings.getCaseGrey()) ? caseGreyNever : caseGreyExcluded).setSelected(true);
         }
         if (attributes != null) {
             attributes[java.util.Arrays.asList(ATTRIBUTE_VALUES).indexOf(settings.getAttributes())].setSelected(true);
@@ -312,6 +324,8 @@ public final class CodeBlockArcsConfigurable implements Configurable {
         headArcs = null;
         glow = null;
         teeth = null;
+        caseGreyExcluded = null;
+        caseGreyNever = null;
         switchCases = null;
         switchGroups = null;
         casesSeparate = null;

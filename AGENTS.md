@@ -35,8 +35,8 @@ dropped it. Variants compared and not taken: fewer / bigger dots, solid lines. N
 Done (2026-12-13, prototype): switch / match redesigned: one arc per case / arm from the switch / match line (see
 "Switch / match rethought" under Files → prototype). Next: port it to the plugin, as decided below.
 
-**Plan for porting the switch / match fan to the plugin** (user decisions 2026-12-14; steps 1-6 done, see
-"Switch / match as one arc per case"):
+**Plan for porting the switch / match fan to the plugin** (user decisions 2026-12-14; all done 2026-12-14, see
+"Switch / match as one arc per case"; next: the user tries it in the IDE):
 1. Done (2026-12-14, `CodeBlockArcsShapesTest`): the two geometry fixes from the prototype: `outlineMulti` without the one-line cap (radius = half
    the room below the last opening; long groups get big curves, a visible difference, intended) and the `outlineXY`
    guard (ends further apart than the height: the turns share the height, a horizontal piece covers the rest).
@@ -56,7 +56,7 @@ Done (2026-12-13, prototype): switch / match redesigned: one arc per case / arm 
 7. Not ported: rivers, side rivers, one arc per case to the group's end (prototype only).
 8. Tests with fixtures covering the prototype's "Switch and match" sample (also in the untracked
    `examples/php/switch-and-match.php`); change notes in the unreleased 0.3.0 entry.
-9. Greying in case groups / match arms (prototype setting `caseGrey`): both modes as a setting (radio buttons), for
+9. Done: greying in case groups / match arms (prototype setting `caseGrey`): both modes as a setting (radio buttons), for
    both drawings; default: a case / match value greyed when excluded, the code under it unless reached by falling
    through, `=>` greyed only with the result. Also fix: an excluded group's `break;` /
    `return ...;` and an arm's comma are greyed with it.
@@ -476,7 +476,10 @@ render: `CodeBlockArcsRenderTest.testRenderSwitch` / `testRenderSwitchHeads` (on
 reuses the editor, whose painters keep the first file's state). A match arm with values on several lines:
 `armS` (the inverse S from the first value to the last value's line, record `ArmS`; `armFits`), the arm's arc ends
 at its counter arc; drawn as `Line.GROWN` (solid, the growing line's end width and full opacity, the arm's color);
-`testRenderMatch`. Not yet: the greying of cases (plan step 9).
+`testRenderMatch`. Greying of cases (both drawings): setting `CodeBlockArcsSettings.caseGrey` (`excluded`, default /
+`never`), `excludedText` / `caseText` (per label line of a group / arm; a match's values are labels, "=>" goes with
+the result); adapters report where a group's content ends (`ArcsBlock.branchEnds`: after its `break;` /
+`return ...;`, or an arm's comma), so that is greyed too; test hook `describeGreyed`.
 
 ## Naming (decided 2026-11-30)
 

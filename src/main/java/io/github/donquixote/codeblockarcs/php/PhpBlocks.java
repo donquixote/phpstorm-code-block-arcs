@@ -442,6 +442,7 @@ final class PhpBlocks {
         List<Integer> anchors = new ArrayList<>();
         List<Integer> endAnchors = new ArrayList<>();
         List<List<TextRange>> labels = new ArrayList<>(); // per group: its case labels
+        List<Integer> branchEnds = new ArrayList<>(); // per group: the end of its terminating statement
         PsiElement previousEnd = null; // terminating statement of the previous group
         boolean open = false;
         for (PhpCase c : cases) {
@@ -459,6 +460,7 @@ final class PhpBlocks {
             PsiElement terminator = terminator(c);
             if (terminator != null) {
                 highlights.add(firstLeafRange(terminator));
+                branchEnds.add(terminator.getTextRange().getEndOffset());
                 previousEnd = terminator;
                 open = false;
             }
@@ -479,10 +481,13 @@ final class PhpBlocks {
             tags.add(groupEnd);
             anchors.add(groupEnd.getStartOffset());
             endAnchors.add(groupEnd.getStartOffset());
+            if (open) {
+                branchEnds.add(groupEnd.getEndOffset());
+            }
             TextRange range = union(tags.get(0), tags);
             out.add(new ArcsBlock(range, Kind.OTHER, tags, anchors.stream().mapToInt(Integer::intValue).toArray(),
                     null, null, null, null, highlights, endAnchors.stream().mapToInt(Integer::intValue).toArray(),
-                    labels, true));
+                    labels, true).withBranchEnds(branchEnds.stream().mapToInt(Integer::intValue).toArray()));
         }
         return out;
     }
@@ -515,6 +520,7 @@ final class PhpBlocks {
         List<Integer> anchors = new ArrayList<>();
         List<Integer> endAnchors = new ArrayList<>();
         List<List<TextRange>> labels = new ArrayList<>(); // per arm: its conditions
+        List<Integer> branchEnds = new ArrayList<>(); // per arm: the end of its comma (or of the arm)
         PsiElement previousComma = null;
         PhpMatchArm previousArm = null;
         for (PhpMatchArm arm : arms) {
@@ -537,6 +543,7 @@ final class PhpBlocks {
                 highlights.add(arrow.getTextRange());
             }
             previousComma = commaAfter(arm);
+            branchEnds.add(previousComma != null ? previousComma.getTextRange().getEndOffset() : arm.getTextRange().getEndOffset());
             previousArm = arm;
         }
         highlights.add(close.getTextRange());
@@ -556,7 +563,8 @@ final class PhpBlocks {
             endAnchors.add(endAnchor);
             out.add(new ArcsBlock(union(tags.get(0), tags), Kind.OTHER, tags,
                     anchors.stream().mapToInt(Integer::intValue).toArray(), null, null, null, null, highlights,
-                    endAnchors.stream().mapToInt(Integer::intValue).toArray(), labels, true));
+                    endAnchors.stream().mapToInt(Integer::intValue).toArray(), labels, true)
+                    .withBranchEnds(branchEnds.stream().mapToInt(Integer::intValue).toArray()));
         }
         return out;
     }

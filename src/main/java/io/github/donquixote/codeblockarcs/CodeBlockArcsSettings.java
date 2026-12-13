@@ -33,6 +33,13 @@ public final class CodeBlockArcsSettings implements PersistentStateComponent<Cod
         public String switchArcs = SWITCH_CASES;
 
         /**
+         * Greying out the content of excluded switch cases / match arms: {@link #CASE_GREY_EXCLUDED} (default: a case
+         * label / match value greyed when it is excluded, the code under it unless reached by falling through; "=>"
+         * only with the arm's result) or {@link #CASE_GREY_NEVER} (labels and values never, only the code between).
+         */
+        public String caseGrey = CASE_GREY_EXCLUDED;
+
+        /**
          * With {@link #SWITCH_GROUPS}: join switch case groups / match arms with counter arcs (like } / else).
          * Default: separate arcs.
          */
@@ -77,6 +84,9 @@ public final class CodeBlockArcsSettings implements PersistentStateComponent<Cod
 
     public static final String SWITCH_CASES = "cases";
     public static final String SWITCH_GROUPS = "groups";
+
+    public static final String CASE_GREY_EXCLUDED = "excluded";
+    public static final String CASE_GREY_NEVER = "never";
 
     public static final String ATTRIBUTES_SEPARATE = "separate";
     public static final String ATTRIBUTES_INCLUDE = "include";
@@ -153,6 +163,14 @@ public final class CodeBlockArcsSettings implements PersistentStateComponent<Cod
 
     public void setSwitchArcs(@NotNull String value) {
         data.switchArcs = value;
+    }
+
+    public @NotNull String getCaseGrey() {
+        return CASE_GREY_NEVER.equals(data.caseGrey) ? CASE_GREY_NEVER : CASE_GREY_EXCLUDED;
+    }
+
+    public void setCaseGrey(@NotNull String value) {
+        data.caseGrey = value;
     }
 
     public boolean isCaseJoints() {

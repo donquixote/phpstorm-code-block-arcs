@@ -329,6 +329,7 @@ final class JsBlocks {
         List<Integer> anchors = new ArrayList<>();
         List<Integer> endAnchors = new ArrayList<>();
         List<List<TextRange>> labels = new ArrayList<>();
+        List<Integer> branchEnds = new ArrayList<>(); // per group: the end of its terminating statement
         PsiElement previousEnd = null;
         boolean inGroup = false;
         JSCaseClause lastCase = null;
@@ -352,6 +353,7 @@ final class JsBlocks {
             PsiElement terminator = terminator(c);
             if (terminator != null) {
                 highlights.add(PsiTreeUtil.getDeepestFirst(terminator).getTextRange());
+                branchEnds.add(terminator.getTextRange().getEndOffset());
                 previousEnd = terminator;
                 inGroup = false;
             }
@@ -372,8 +374,11 @@ final class JsBlocks {
             tags.add(groupEnd);
             anchors.add(groupEnd.getStartOffset());
             endAnchors.add(groupEnd.getStartOffset());
+            if (inGroup) {
+                branchEnds.add(groupEnd.getEndOffset());
+            }
             out.add(new ArcsBlock(union(tags.get(0), tags), Kind.OTHER, tags, toArray(anchors), null, null, null, null,
-                    highlights, toArray(endAnchors), labels, true));
+                    highlights, toArray(endAnchors), labels, true).withBranchEnds(toArray(branchEnds)));
         }
         return out;
     }
