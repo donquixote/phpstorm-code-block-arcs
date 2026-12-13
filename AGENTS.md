@@ -278,11 +278,12 @@ the outer (left) side. Prototype setting "Function arcs: teeth on the outside (l
 `teethOffset` 3.5px from the arc, every `teethSpacing` 4px, size `teethDot` 1.25px), `rays` (short ticks pointing
 outward, length `teethRay` 3px), `rays, fading` (the same rays, full color at the inner end fading linearly to
 nothing at the outer end; a longer length, e.g. 6px, shows the fade better) or `triangles` (like a shark's teeth:
-base `teethBase` 3px wide at the distance, tip `teethRay` further out). With triangles, by default (user, checkbox
+base as wide as the spacing at the distance, tip `teethRay` further out; the base-width setting `teethBase` was
+removed 2026-12-13: it only applied to floating triangles). With triangles, by default (user, checkbox
 `teethJaw` "bases touch and replace the arc line") they sit on the curve itself (distance 0) with bases as wide as
 the spacing (+0.3px overlap, all filled as one path so overlaps don't darken), and the function's line, connectors
 and joints are not drawn (`hideLine`): the row of triangles is the arc. Without the checkbox: floating triangles
-with `teethBase` / `teethOffset`. Along the function's whole outline (`outlineParts` / `outlineJoints`, built into
+at `teethOffset`. Along the function's whole outline (`outlineParts` / `outlineJoints`, built into
 runs): the connectors at the open ends and the counter arcs (their concave side); arc's state color at function-arc
 opacity. Room is reserved (user): a function's nesting limit grows by the teeth's reach (`teethExtent`), both from
 the left edge of the arcs' area and from the parent's curve (the nest step stays between them, so opposite tips are

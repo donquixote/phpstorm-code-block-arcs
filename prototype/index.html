@@ -1075,7 +1075,6 @@ const DEFAULTS = {
   teethSpacing: 4,
   teethDot: 1.25,
   teethRay: 3,
-  teethBase: 3,
   teethJaw: true,
   classTeeth: false,
   glowFor: GLOW_OFF,
@@ -1137,7 +1136,6 @@ const CONTROLS = [
     ['teethDot', 'Teeth: dot size / ray width (px)', 'range', 0.5, 3, 0.25],
     ['teethRay', 'Teeth (rays, fading rays, triangles): length (px)', 'range', 1, 10, 0.5],
     ['teethJaw', 'Teeth (triangles): bases touch and replace the arc line', 'check'],
-    ['teethBase', 'Teeth (triangles, not replacing the line): base width (px)', 'range', 1, 10, 0.5],
     ['classTeeth', 'Class arcs: the same teeth, pointing inward (right)', 'check'],
     ['glowFor', 'Glow on the outside (left) of', 'select', [GLOW_OFF, GLOW_FUNCTIONS, GLOW_METHODS]],
     ['scopeGlow', 'Glow: color', 'select', [GLOW_ARC, GLOW_BG]],
@@ -1198,7 +1196,7 @@ function load() {
     if (saved) {
       const s = deepMerge(structuredClone(DEFAULTS), saved);
       if (![GLOW_OFF, GLOW_FUNCTIONS, GLOW_METHODS].includes(saved.glowFor)) { // before: only the color, 'none' = off
-        s.glowFor = !s.scopeGlow || s.scopeGlow === 'none' ? GLOW_OFF : GLOW_METHODS;
+        s.glowFor = !saved.scopeGlow || saved.scopeGlow === 'none' ? GLOW_OFF : GLOW_METHODS; // saved: not the default
       }
       if (![GLOW_ARC, GLOW_BG].includes(s.scopeGlow)) s.scopeGlow = GLOW_ARC; // 'none', the old linear / soft fade
       if (![1, 1.5, 2].includes(+s.glowWidth)) s.glowWidth = 1; // the old free width
@@ -2509,7 +2507,7 @@ function render() {
     // inward (class arcs, S.classTeeth): on the right side of the curve instead of the left, at class-arc opacity
     const drawTeeth = (runs, style, inward = false) => {
       const step = S.teethSpacing, rays = S.teeth === TEETH_RAYS, tri = S.teeth === TEETH_TRIANGLES;
-      const off = jaw() ? 0 : S.teethOffset, base = jaw() ? step + 0.3 : S.teethBase; // jaw: a little overlap, no seams
+      const off = jaw() ? 0 : S.teethOffset; // triangles: bases as wide as the spacing (jaw: + 0.3 overlap, no seams)
       // fading rays: full color at the inner end, fading linearly to nothing at the outer end
       const fading = S.teeth === TEETH_FADING, color = arcColor(style);
       const own = inward && (S.classColorMode === 'own color always' || (S.classColorMode === 'own color when not active' && style === 'def'));
@@ -2547,7 +2545,7 @@ function render() {
         // Triangles (user): a shortened tooth is narrower too, in proportion (same shape, at least 1/4 of the width).
         // With the bases touching (jaw), the narrower teeth also sit closer together, so the bases still touch.
         const scale = d => S.teethRay > 0 ? Math.max(0.25, Math.min(1, at(d).ray / S.teethRay)) : 1;
-        const width = d => (jaw() ? step : base) * (tri ? scale(d) : 1); // jaw: + 0.3 overlap when drawn
+        const width = d => step * (tri ? scale(d) : 1); // jaw: + 0.3 overlap when drawn
         const total = (samples.length - 1) * H;
         const teeth = [];
         if (tri && jaw()) {
