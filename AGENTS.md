@@ -120,6 +120,21 @@ The same visualization as Twig Arcs, for other languages, starting with PHP:
    caret's own branch, not an also-active one (an exception may have left the try early).
 3. **Matching keywords**: with the caret in a tag (or right after it), the block's `highlights` get `MATCHED_TAG`
    (falls back to `MATCHED_BRACE_ATTRIBUTES`). Innermost block = the one with the shortest tag containing the caret.
+   **Being revised (user, 2026-12-14; prototype done, plugin not yet):** (a) **When**: the line-based caret areas of
+   feature 5 (indentation before a tag, the rest of the end tag's line, the whole tag incl. conditions / parameters /
+   case values) were meant only for deciding *which block / branch the caret is in* (states, greying), **not** for
+   triggering the matching highlight (a misunderstanding when it was built: in a switch almost every click lit up
+   every `case` and `break`). The highlight triggers only with the caret on one of the highlighted keywords / braces
+   themselves or right next to it (as the IDE's "Identifier under caret"), plus a function's / loop's exit areas
+   (feature 6) without the line extensions. Prototype setting "Matching keywords: shown with the" (`matchTrigger`:
+   keyword or brace, default / anywhere on a tag's lines, as before). (b) **Color**: "Matched brace" is fine for a
+   single `}` but too strong for whole keywords (Light `#93d9d9`, Dark bold); inherit from
+   `IDENTIFIER_UNDER_CARET_ATTRIBUTES` instead (Light `#edebfc`, Dark `#373b39`: the IDE's own usage / exit point
+   highlighting, the same kind of feature). Prototype setting "Matching keywords: color" (`matchColor`; also "Matched
+   brace", and braces "Matched brace" + keywords "Identifier under caret", and custom); values from PhpStorm 2026.1's
+   Light / Dark schemes. (c) Still open: whether PHP / JS need the highlight at all (it was introduced mainly for
+   Twig, where the IDE has nothing like it; PHP has brace matching and exit point highlighting), a smaller set for
+   switch, braces as triggers in PHP / JS.
    PHP: keywords + braces / colons + end keyword (`if { } elseif { } else { }`), not the conditions. The user asked
    for this: the IDE's brace matching only pairs one brace, and in Drupal style the `{` is at the end of a long line.
 4. **Condition inference** (ported from Twig Arcs, for every language): the caret's branch in a CONDITIONAL block
@@ -135,7 +150,8 @@ The same visualization as Twig Arcs, for other languages, starting with PHP:
    with its color key and the `colorSchemes/*.xml` that only held its default; the prototype keeps it as the
    checkbox "Highlight the matching conditions", now off by default).
 
-5. **Caret-sensitive areas** (user rules): a tag preceded only by indentation counts from the start of its line
+5. **Caret-sensitive areas** (user rules; they decide which block / branch the caret is in, **not** when the matching
+   keywords show: see feature 3): a tag preceded only by indentation counts from the start of its line
    (caret in the indentation before `if`, `} else {`, `case`, `}`, `public static function`, `final class`: on that
    tag / in that branch / in the block; for declarations the tag starts at the first modifier on the keyword's line,
    `PhpBlocks.declarationStart`, so `public` etc. count; anything else before it on the line, e.g. an attribute
@@ -171,7 +187,8 @@ The same visualization as Twig Arcs, for other languages, starting with PHP:
    (`highlightUsagesHandlerFactory`, starts only on `return` / `throw` / `yield` / `yield from`) highlights whole
    statements incl. values; ours shows keywords only. (The switch's terminators `break;` / `return ...;` being part
    of the case-group tags overlaps with the IDE's feature: harmless, left as is, user.) Areas follow the usual rules
-   (from the line start if only indented; the end tag to its line's end). Engine: `ArcsBlock.Exits` (`withExits`),
+   (from the line start if only indented; the end tag to its line's end); to be revised with feature 3: without
+   these line extensions (prototype: `exitTok` with "caret on a keyword or brace"). Engine: `ArcsBlock.Exits` (`withExits`),
    `Block.exitAreas` / `exitKeywords`, `exitsAt`, `Result.exits`; adapters: `PhpBlocks.exits` / `exitKeywords` /
    `breakingExits` (loops and switch), `JsBlocks.functionExits` / `breakingExits`. Test `CodeBlockArcsExitsTest` (`describe`'s "matched:" line
    gets " | exits: ..."). Prototype: `exitPoints` in `parse` (on tokens: `bodies` records the braced bodies of

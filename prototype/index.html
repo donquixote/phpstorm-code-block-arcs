@@ -1426,6 +1426,8 @@ const SIDE_HORIZONTAL = 'horizontal piece at most ratio × radius', SIDE_SHRINK 
 // colors of the matching keywords, mirroring the IDE's color keys (values from PhpStorm 2026.1's Light / Dark schemes)
 const MC_CARET = 'as "Identifier under caret" (the IDE\'s usage / exit point highlighting)', MC_BRACE = 'as "Matched brace" (what the plugin does now)',
   MC_MIXED = 'braces as "Matched brace", keywords as "Identifier under caret"', MC_CUSTOM = 'custom color (below)';
+// when the caret triggers the matching keywords (the caret areas for "which block / branch" are not affected)
+const MT_TOKEN = 'caret on a keyword or brace (or right next to it)', MT_LINES = 'caret anywhere on a tag\'s lines (as before)';
 const SW_GROUPS = 'one arc per case group / arm', SW_CASES = 'one arc per case / arm, from switch / match';
 // Rivers: the arcs from the switch / match flow into a "river" per case group (a match arm with values on several
 // lines), joining it tangentially; the river ends at the group's unconditional terminator (the arm's "=>" line) with a
@@ -1510,6 +1512,7 @@ const DEFAULTS = {
   greyExcluded: true,
   matched: true,
   matchColor: MC_CARET,
+  matchTrigger: MT_TOKEN,
   exitKeywords: true,
   // inference
   infer: true,
@@ -1599,6 +1602,7 @@ const CONTROLS = [
   ['Text', [
     ['greyExcluded', 'Grey out excluded branches', 'check'],
     ['matched', 'Highlight matching keywords + braces', 'check'],
+    ['matchTrigger', 'Matching keywords: shown with the', 'select', [MT_TOKEN, MT_LINES]],
     ['matchColor', 'Matching keywords: color', 'select', [MC_CARET, MC_BRACE, MC_MIXED, MC_CUSTOM]],
     ['exitKeywords', 'With them: a function\'s exit keywords (return, throw, yield, exit, die), a loop\'s break / continue', 'check'],
   ]],
@@ -2563,6 +2567,10 @@ function caretAreas(blocks) {
     });
     // exit points: from the line start if only indented, the end tag to its line's end
     b.exitAreas = b.exitRaw ? b.exitRaw.map(r => [lsi(r.a), r.end ? lineEnd(r.b) : r.b]) : null;
+    // setting "caret on a keyword or brace": the matching keywords only from the highlighted keywords / braces
+    // themselves (and the exit areas: a function's modifiers / name), not from indentation, conditions, parameters,
+    // case values or the rest of the line; the areas above still decide which block / branch the caret is in
+    b.exitTok = b.exitRaw ? b.exitRaw.map(r => [r.a, r.b]) : null;
     const first = lineOf(b.tags[0].ta), lead = leadLine(first);
     b.cs = lead < first ? lineStarts[lead] : b.tags[0].ta;
     b.ce = Math.max(b.tags[n - 1].tb, b.end);
@@ -2812,9 +2820,11 @@ function render() {
     });
   }
   let matched = null, best = Infinity;
-  for (const b of blocks) if (holds(b, caret)) for (const tg of b.tags) for (const [ma, mb] of tg.match) if (ma <= caret && caret <= mb && mb - ma < best) { matched = b; best = mb - ma; }
+  const byToken = S.matchTrigger === MT_TOKEN;
+  const triggers = b => byToken ? [...b.hl, ...(b.exitTok || [])] : b.tags.flatMap(tg => tg.match);
+  for (const b of blocks) if (holds(b, caret)) for (const [ma, mb] of triggers(b)) if (ma <= caret && caret <= mb && mb - ma < best) { matched = b; best = mb - ma; }
   // the matched function's / loop's exit keywords, with the caret in one of their areas (not in the parameters)
-  const exits = S.exitKeywords && matched && matched.exitAreas && matched.exitAreas.some(([a, b]) => a <= caret && caret <= b) ? matched.exitKw : [];
+  const exits = S.exitKeywords && matched && (byToken ? matched.exitTok : matched.exitAreas) && (byToken ? matched.exitTok : matched.exitAreas).some(([a, b]) => a <= caret && caret <= b) ? matched.exitKw : [];
 
   // "re-fit to the visible area": the arcs are laid out in screen coordinates as if the hidden columns didn't exist
   // (curveShift = sx moves every tag's target left by the scroll, but not past the text area's left edge), so they stay
