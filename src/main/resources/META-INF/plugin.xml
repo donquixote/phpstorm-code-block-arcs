@@ -42,6 +42,8 @@
       <li>Stop highlighting the conditions that decided another block with the same condition (the pale yellow
           background): it was distracting and looked like an error. The other block is still decided, and its arcs
           still show it.</li>
+      <li>Fix code in excluded branches not being greyed out where the IDE colors it by meaning, such as
+          <code>$this</code> and method calls in PHP.</li>
     </ul>
     <p>0.3.0</p>
     <ul>

@@ -107,8 +107,12 @@ final class CodeBlockArcsHighlighter {
     private static final int TINT_LAYER = 0;
     /** Right edge of the class background (content coordinates; clipped by the component). */
     private static final float FAR_RIGHT = 1_000_000f;
-    /** Greying of excluded branches must beat syntax colors. */
-    private static final int EXCLUDED_TEXT_LAYER = HighlighterLayer.ADDITIONAL_SYNTAX;
+    /**
+     * Greying of excluded branches must beat syntax colors, including the IDE's semantic highlighting (e.g. PHP's
+     * "$this" and method calls), which is on ADDITIONAL_SYNTAX: on the same layer either may win. Below warnings and
+     * errors, so those still show in excluded code.
+     */
+    private static final int EXCLUDED_TEXT_LAYER = HighlighterLayer.ADDITIONAL_SYNTAX + 1;
 
     /* Geometry in px (unscaled). */
     /** Space between the gutter's free area start and the outermost curves. */

@@ -102,6 +102,9 @@ The same visualization as Twig Arcs, for other languages, starting with PHP:
    (`DfaAssistBase`, PHP debugger setting "Gray out blocks of code that are predicted to be unreachable"), so no
    new text style (user question 2026-12-13). Before: all red (Twig Arcs' inference commit `3b15fcc`, never a user
    decision).
+   The greyed text is on layer `ADDITIONAL_SYNTAX + 1` (fixed 2026-12-14): on `ADDITIONAL_SYNTAX` itself, the IDE's
+   semantic highlighting (PHP's `$this`, method / function calls, parameters) sometimes won, so e.g.
+   `$this->log(...)` in an excluded branch stayed black. Below warnings / errors, so those still show.
    **try/catch/finally** (user decisions): caret in `try`: catches blue (default). Caret in a
    `catch`: that catch *and the try* are green, other catches **red** (excluded, content greyed; user decision
    2026-12-12; `ArcsBlock.alternatives` marks the catches). Caret in `finally`: the try green too (the user
