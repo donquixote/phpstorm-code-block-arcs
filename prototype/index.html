@@ -536,6 +536,109 @@ final class TeaserBuilder {
 final class Other {}
 `,
 
+  'Loops': `<?php
+
+// Loops in many shapes: nested loops, loops in a row, loops inside conditions and conditions inside loops,
+// break / continue, a loop header over several lines, do ... while, loops in a closure.
+
+function loop_kinds(array $items, int $n): void {
+  foreach ($items as $item) {
+    echo $item;
+  }
+  for ($i = 0; $i < $n; $i++) {
+    echo $i;
+  }
+  while ($items) {
+    array_pop($items);
+  }
+  do {
+    $n--;
+  } while ($n > 0);
+}
+
+function nested_loops(array $matrix): array {
+  $result = [];
+  foreach ($matrix as $y => $row) {
+    foreach ($row as $x => $cell) {
+      for ($k = 0; $k < $cell; $k++) {
+        while ($cell > 10) {
+          $cell = intdiv($cell, 2);
+        }
+        $result[$y][$x][] = $k;
+      }
+    }
+  }
+  return $result;
+}
+
+function loops_and_conditions(array $nodes, bool $deep): int {
+  $count = 0;
+  if ($deep) {
+    foreach ($nodes as $node) {
+      if (!$node->isPublished()) {
+        continue;
+      }
+      foreach ($node->getChildren() as $child) {
+        if ($child->isEmpty()) {
+          break 2;
+        }
+        $count++;
+      }
+    }
+  }
+  else {
+    foreach ($nodes as $node) {
+      $count += $node->isPublished() ? 1 : 0;
+    }
+  }
+  return $count;
+}
+
+function long_header(array $entities, array $translations): void {
+  foreach (
+    array_merge($entities, $translations) as $langcode => $entity
+  ) {
+    for (
+      $i = 0, $max = count($entity->fields);
+      $i < $max;
+      $i++
+    ) {
+      echo $langcode, $i;
+    }
+  }
+}
+
+function loops_with_try(array $queue): void {
+  while ($job = array_shift($queue)) {
+    try {
+      foreach ($job->steps as $step) {
+        $step->run();
+      }
+    }
+    catch (\\Exception $e) {
+      $queue[] = $job;
+      continue;
+    }
+    finally {
+      $job->release();
+    }
+  }
+}
+
+function loops_in_closures(array $groups): array {
+  return array_map(function (array $group) {
+    $sum = 0;
+    foreach ($group as $value) {
+      do {
+        $value -= 3;
+        $sum++;
+      } while ($value > 0);
+    }
+    return $sum;
+  }, $groups);
+}
+`,
+
   'Switch and match': `<?php
 
 // Switch and match in many shapes: stacked cases, a long case that falls through into the next one,
