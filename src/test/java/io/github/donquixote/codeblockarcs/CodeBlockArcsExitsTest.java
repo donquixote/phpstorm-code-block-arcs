@@ -8,7 +8,8 @@ import io.github.donquixote.codeblockarcs.php.PhpArcsLanguage;
 /**
  * Exit points (user request 2026-12-14): with the caret on a function's keyword / name / braces, its exit keywords
  * ({@code return}, {@code throw}, {@code yield}, {@code exit}, {@code die}) are highlighted with the matching keywords;
- * with the caret on a loop's keyword / braces, the {@code break} / {@code continue} that leave or continue it. Not
+ * with the caret on a loop's keyword / braces, the {@code break} / {@code continue} that leave or continue it, and
+ * every {@code return} / {@code throw} (PHP: {@code exit} / {@code die}) in it, not {@code yield}. Not
  * with the caret in the parameters or the condition, and not with the caret on an exit keyword (the IDE's own exit
  * point highlighting). The expected text is the "matched:" line of {@link CodeBlockArcsHighlighter#describe}.
  */
@@ -54,11 +55,16 @@ public class CodeBlockArcsExitsTest extends BasePlatformTestCase {
                     if ($y) continue 2;
                     if ($x) break;
                     switch ($y) { case 1: break 3; }
+                    if ($y) return;
                     $f = function () {
                         foreach ([] as $z) { break; }
+                        return 3;
                     };
                 }
                 if ($x) break;
+                if ($x) throw new E();
+                yield $x;
+                die();
             }
             do {
                 if ($a) continue;
@@ -69,18 +75,20 @@ public class CodeBlockArcsExitsTest extends BasePlatformTestCase {
             """;
 
     public void testPhpLoops() {
-        // continue 2 and break 3 (the switch counts as a level) leave the outer loop
-        assertEquals("matched: foreach { } | exits: continue break break", php(PHP_LOOPS, 1));
+        // continue 2 and break 3 (the switch counts as a level) leave the outer loop; return / throw / die leave
+        // every loop around them (not yield, and not the closure's return)
+        assertEquals("matched: foreach { } | exits: continue break return break throw die", php(PHP_LOOPS, 1));
         assertEquals("matched: foreach { }", php(PHP_LOOPS, 2));
-        assertEquals("matched: foreach { } | exits: break", php(PHP_LOOPS, 3));
+        assertEquals("matched: foreach { } | exits: break return", php(PHP_LOOPS, 3));
         assertEquals("matched: do { } | exits: continue", php(PHP_LOOPS, 4));
         assertEquals("matched: foreach : endforeach | exits: continue", php(PHP_LOOPS, 5));
     }
 
     private static final String JS = """
             function* <1>f(<2>a) {
-                for (const x of a) {
+                <7>for (const x of a) {
                     if (x) return;
+                    yield x;
                 }
                 const g = (y) <3>=> {
                     return y;
@@ -94,21 +102,31 @@ public class CodeBlockArcsExitsTest extends BasePlatformTestCase {
                 }
             }
             class B {}
-            <5>outer: <6>for (const a of xs) {
-                for (const b of ys) {
-                    if (b) continue outer;
-                    if (a) break;
+            function k() {
+                <5>outer: <6>for (const a of xs) {
+                    for (const b of ys) {
+                        if (b) continue outer;
+                        if (a) break;
+                        if (b) throw new Error();
+                        b.forEach((c) => {
+                            return c;
+                        });
+                    }
+                    if (a) return a;
                 }
             }
             """;
 
     public void testJs() {
-        assertEquals("matched: function { } | exits: return yield * throw", js(JS, 1));
+        assertEquals("matched: function { } | exits: return yield yield * throw", js(JS, 1));
         assertEquals("matched: function { }", js(JS, 2));
         assertEquals("matched: => { } | exits: return", js(JS, 3));
         assertEquals("matched: { } | exits: return", js(JS, 4));
-        // a labeled continue continues the outer loop; the unlabeled break leaves the inner one
-        assertEquals("matched: for { } | exits: continue", js(JS, 6));
+        // a labeled continue continues the outer loop; the unlabeled break leaves the inner one; throw / return leave
+        // every loop around them (not the arrow function's return)
+        assertEquals("matched: for { } | exits: continue throw return", js(JS, 6));
+        // return leaves the loop, yield doesn't
+        assertEquals("matched: for { } | exits: return", js(JS, 7));
     }
 
     /** The "matched:" line with the caret at marker {@code <n>} (the other markers removed). */

@@ -208,7 +208,8 @@ final class JsBlocks {
 
     /**
      * A loop's exit points: the {@code break} / {@code continue} keywords that leave or continue it (also with a
-     * label). Caret areas: its keyword up to the {@code (}, the braces, do-while's {@code while}.
+     * label), and every {@code return} / {@code throw} in it, which leave it too (user, 2026-12-14; not
+     * {@code yield}). Caret areas: its keyword up to the {@code (}, the braces, do-while's {@code while}.
      */
     private static ArcsBlock.Exits loopExits(ArcsBlock b, JSStatement loop, @Nullable PsiElement keyword,
                                              @Nullable PsiElement extra) {
@@ -234,6 +235,14 @@ final class JsBlocks {
         }
         List<TextRange> keywords = new ArrayList<>();
         collect(loop, e -> {
+            if (e instanceof com.intellij.lang.javascript.psi.JSReturnStatement
+                    || e instanceof com.intellij.lang.javascript.psi.JSThrowStatement) {
+                PsiElement leaf = firstLeaf(e);
+                if (leaf != null) {
+                    keywords.add(leaf.getTextRange());
+                }
+                return;
+            }
             JSStatement target = e instanceof JSBreakStatement br ? br.getStatementToBreak()
                     : e instanceof JSContinueStatement co ? co.getStatementToContinue() : null;
             while (target instanceof JSLabeledStatement l && l.getStatement() != null) {

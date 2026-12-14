@@ -370,15 +370,23 @@ final class PhpBlocks {
         return out;
     }
 
+    /** Keywords that leave a loop from anywhere inside it (and the function around it): not {@code yield}. */
+    private static final TokenSet LOOP_LEAVING = TokenSet.create(PhpTokenTypes.kwRETURN, PhpTokenTypes.kwTHROW,
+            PhpTokenTypes.kwEXIT, PhpTokenTypes.kwDIE);
+
     /**
      * The {@code break} / {@code continue} keywords that leave or continue {@code loop}: {@code break n} counts the
-     * enclosing loops and switches (a switch counts for {@code continue} too, as in PHP); not inside nested functions.
+     * enclosing loops and switches (a switch counts for {@code continue} too, as in PHP); and every {@code return},
+     * {@code throw}, {@code exit} and {@code die} in it (user, 2026-12-14), which leave it too. Not inside nested
+     * functions.
      */
     private static List<TextRange> loopExits(PsiElement loop) {
         List<TextRange> out = new ArrayList<>();
         collectLeaves(loop, loop, leaf -> {
             IElementType type = PsiUtilCore.getElementType(leaf);
-            if ((type == PhpTokenTypes.kwBREAK || type == PhpTokenTypes.kwCONTINUE)
+            if (LOOP_LEAVING.contains(type)) {
+                out.add(leaf.getTextRange());
+            } else if ((type == PhpTokenTypes.kwBREAK || type == PhpTokenTypes.kwCONTINUE)
                     && leaf.getParent() instanceof com.jetbrains.php.lang.psi.elements.StatementWithArgument statement
                     && loopTarget(statement) == loop) {
                 out.add(leaf.getTextRange());

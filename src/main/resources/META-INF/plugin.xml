@@ -41,8 +41,9 @@
     <ul>
       <li>Highlight the exit keywords of a function (<code>return</code>, <code>throw</code>, <code>yield</code>,
           <code>exit</code>, <code>die</code>) with the caret on its <code>function</code> keyword, name or braces,
-          and the <code>break</code> / <code>continue</code> that leave a loop with the caret on its keyword or
-          braces (PHP, JavaScript and TypeScript). Only the keywords, not their values: the IDE's own exit point
+          and the <code>break</code> / <code>continue</code>, <code>return</code> and <code>throw</code> that leave
+          a loop with the caret on its keyword or braces, also from loops nested in it (PHP, JavaScript and
+          TypeScript). Only the keywords, not their values: the IDE's own exit point
           highlighting (with the caret on a <code>return</code>) stays as it is.</li>
       <li>Add an option for horizontal scrolling: the arcs can now follow the code, so they stay connected to the
           visible code instead of only partly scrolling away with it (Settings | Editor | Code Block Arcs).</li>
