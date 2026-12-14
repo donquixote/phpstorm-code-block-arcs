@@ -39,6 +39,10 @@
     <change-notes><![CDATA[
     <p>0.3.1</p>
     <ul>
+      <li>Make the matching keywords of the block under the caret less glaring: they now take the color of
+          "Identifier under caret" (the IDE's own highlighting of usages and exit points) instead of "Matched brace",
+          which is meant for a single brace. It can still be changed in Settings | Editor | Color Scheme | Code
+          Block Arcs.</li>
       <li>Stop highlighting the conditions that decided another block with the same condition (the pale yellow
           background): it was distracting and looked like an error. The other block is still decided, and its arcs
           still show it.</li>

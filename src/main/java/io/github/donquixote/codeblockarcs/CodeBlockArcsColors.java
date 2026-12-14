@@ -2,6 +2,7 @@ package io.github.donquixote.codeblockarcs;
 
 import com.intellij.openapi.editor.colors.CodeInsightColors;
 import com.intellij.openapi.editor.colors.ColorKey;
+import com.intellij.openapi.editor.colors.EditorColors;
 import com.intellij.openapi.editor.colors.TextAttributesKey;
 import com.intellij.ui.JBColor;
 
@@ -41,9 +42,13 @@ public final class CodeBlockArcsColors {
     public static final TextAttributesKey EXCLUDED_TEXT =
             TextAttributesKey.createTextAttributesKey("CODE_BLOCK_ARCS_EXCLUDED_TEXT", CodeInsightColors.NOT_USED_ELEMENT_ATTRIBUTES);
 
-    /** Keywords and braces of the block when the caret is on one of its tags (if / elseif / else / { / }). */
+    /**
+     * Keywords and braces of the block when the caret is on one of its tags (if / elseif / else / { / }). Defaults to
+     * "Identifier under caret", the IDE's own highlighting of usages and exit points (user decision 2026-12-14;
+     * "Matched brace" was too strong for whole keywords).
+     */
     public static final TextAttributesKey MATCHED_TAG =
-            TextAttributesKey.createTextAttributesKey("CODE_BLOCK_ARCS_MATCHED_TAG", CodeInsightColors.MATCHED_BRACE_ATTRIBUTES);
+            TextAttributesKey.createTextAttributesKey("CODE_BLOCK_ARCS_MATCHED_TAG", EditorColors.IDENTIFIER_UNDER_CARET_ATTRIBUTES);
 
     /**
      * Background inside class arcs (methods and doc comments keep the regular background). Opaque (user decision):

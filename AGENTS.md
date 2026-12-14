@@ -119,8 +119,9 @@ The same visualization as Twig Arcs, for other languages, starting with PHP:
    runs whenever the block is reached). `certainlyReached` only counts the
    caret's own branch, not an also-active one (an exception may have left the try early).
 3. **Matching keywords**: with the caret in a tag (or right after it), the block's `highlights` get `MATCHED_TAG`
-   (falls back to `MATCHED_BRACE_ATTRIBUTES`). Innermost block = the one with the shortest tag containing the caret.
-   **Being revised (user, 2026-12-14; prototype done, plugin not yet):** (a) **When**: the line-based caret areas of
+   (falls back to `IDENTIFIER_UNDER_CARET_ATTRIBUTES`, see (b)). Innermost block = the one with the shortest tag
+   containing the caret.
+   **Being revised (user, 2026-12-14):** (a) **When** (prototype done, plugin not yet): the line-based caret areas of
    feature 5 (indentation before a tag, the rest of the end tag's line, the whole tag incl. conditions / parameters /
    case values) were meant only for deciding *which block / branch the caret is in* (states, greying), **not** for
    triggering the matching highlight (a misunderstanding when it was built: in a switch almost every click lit up
@@ -130,9 +131,9 @@ The same visualization as Twig Arcs, for other languages, starting with PHP:
    keyword or brace, default / anywhere on a tag's lines, as before). (b) **Color**: "Matched brace" is fine for a
    single `}` but too strong for whole keywords (Light `#93d9d9`, Dark bold); inherit from
    `IDENTIFIER_UNDER_CARET_ATTRIBUTES` instead (Light `#edebfc`, Dark `#373b39`: the IDE's own usage / exit point
-   highlighting, the same kind of feature). Prototype setting "Matching keywords: color" (`matchColor`; also "Matched
-   brace", and braces "Matched brace" + keywords "Identifier under caret", and custom); values from PhpStorm 2026.1's
-   Light / Dark schemes. (c) Still open: whether PHP / JS need the highlight at all (it was introduced mainly for
+   highlighting, the same kind of feature). Done in the plugin and the prototype (user: "clearly better"; the
+   "Matched brace" options were dropped from the prototype). Prototype setting "Matching keywords: color" (`matchColor`:
+   "Identifier under caret", values from PhpStorm 2026.1's Light / Dark schemes, or custom). (c) Still open: whether PHP / JS need the highlight at all (it was introduced mainly for
    Twig, where the IDE has nothing like it; PHP has brace matching and exit point highlighting), a smaller set for
    switch, braces as triggers in PHP / JS.
    PHP: keywords + braces / colons + end keyword (`if { } elseif { } else { }`), not the conditions. The user asked
