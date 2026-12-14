@@ -207,8 +207,8 @@ final class JsBlocks {
     }
 
     /**
-     * A loop's exit points: the {@code break} / {@code continue} keywords that leave or continue it (also with a
-     * label), and every {@code return} / {@code throw} in it, which leave it too (user, 2026-12-14; not
+     * A loop's exit points: the {@code break} / {@code continue} keywords that leave or continue it or a statement
+     * around it (with a label; that leaves this loop too, user 2026-12-14), and every {@code return} / {@code throw} in it, which leave it too (user, 2026-12-14; not
      * {@code yield}). Caret areas: its keyword up to the {@code (}, the braces, do-while's {@code while}.
      */
     private static ArcsBlock.Exits loopExits(ArcsBlock b, JSStatement loop, @Nullable PsiElement keyword,
@@ -248,7 +248,7 @@ final class JsBlocks {
             while (target instanceof JSLabeledStatement l && l.getStatement() != null) {
                 target = l.getStatement();
             }
-            if (target == loop) {
+            if (target != null && PsiTreeUtil.isAncestor(target, loop, false)) {
                 PsiElement leaf = firstLeaf(e);
                 if (leaf != null) {
                     keywords.add(leaf.getTextRange());

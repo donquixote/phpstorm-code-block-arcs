@@ -375,8 +375,9 @@ final class PhpBlocks {
             PhpTokenTypes.kwEXIT, PhpTokenTypes.kwDIE);
 
     /**
-     * The {@code break} / {@code continue} keywords that leave or continue {@code loop}: {@code break n} counts the
-     * enclosing loops and switches (a switch counts for {@code continue} too, as in PHP); and every {@code return},
+     * The {@code break} / {@code continue} keywords that leave or continue {@code loop} or a loop around it (which
+     * leaves this one too; user, 2026-12-14): {@code break n} counts the enclosing loops and switches (a switch counts
+     * for {@code continue} too, as in PHP); and every {@code return},
      * {@code throw}, {@code exit} and {@code die} in it (user, 2026-12-14), which leave it too. Not inside nested
      * functions.
      */
@@ -388,7 +389,7 @@ final class PhpBlocks {
                 out.add(leaf.getTextRange());
             } else if ((type == PhpTokenTypes.kwBREAK || type == PhpTokenTypes.kwCONTINUE)
                     && leaf.getParent() instanceof com.jetbrains.php.lang.psi.elements.StatementWithArgument statement
-                    && loopTarget(statement) == loop) {
+                    && loopTarget(statement) instanceof PsiElement target && PsiTreeUtil.isAncestor(target, loop, false)) {
                 out.add(leaf.getTextRange());
             }
         });

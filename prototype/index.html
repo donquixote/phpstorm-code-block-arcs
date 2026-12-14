@@ -1912,7 +1912,8 @@ function parse(tk) {
   // Exit points (like the plugin's ArcsBlock.Exits): per function / loop block, exitRaw = where the caret shows them
   // ({a, b, end}: the keyword / modifiers / name up to the "(", an arrow's "=>", the "{", the "}" (end: to its line's
   // end), do-while's "while") and exitKw = the keywords: a function's return / throw / yield (+ "from" / "*"), exit,
-  // die; a loop's break / continue that leave / continue it (PHP "break 2" counts loops and switches; JS labels), and
+  // die; a loop's break / continue that leave / continue it or a loop around it (PHP "break 2" counts loops and
+  // switches; JS labels), and
   // every return / throw (PHP also exit / die) inside it, which leave it too (user, 2026-12-14; not yield).
   // Not those inside nested functions / classes. caretAreas turns exitRaw into exitAreas.
   const exitPoints = blocks => {
@@ -1964,7 +1965,8 @@ function parse(tk) {
           const levels = next && /^\d+$/.test(next.s) ? +next.s : 1;
           target = around[levels - 1];
         }
-        if (target === bd) kw.push([code[t].a, code[t].b]);
+        // this loop, or a loop / switch around it (leaving or continuing that leaves this one too)
+        if (target && target.open <= bd.open && end(target) >= end(bd)) kw.push([code[t].a, code[t].b]);
       }
       if (kw.length) { b.exitRaw = raw; b.exitKw = kw; }
     }

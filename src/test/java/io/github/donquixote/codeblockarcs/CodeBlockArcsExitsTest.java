@@ -8,7 +8,8 @@ import io.github.donquixote.codeblockarcs.php.PhpArcsLanguage;
 /**
  * Exit points (user request 2026-12-14): with the caret on a function's keyword / name / braces, its exit keywords
  * ({@code return}, {@code throw}, {@code yield}, {@code exit}, {@code die}) are highlighted with the matching keywords;
- * with the caret on a loop's keyword / braces, the {@code break} / {@code continue} that leave or continue it, and
+ * with the caret on a loop's keyword / braces, the {@code break} / {@code continue} that leave or continue it or a
+ * loop around it, and
  * every {@code return} / {@code throw} (PHP: {@code exit} / {@code die}) in it, not {@code yield}. Not
  * with the caret in the parameters or the condition, and not with the caret on an exit keyword (the IDE's own exit
  * point highlighting). The expected text is the "matched:" line of {@link CodeBlockArcsHighlighter#describe}.
@@ -79,7 +80,8 @@ public class CodeBlockArcsExitsTest extends BasePlatformTestCase {
         // every loop around them (not yield, and not the closure's return)
         assertEquals("matched: foreach { } | exits: continue break return break throw die", php(PHP_LOOPS, 1));
         assertEquals("matched: foreach { }", php(PHP_LOOPS, 2));
-        assertEquals("matched: foreach { } | exits: break return", php(PHP_LOOPS, 3));
+        // the inner loop: also continue 2 and break 3, which leave it on their way to the outer loop
+        assertEquals("matched: foreach { } | exits: continue break break return", php(PHP_LOOPS, 3));
         assertEquals("matched: do { } | exits: continue", php(PHP_LOOPS, 4));
         assertEquals("matched: foreach : endforeach | exits: continue", php(PHP_LOOPS, 5));
     }
@@ -104,7 +106,7 @@ public class CodeBlockArcsExitsTest extends BasePlatformTestCase {
             class B {}
             function k() {
                 <5>outer: <6>for (const a of xs) {
-                    for (const b of ys) {
+                    <8>for (const b of ys) {
                         if (b) continue outer;
                         if (a) break;
                         if (b) throw new Error();
@@ -125,6 +127,8 @@ public class CodeBlockArcsExitsTest extends BasePlatformTestCase {
         // a labeled continue continues the outer loop; the unlabeled break leaves the inner one; throw / return leave
         // every loop around them (not the arrow function's return)
         assertEquals("matched: for { } | exits: continue throw return", js(JS, 6));
+        // the inner loop: also the continue of the outer loop (it leaves the inner one)
+        assertEquals("matched: for { } | exits: continue break throw", js(JS, 8));
         // return leaves the loop, yield doesn't
         assertEquals("matched: for { } | exits: return", js(JS, 7));
     }

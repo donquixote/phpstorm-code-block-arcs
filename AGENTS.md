@@ -153,7 +153,9 @@ The same visualization as Twig Arcs, for other languages, starting with PHP:
    `throw`, `yield` (+ the `*` of `yield*`, via `JSFunctionExitPoint`). Not those of nested functions / closures /
    classes. Loops the same with the `break` / `continue` that leave / continue them (PHP: `break n` counts loops and
    switches, as PHP does; JS: `getStatementToBreak()` / `getStatementToContinue()`, so labels work; so a plain
-   `break;` in a child loop doesn't count, a `break 2;` / labeled break there does), and every `return` / `throw`
+   `break;` in a child loop doesn't count, a `break 2;` / labeled break there does), also those that leave or
+   continue a loop around it (`break 2;` / `continue 2;` in the loop itself: they leave it too; user 2026-12-14;
+   the target contains the loop), and every `return` / `throw`
    (PHP also `exit` / `die`; not `yield`) inside them at any depth (user 2026-12-14: they leave the loop too); area: keyword
    up to the `(` of the condition, `{` / `:`, end tag, do-while's `while`. Not with the caret in the parameters /
    condition, and nothing from the caret on an exit keyword: there the IDE's own `PhpHighlightExitPointsHandler`
