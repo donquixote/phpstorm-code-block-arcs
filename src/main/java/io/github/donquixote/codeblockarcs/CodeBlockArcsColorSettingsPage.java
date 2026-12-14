@@ -34,7 +34,7 @@ public final class CodeBlockArcsColorSettingsPage implements ColorSettingsPage {
                 <match>else</match> <match>{</match>
                 <excluded>  echo 'Please log in';</excluded>
                 <match>}</match>
-                if (<cond>$user</cond>) {
+                if ($user) {
                   echo 'Logged in';
                 }
                 else {
@@ -47,15 +47,13 @@ public final class CodeBlockArcsColorSettingsPage implements ColorSettingsPage {
     public @Nullable Map<String, TextAttributesKey> getAdditionalHighlightingTagToDescriptorMap() {
         return Map.of(
                 "match", CodeBlockArcsColors.MATCHED_TAG,
-                "excluded", CodeBlockArcsColors.EXCLUDED_TEXT,
-                "cond", CodeBlockArcsColors.MATCHED_CONDITION);
+                "excluded", CodeBlockArcsColors.EXCLUDED_TEXT);
     }
 
     @Override
     public AttributesDescriptor @NotNull [] getAttributeDescriptors() {
         return new AttributesDescriptor[]{
                 new AttributesDescriptor("Matching keywords and braces of the block under the caret", CodeBlockArcsColors.MATCHED_TAG),
-                new AttributesDescriptor("Condition that decided another block", CodeBlockArcsColors.MATCHED_CONDITION),
                 new AttributesDescriptor("Text in branches excluded by the caret's line", CodeBlockArcsColors.EXCLUDED_TEXT),
         };
     }

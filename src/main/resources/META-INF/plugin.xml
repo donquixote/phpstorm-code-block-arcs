@@ -37,6 +37,12 @@
     ]]></description>
 
     <change-notes><![CDATA[
+    <p>0.3.1</p>
+    <ul>
+      <li>Stop highlighting the conditions that decided another block with the same condition (the pale yellow
+          background): it was distracting and looked like an error. The other block is still decided, and its arcs
+          still show it.</li>
+    </ul>
     <p>0.3.0</p>
     <ul>
       <li>Highlight the exit keywords of a function (<code>return</code>, <code>throw</code>, <code>yield</code>,
@@ -121,7 +127,5 @@
         <applicationConfigurable parentId="editor" id="io.github.donquixote.codeblockarcs"
                                  instance="io.github.donquixote.codeblockarcs.CodeBlockArcsConfigurable" displayName="Code Block Arcs"/>
         <colorSettingsPage implementation="io.github.donquixote.codeblockarcs.CodeBlockArcsColorSettingsPage"/>
-        <additionalTextAttributes scheme="Default" file="colorSchemes/CodeBlockArcsDefault.xml"/>
-        <additionalTextAttributes scheme="Darcula" file="colorSchemes/CodeBlockArcsDarcula.xml"/>
     </extensions>
 </idea-plugin>

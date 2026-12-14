@@ -127,7 +127,10 @@ The same visualization as Twig Arcs, for other languages, starting with PHP:
    branch around it is certainly taken, and that caret block's branch around it is the caret's branch. Facts only
    apply between blocks with the same `scope` (nearest enclosing LOOP or SCOPE block) and not across an
    `ArcsAssignment` of a variable of the condition. Blocks with `fallsThrough` (switch, try) neither give nor take
-   facts. Matching condition texts get `MATCHED_CONDITION` (pale yellow default via `colorSchemes/*.xml`).
+   facts. The condition texts are not highlighted (user decision 2026-12-14: the pale yellow background of
+   `MATCHED_CONDITION`, "Condition that decided another block", was distracting and looked like an error; removed
+   with its color key and the `colorSchemes/*.xml` that only held its default; the prototype keeps it as the
+   checkbox "Highlight the matching conditions", now off by default).
 
 5. **Caret-sensitive areas** (user rules): a tag preceded only by indentation counts from the start of its line
    (caret in the indentation before `if`, `} else {`, `case`, `}`, `public static function`, `final class`: on that
@@ -749,7 +752,6 @@ Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi
   `javascript/JsBlocksTest`, `CodeBlockArcsHighlighterJsTest`.
 - `src/main/resources/META-INF/plugin.xml` (extension point, optional PHP and Twig dependencies), `codeblockarcs-php.xml`
   / `codeblockarcs-twig.xml` (adapter registration), `pluginIcon.svg`.
-- `src/main/resources/colorSchemes/CodeBlockArcs{Default,Darcula}.xml`: default `MATCHED_CONDITION` background.
 - `src/test/java/io/github/donquixote/codeblockarcs/php/PhpBlocksTest.java`: expected tags, highlights, conditions,
   assignments per sample. `src/test/java/io/github/donquixote/codeblockarcs/CodeBlockArcsHighlighterTest.java`: engine
   behaviour with `<caret>` samples.

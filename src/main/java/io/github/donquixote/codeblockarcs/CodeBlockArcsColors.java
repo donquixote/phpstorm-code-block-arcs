@@ -9,8 +9,7 @@ import java.awt.Color;
 
 /**
  * Color keys, editable in Settings | Editor | Color Scheme | Code Block Arcs. Shared by all languages.
- * Defaults are the same as in Twig Arcs, so both plugins look alike. Background defaults for the Default and Darcula
- * schemes are in {@code colorSchemes/*.xml}.
+ * Defaults are the same as in Twig Arcs, so both plugins look alike.
  */
 public final class CodeBlockArcsColors {
 
@@ -45,10 +44,6 @@ public final class CodeBlockArcsColors {
     /** Keywords and braces of the block when the caret is on one of its tags (if / elseif / else / { / }). */
     public static final TextAttributesKey MATCHED_TAG =
             TextAttributesKey.createTextAttributesKey("CODE_BLOCK_ARCS_MATCHED_TAG", CodeInsightColors.MATCHED_BRACE_ATTRIBUTES);
-
-    /** Condition text that decided another block, and the decided condition. Pale yellow background by default. */
-    public static final TextAttributesKey MATCHED_CONDITION =
-            TextAttributesKey.createTextAttributesKey("CODE_BLOCK_ARCS_MATCHED_CONDITION");
 
     /**
      * Background inside class arcs (methods and doc comments keep the regular background). Opaque (user decision):

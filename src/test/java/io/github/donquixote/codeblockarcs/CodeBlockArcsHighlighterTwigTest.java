@@ -22,8 +22,7 @@ public class CodeBlockArcsHighlighterTwigTest extends BasePlatformTestCase {
                 {% endif %}
                 """, """
                 1: EXCLUDED ACTIVE EXCLUDED
-                matched:
-                conditions:""");
+                matched:""");
     }
 
     public void testMatchedOnElseTag() {
@@ -35,8 +34,7 @@ public class CodeBlockArcsHighlighterTwigTest extends BasePlatformTestCase {
                 {% endif %}
                 """, """
                 1: EXCLUDED ACTIVE
-                matched: {% if a %} {% else %} {% endif %}
-                conditions:""");
+                matched: {% if a %} {% else %} {% endif %}""");
     }
 
     public void testSameConditionInferred() {
@@ -63,8 +61,7 @@ public class CodeBlockArcsHighlighterTwigTest extends BasePlatformTestCase {
                 9: EXCLUDED
                 12: -
                 13: INFERRED
-                matched:
-                conditions: [a] [a] [a] [not a] [a] [a]""");
+                matched:""");
     }
 
     public void testSetStopsInference() {
@@ -79,8 +76,7 @@ public class CodeBlockArcsHighlighterTwigTest extends BasePlatformTestCase {
                 """, """
                 1: ACTIVE
                 5: -
-                matched:
-                conditions:""");
+                matched:""");
     }
 
     public void testLoopAndMacroNotInferred() {
@@ -104,8 +100,7 @@ public class CodeBlockArcsHighlighterTwigTest extends BasePlatformTestCase {
                 5: -
                 9: -
                 10: -
-                matched:
-                conditions:""");
+                matched:""");
     }
 
     public void testUnreachableInsideExcluded() {
@@ -120,8 +115,7 @@ public class CodeBlockArcsHighlighterTwigTest extends BasePlatformTestCase {
                 """, """
                 1: ACTIVE EXCLUDED
                 4: UNREACHABLE
-                matched:
-                conditions:""");
+                matched:""");
     }
 
     public void testMissingEndTag() {
@@ -136,8 +130,7 @@ public class CodeBlockArcsHighlighterTwigTest extends BasePlatformTestCase {
                 """, """
                 1: ACTIVE
                 2: EXCLUDED ACTIVE
-                matched:
-                conditions:""");
+                matched:""");
     }
 
     public void testNonConditionalPartsAreThinLines() {

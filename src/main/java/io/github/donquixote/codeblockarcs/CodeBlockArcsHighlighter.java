@@ -322,11 +322,9 @@ final class CodeBlockArcsHighlighter {
 
     /**
      * {@code states}: branch states of every block that is not entirely DEFAULT. {@code matched}: block whose tag
-     * holds the caret. {@code conditions}: condition texts to highlight (the deciding one and the decided one).
-     * {@code exits}: the matched block's exit keywords, if the caret is in one of their areas (see {@link #exitsAt}).
+     * holds the caret. {@code exits}: the matched block's exit keywords, if the caret is in one of their areas (see {@link #exitsAt}).
      */
-    private record Result(Model model, Map<Block, Branch[]> states, @Nullable Block matched, List<TextRange> conditions,
-                          Map<Block, Detail> details, List<TextRange> exits) {
+    private record Result(Model model, Map<Block, Branch[]> states, @Nullable Block matched, Map<Block, Detail> details, List<TextRange> exits) {
     }
 
     /**
@@ -411,7 +409,7 @@ final class CodeBlockArcsHighlighter {
         @Nullable RangeHighlighter textTint;
         @Nullable RangeHighlighter textGlow;
         @Nullable RangeHighlighter gutterTint;
-        /** Highlighters that depend on the caret: matched tags, matched conditions, greyed branches. */
+        /** Highlighters that depend on the caret: matched tags, exit keywords, greyed branches. */
         final List<RangeHighlighter> caretHighlighters = new ArrayList<>();
     }
 
@@ -471,10 +469,9 @@ final class CodeBlockArcsHighlighter {
             state.cache = model;
         }
         int offset = Math.min(caretOffset, document.getTextLength());
-        List<TextRange> conditions = new ArrayList<>();
-        Map<Block, Branch[]> states = branchStates(model, offset, conditions);
+        Map<Block, Branch[]> states = branchStates(model, offset);
         Block matched = matchedBlock(model, offset);
-        return new Result(model, states, matched, conditions, details(model, document, offset), exitsAt(matched, offset));
+        return new Result(model, states, matched, details(model, document, offset), exitsAt(matched, offset));
     }
 
     /**
@@ -603,7 +600,7 @@ final class CodeBlockArcsHighlighter {
      * block always runs together with the caret's line, see {@link #certainlyReached}. The blocks around the
      * caret's function get no states, see {@link #aroundFunction}.
      */
-    private static Map<Block, Branch[]> branchStates(Model model, int offset, List<TextRange> conditions) {
+    private static Map<Block, Branch[]> branchStates(Model model, int offset) {
         List<Block> blocks = model.blocks();
         Map<Block, Branch[]> states = new HashMap<>();
         record Fact(ArcsCondition cond, boolean value, Block source) {
@@ -672,8 +669,6 @@ final class CodeBlockArcsHighlighter {
                                     && f.source().scope() == b.scope()
                                     && !assignedBetween(model, c, f.source().range().getStartOffset(), b.range().getStartOffset())) {
                                 value = f.value() != c.negated();
-                                conditions.add(f.cond().range());
-                                conditions.add(c.range());
                                 break;
                             }
                         }
@@ -1120,7 +1115,7 @@ final class CodeBlockArcsHighlighter {
     /** Test hook: the text that the caret at {@code offset} greys out, one piece per line. */
     static List<String> describeGreyed(ArcsLanguage language, PsiFile root, Document document, int offset) {
         Model model = buildModel(language, root, document, document.getModificationStamp());
-        Map<Block, Branch[]> states = branchStates(model, offset, new ArrayList<>());
+        Map<Block, Branch[]> states = branchStates(model, offset);
         List<String> out = new ArrayList<>();
         CharSequence text = document.getCharsSequence();
         for (TextRange r : excludedText(model, states, details(model, document, offset),
@@ -1133,12 +1128,11 @@ final class CodeBlockArcsHighlighter {
     /**
      * For tests: what the caret at {@code offset} produces, one line per block with branch states (in pre-order,
      * "line: STATE STATE ..." with 1-based line of the first tag; blocks without states are "line: -"), then
-     * "matched: ..." (texts of the highlights, then " | exits: ..." if the caret shows exit keywords) and "conditions: ..." (texts). Read action.
+     * "matched: ..." (texts of the highlights, then " | exits: ..." if the caret shows exit keywords). Read action.
      */
     static String describe(ArcsLanguage language, PsiFile root, Document document, int offset) {
         Model model = buildModel(language, root, document, document.getModificationStamp());
-        List<TextRange> conditions = new ArrayList<>();
-        Map<Block, Branch[]> states = branchStates(model, offset, conditions);
+        Map<Block, Branch[]> states = branchStates(model, offset);
         CharSequence text = document.getCharsSequence();
         StringBuilder out = new StringBuilder();
         for (Block b : model.blocks()) {
@@ -1166,10 +1160,6 @@ final class CodeBlockArcsHighlighter {
                     out.append(' ').append(r.subSequence(text));
                 }
             }
-        }
-        out.append("\nconditions:");
-        for (TextRange r : conditions) {
-            out.append(" [").append(r.subSequence(text)).append(']');
         }
         for (Map.Entry<Block, Detail> e : details(model, document, offset).entrySet()) {
             out.append("\ndetail ").append(e.getKey().tagLines()[0] + 1).append(": opens");
@@ -1319,7 +1309,7 @@ final class CodeBlockArcsHighlighter {
         State state = new State();
         Model model = buildModel(language, root, document, document.getModificationStamp());
         state.applied = model;
-        state.states = branchStates(model, offset, new ArrayList<>());
+        state.states = branchStates(model, offset);
         state.details = details(model, document, offset);
         return state;
     }
@@ -1413,7 +1403,6 @@ final class CodeBlockArcsHighlighter {
             addAll(markup, state.caretHighlighters, matched.highlights(), CodeBlockArcsColors.MATCHED_TAG, LAYER, length);
         }
         addAll(markup, state.caretHighlighters, result.exits(), CodeBlockArcsColors.MATCHED_TAG, LAYER, length);
-        addAll(markup, state.caretHighlighters, result.conditions(), CodeBlockArcsColors.MATCHED_CONDITION, LAYER, length);
 
         List<TextRange> excluded = excludedText(result.model(), result.states(), result.details(),
                 CodeBlockArcsSettings.getInstance().getCaseGrey());

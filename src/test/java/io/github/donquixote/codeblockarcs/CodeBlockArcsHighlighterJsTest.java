@@ -41,8 +41,7 @@ public class CodeBlockArcsHighlighterJsTest extends BasePlatformTestCase {
                 }
                 """, """
                 1: EXCLUDED ACTIVE EXCLUDED
-                matched:
-                conditions:""");
+                matched:""");
     }
 
     public void testMatchedOnElse() {
@@ -55,8 +54,7 @@ public class CodeBlockArcsHighlighterJsTest extends BasePlatformTestCase {
                 }
                 """, """
                 1: EXCLUDED ACTIVE
-                matched: if { } else { }
-                conditions:""");
+                matched: if { } else { }""");
     }
 
     public void testSameConditionInferred() {
@@ -77,8 +75,7 @@ public class CodeBlockArcsHighlighterJsTest extends BasePlatformTestCase {
                 1: ACTIVE
                 4: EXCLUDED ACTIVE
                 10: -
-                matched:
-                conditions: [!a] [a]""");
+                matched:""");
     }
 
     public void testFunctionIsAScope() {
@@ -95,8 +92,7 @@ public class CodeBlockArcsHighlighterJsTest extends BasePlatformTestCase {
                 1: ACTIVE
                 4: -
                 5: -
-                matched:
-                conditions:""");
+                matched:""");
     }
 
     public void testCatchMakesTryActive() {
@@ -110,8 +106,7 @@ public class CodeBlockArcsHighlighterJsTest extends BasePlatformTestCase {
                 }
                 """, """
                 1: ACTIVE ACTIVE ACTIVE
-                matched:
-                conditions:""");
+                matched:""");
     }
 
     public void testStatesStopAtTheInnermostClosure() {
@@ -131,8 +126,7 @@ public class CodeBlockArcsHighlighterJsTest extends BasePlatformTestCase {
                 2: -
                 3: ACTIVE
                 4: ACTIVE
-                matched:
-                conditions:""");
+                matched:""");
     }
 
     public void testNonConditionalPartsAreThinLines() {

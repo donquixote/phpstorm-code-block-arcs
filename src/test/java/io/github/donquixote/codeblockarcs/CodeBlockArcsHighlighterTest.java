@@ -49,8 +49,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 }
                 """, """
                 2: EXCLUDED ACTIVE EXCLUDED
-                matched:
-                conditions:""");
+                matched:""");
     }
 
     public void testSameConditionInferred() {
@@ -78,8 +77,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 10: EXCLUDED
                 13: -
                 14: INFERRED
-                matched:
-                conditions: [$a] [$a] [$a] [!$a] [$a] [$a]""");
+                matched:""");
     }
 
     public void testElseBranchFacts() {
@@ -102,8 +100,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 """, """
                 2: EXCLUDED EXCLUDED ACTIVE
                 9: EXCLUDED EXCLUDED ACTIVE
-                matched:
-                conditions: [$b] [$b] [$a] [$a]""");
+                matched:""");
     }
 
     public void testAssignmentStopsInference() {
@@ -123,8 +120,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 2: ACTIVE
                 6: -
                 9: -
-                matched:
-                conditions:""");
+                matched:""");
     }
 
     public void testOtherFunctionAndLoopNotInferred() {
@@ -152,8 +148,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 7: -
                 12: -
                 13: -
-                matched:
-                conditions:""");
+                matched:""");
     }
 
     public void testSwitchFallThrough() {
@@ -175,29 +170,25 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 2: ACTIVE
                 3: EXCLUDED ACTIVE EXCLUDED
                 matched:
-                conditions:
                 detail 3: opens DEFAULT DEFAULT | segs DEFAULT ACTIVE""");
     }
 
     public void testTryActiveCatchesUndecided() {
         assertStates(TRY.replace("<t>", "<caret>"), """
                 2: ACTIVE DEFAULT DEFAULT ACTIVE
-                matched:
-                conditions:""");
+                matched:""");
     }
 
     public void testCatchActivatesTryAndExcludesOtherCatches() {
         assertStates(TRY.replace("<a>", "<caret>"), """
                 2: ACTIVE ACTIVE EXCLUDED ACTIVE
-                matched:
-                conditions:""");
+                matched:""");
     }
 
     public void testFinallyActivatesTry() {
         assertStates(TRY.replace("<f>", "<caret>"), """
                 2: ACTIVE DEFAULT DEFAULT ACTIVE
-                matched:
-                conditions:""");
+                matched:""");
     }
 
     public void testMatchArm() {
@@ -211,8 +202,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 """, """
                 2: ACTIVE
                 3: EXCLUDED ACTIVE EXCLUDED
-                matched:
-                conditions:""");
+                matched:""");
     }
 
     public void testCaretInIndentationBeforeElse() {
@@ -226,8 +216,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 }
                 """, """
                 2: EXCLUDED ACTIVE
-                matched: if { } else { }
-                conditions:""");
+                matched: if { } else { }""");
     }
 
     public void testCaretAfterClosingBraceBeforeElseLine() {
@@ -241,8 +230,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 }
                 """, """
                 2: ACTIVE EXCLUDED
-                matched: if { } else { }
-                conditions:""");
+                matched: if { } else { }""");
     }
 
     public void testCaretInIndentationBeforeIf() {
@@ -256,8 +244,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 """, """
                 2: ACTIVE
                 3: ACTIVE
-                matched: if { }
-                conditions:""");
+                matched: if { }""");
     }
 
     public void testCaretAfterEndBraceIsInside() {
@@ -271,8 +258,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 baz();
                 """, """
                 2: EXCLUDED ACTIVE
-                matched: if { } else { }
-                conditions:""");
+                matched: if { } else { }""");
     }
 
     public void testCaretAfterBreakStaysInGroup() {
@@ -289,8 +275,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 """, """
                 2: ACTIVE
                 3: ACTIVE EXCLUDED
-                matched: switch { case break case break }
-                conditions:""");
+                matched: switch { case break case break }""");
     }
 
     public void testBlankLineAfterBreakIsInNoCase() {
@@ -308,8 +293,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 """, """
                 2: ACTIVE
                 3: -
-                matched:
-                conditions:""");
+                matched:""");
     }
 
     private static final String COMMENTS = """
@@ -332,23 +316,19 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
         // blank line: no part; comment lines directly above "else": the else branch
         assertStates(COMMENTS.replace("<c1>", "<caret>"), """
                 5: -
-                matched:
-                conditions:""");
+                matched:""");
         assertStates(COMMENTS.replace("<c2>", "<caret>"), """
                 5: EXCLUDED ACTIVE
-                matched:
-                conditions:""");
+                matched:""");
     }
 
     public void testCommentDirectlyAboveIfBelongsToIt() {
         assertStates(COMMENTS.replace("// About the if.", "// About<caret> the if."), """
                 5: ACTIVE EXCLUDED
-                matched:
-                conditions:""");
+                matched:""");
         assertStates(COMMENTS.replace("// Not about", "// Not<caret> about"), """
                 5: -
-                matched:
-                conditions:""");
+                matched:""");
     }
 
     public void testCommentSeparatedFromElseByBlankLine() {
@@ -364,8 +344,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 }
                 """, """
                 2: -
-                matched:
-                conditions:""");
+                matched:""");
     }
 
     public void testTryGreenAfterTryCatch() {
@@ -380,8 +359,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 <caret>after();
                 """, """
                 2: ACTIVE DEFAULT
-                matched:
-                conditions:""");
+                matched:""");
     }
 
     public void testCaretInIndentationBeforeModifiers() {
@@ -394,8 +372,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 }
                 """, """
                 3: ACTIVE
-                matched: function { } | exits: return
-                conditions:""");
+                matched: function { } | exits: return""");
     }
 
     public void testMethodWithAttributeNotActiveWithCaretInLaterMethod() {
@@ -416,8 +393,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 2: ACTIVE
                 3: -
                 7: ACTIVE
-                matched:
-                conditions:""");
+                matched:""");
     }
 
     public void testStatesStopAtTheInnermostFunction() {
@@ -449,8 +425,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 4: ACTIVE
                 5: ACTIVE EXCLUDED
                 16: -
-                matched:
-                conditions:""");
+                matched:""");
     }
 
     public void testMethodActivatesItsClassButNothingAroundIt() {
@@ -472,8 +447,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 3: -
                 4: ACTIVE
                 5: ACTIVE
-                matched:
-                conditions:""");
+                matched:""");
     }
 
     public void testFunctionAroundMethodWithAttributeNotActive() {
@@ -493,8 +467,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 2: -
                 3: -
                 5: ACTIVE
-                matched:
-                conditions:""");
+                matched:""");
     }
 
     public void testCaretBeforeSameLineAttributeIsNotOnTheMethod() {
@@ -507,8 +480,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 }
                 """, """
                 3: -
-                matched:
-                conditions:""");
+                matched:""");
     }
 
     public void testCaretBeforeReadonlyFinalClass() {
@@ -520,8 +492,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 }
                 """, """
                 3: ACTIVE
-                matched: class { }
-                conditions:""");
+                matched: class { }""");
     }
 
     public void testFallThroughOpeningStates() {
@@ -529,19 +500,16 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 2: ACTIVE
                 3: ACTIVE EXCLUDED
                 matched: switch { case case case break default }
-                conditions:
                 detail 3: opens EXCLUDED ACTIVE EXCLUDED | segs EXCLUDED ACTIVE ACTIVE""");
         assertStates(STEPS.replace("<db>", "<caret>"), """
                 2: ACTIVE
                 3: ACTIVE EXCLUDED
                 matched:
-                conditions:
                 detail 3: opens DEFAULT DEFAULT EXCLUDED | segs DEFAULT ACTIVE ACTIVE""");
         assertStates(STEPS.replace("<da>", "<caret>"), """
                 2: ACTIVE
                 3: ACTIVE EXCLUDED
                 matched:
-                conditions:
                 detail 3: opens ACTIVE EXCLUDED EXCLUDED | segs ACTIVE ACTIVE ACTIVE""");
     }
 
@@ -923,8 +891,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                   bar();<caret>
                 """, """
                 2: EXCLUDED ACTIVE
-                matched:
-                conditions:""");
+                matched:""");
         assertStates("""
                 <?php
                 if ($a) {
@@ -933,8 +900,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                   bar();
                 """, """
                 2: EXCLUDED ACTIVE
-                matched: if { } else {
-                conditions:""");
+                matched: if { } else {""");
     }
 
     private List<String> curveEnds() {
@@ -970,8 +936,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
     public void testFinallyActiveAfterTry() {
         assertStates(TRY.replace("<x>", "<caret>"), """
                 2: ACTIVE DEFAULT DEFAULT ACTIVE
-                matched:
-                conditions:""");
+                matched:""");
     }
 
     public void testFinallyAfterTryInLoopOrUndecidedIfStaysDefault() {
@@ -1006,8 +971,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 10: -
                 11: -
                 18: ACTIVE ACTIVE
-                matched:
-                conditions:""");
+                matched:""");
     }
 
     public void testUnreachableInsideExcluded() {
@@ -1026,8 +990,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 2: ACTIVE EXCLUDED
                 5: UNREACHABLE
                 6: UNREACHABLE
-                matched:
-                conditions:""");
+                matched:""");
     }
 
     public void testUnreachableCurvesAreGrey() {
@@ -1057,8 +1020,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 }
                 """, """
                 2: EXCLUDED ACTIVE
-                matched: if { } else { }
-                conditions:""");
+                matched: if { } else { }""");
     }
 
     public void testMatchedInnermost() {
@@ -1072,8 +1034,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 """, """
                 2: ACTIVE
                 3: ACTIVE
-                matched: if { }
-                conditions:""");
+                matched: if { }""");
     }
 
     private void assertStates(String php, String expected) {

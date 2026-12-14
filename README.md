@@ -26,9 +26,8 @@ For backgrounds on Twig's `{% %}`, `{{ }}` and `{# #}` tags, see
   function's doc comment makes the function active, a comment above `} else {` belongs to the `else` branch.
 - **Same condition elsewhere:** other `if` blocks with the same condition are decided too. Branches that cannot run
   together with the caret's line turn red; branches that are taken turn green, or alternate green/blue if it is
-  unknown whether the code gets there (e.g. inside another, undecided `if`). The condition texts that decided it are
-  highlighted. Respects `!` / `not`, assignments of the condition's variables in between (`{% set %}` in Twig),
-  loops and functions (Twig: macros).
+  unknown whether the code gets there (e.g. inside another, undecided `if`). Respects `!` / `not`, assignments of
+  the condition's variables in between (`{% set %}` in Twig), loops and functions (Twig: macros).
 - **Matching keywords:** with the caret on the header or end of a block (e.g. anywhere in `if (...) {`, or on `}`),
   all its keywords and braces are highlighted: `if`, `{`, `}`, `elseif`, `{`, `}`, `else`, `{`, `}` (alternative
   syntax: `if`, `:`, `else`, `:`, `endif`). Useful when the `{` sits at the end of a long line. In Twig the whole
@@ -63,8 +62,8 @@ Folding is not touched.
   arcs for parameter lists and conditions over several lines on/off; for PHP: switch cases / match arms each on their own or
   connected like if / else, attributes (own arc / part of the declaration's arc / not part).
 - Settings → Editor → Color Scheme → **Code Block Arcs**: curve colors (block without the caret, branch with the caret,
-  excluded branches, branch taken if reached), class background, matching keywords, the condition that decided
-  another block, and the greyed-out text style. Clearing a color turns that effect off.
+  excluded branches, branch taken if reached), class background, matching keywords, and the greyed-out text
+  style. Clearing a color turns that effect off.
 
 ## Build
 
