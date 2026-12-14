@@ -24,7 +24,7 @@ public class CodeBlockArcsFanTest extends BasePlatformTestCase {
     protected void tearDown() throws Exception {
         try {
             CodeBlockArcsSettings.getInstance().setGlow(CodeBlockArcsSettings.GLOW_METHODS); // the defaults
-            CodeBlockArcsSettings.getInstance().setTeeth(CodeBlockArcsSettings.TEETH_FUNCTIONS);
+            CodeBlockArcsSettings.getInstance().setTeeth(CodeBlockArcsSettings.TEETH_CLASSES);
         } finally {
             super.tearDown();
         }

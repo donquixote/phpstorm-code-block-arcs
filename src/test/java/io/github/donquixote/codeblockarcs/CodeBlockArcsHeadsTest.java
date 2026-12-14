@@ -43,7 +43,7 @@ public class CodeBlockArcsHeadsTest extends BasePlatformTestCase {
         try {
             CodeBlockArcsSettings.getInstance().setHeadArcs(true); // the defaults
             CodeBlockArcsSettings.getInstance().setGlow(CodeBlockArcsSettings.GLOW_METHODS);
-            CodeBlockArcsSettings.getInstance().setTeeth(CodeBlockArcsSettings.TEETH_FUNCTIONS);
+            CodeBlockArcsSettings.getInstance().setTeeth(CodeBlockArcsSettings.TEETH_CLASSES);
         } finally {
             super.tearDown();
         }

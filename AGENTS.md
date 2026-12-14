@@ -322,8 +322,8 @@ end tag, unknown what it closes). Not marked: an if / elseif without condition (
 `describeCurveLines`.
 **Teeth (2026-12-12; in the plugin 2026-12-13, simple choices, user decisions):** plugin: setting
 `CodeBlockArcsSettings.teeth` (radio buttons "Function Arcs: Teeth"): no teeth, on functions and methods
-(and closures; default, user decision 2026-12-13 like the glow's), on functions, methods and classes (classes:
-pointing inward). Only triangles whose bases touch and
+(and closures; default until 2026-12-14), on functions, methods and classes (classes: pointing inward; default,
+user decision 2026-12-14; first default functions and methods, 2026-12-13, like the glow's). Only triangles whose bases touch and
 replace the line (the function's / class's curves, counter arcs and connectors are not drawn, `hide` in `curves()`;
 a one-line block keeps its line), spacing 5px, length 5px (`TEETH_SPACING`, `TEETH_LENGTH`), on the curve itself;
 length cap (radius outside, 1/2 inside), continuity (`TEETH_GROWTH`) and narrower, denser teeth where shortened as in

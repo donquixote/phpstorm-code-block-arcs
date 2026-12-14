@@ -76,10 +76,11 @@ public final class CodeBlockArcsSettings implements PersistentStateComponent<Cod
 
         /**
          * Triangular teeth (like a shark's) that replace the arc line: {@link #TEETH_NONE},
-         * {@link #TEETH_FUNCTIONS} (functions, methods, closures: pointing outward, left; default: on by default for
-         * discovery, users can switch it off) or {@link #TEETH_CLASSES} (also class arcs, pointing inward, right).
+         * {@link #TEETH_FUNCTIONS} (functions, methods, closures: pointing outward, left) or {@link #TEETH_CLASSES}
+         * (also class arcs, pointing inward, right; default: on by default for discovery, users can switch it off;
+         * user decision 2026-12-14, it was {@link #TEETH_FUNCTIONS}).
          */
-        public String teeth = TEETH_FUNCTIONS;
+        public String teeth = TEETH_CLASSES;
     }
 
     public static final String SWITCH_CASES = "cases";
@@ -126,7 +127,7 @@ public final class CodeBlockArcsSettings implements PersistentStateComponent<Cod
 
     public @NotNull String getTeeth() {
         String t = data.teeth;
-        return TEETH_NONE.equals(t) || TEETH_CLASSES.equals(t) ? t : TEETH_FUNCTIONS;
+        return TEETH_NONE.equals(t) || TEETH_FUNCTIONS.equals(t) ? t : TEETH_CLASSES;
     }
 
     public void setTeeth(@NotNull String value) {

@@ -70,8 +70,9 @@
       <li>Add a soft glow on the outside of function and method arcs, in the arc's color. It can be limited to
           functions or switched off in Settings | Editor | Code Block Arcs.</li>
       <li>Draw function and method arcs as a row of small triangles like a shark's teeth on the outside, instead of
-          a line. In sharp curves they get shorter and narrower. They can be added to classes too (pointing inward),
-          or switched off in Settings | Editor | Code Block Arcs.</li>
+          a line, and class arcs the same with the teeth pointing inward. In sharp curves they get shorter and
+          narrower. They can be limited to functions and methods, or switched off in Settings | Editor | Code Block
+          Arcs.</li>
       <li>Draw a <code>switch</code> / <code>match</code> as one arc per case (PHP, JavaScript and TypeScript): from
           the <code>switch</code> / <code>match</code> line to every <code>case</code> (match: every arm), so it is
           easy to see which cases fall through into the same code. Each arc ends in a line that grows thicker and

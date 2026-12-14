@@ -67,7 +67,7 @@ public class CodeBlockArcsRenderTest extends BasePlatformTestCase {
                     myFixture.getCaretOffset()), "png", new File(dir, "php-glow-" + v[0] + "-teeth-" + v[1] + (v.length < 3 ? "" : "-" + v[2]) + ".png"));
         }
         settings.setGlow(CodeBlockArcsSettings.GLOW_METHODS); // the defaults
-        settings.setTeeth(CodeBlockArcsSettings.TEETH_FUNCTIONS);
+        settings.setTeeth(CodeBlockArcsSettings.TEETH_CLASSES);
         settings.setClassBackground(true);
     }
 
