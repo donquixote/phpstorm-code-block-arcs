@@ -315,8 +315,15 @@ bracket, rejected); told apart from function arcs by being thinner, fainter and 
 caret inside; function arcs 1 / 1.5px), opacity 40% (`ncAlpha`; function arcs 60%; user asked for less intense:
 opacity rather than an even thinner width, see "Width vs opacity" above); a counter arc between two
 non-conditional parts is thin solid too (try → catch stays dotted). Code: `nonCond`, `ncLine` in `drawCurves`.
-Prototype only (user idea 2026-12-14, to try): setting "Loops" (`loopLines`): `as other non-conditional blocks`
-(default) or `double line`: two solid lines of the thin line's width and opacity, `loopGap` (default 1px) apart;
+**Loops as a double line** (user idea 2026-12-14, tried in the prototype; default in both, user decision
+2026-12-14). Plugin: setting `CodeBlockArcsSettings.loopLines` (`double` default / `single`; radio buttons "Loops", for
+all languages), `Line.DOUBLE` for a loop's body (`doubleLine(b, k)`: kind LOOP and non-conditional, so not the else
+of Twig's for ... else), painted as the `Area` of a stroke 2 × PLAIN_LINE + LOOP_GAP (1px) wide minus a LOOP_GAP
+stroke, at the PLAIN opacity; room as in the prototype (`doubleExtra` = (PLAIN_LINE + LOOP_GAP) / 2 on the loop's and
+its children's limits). Tests: `testLoopDoubleLineGetsRoom`, `describeCurveLines` gives DOUBLE;
+`CodeBlockArcsRenderTest.testRenderLoops`. Not yet tried in the IDE.
+Prototype: setting "Loops" (`loopLines`): `single line (as other non-conditional blocks)` or `double line`
+(default): two solid lines of the thin line's width and opacity, `loopGap` (default 1px) apart;
 one wide stroke with its middle erased on an offscreen layer (`dblStroke`, path calls recorded while `drawCurves`
 runs; the pieces of a branch are painted together, `dblFlush`, so their joints don't darken), so it follows every
 shape. Extra room for the extra width (user): the loop's nesting limit and that of the blocks inside it grow by

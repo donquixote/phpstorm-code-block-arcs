@@ -1227,7 +1227,7 @@ const NC_DOTS = 'dots (as conditional)', NC_THIN = 'thin solid line';
 // Loop arcs (S.loopLines, user idea 2026-12-14): as the other non-conditional blocks, or a double line: two solid
 // lines (each S.ncWidth / S.ncWidthActive wide, opacity S.ncAlpha) S.loopGap px apart. Drawn as one wide stroke whose
 // middle is cut out, on an offscreen layer (dblStroke), so the two lines follow every shape exactly.
-const LOOP_AS_NC = 'as other non-conditional blocks', LOOP_DOUBLE = 'double line';
+const LOOP_AS_NC = 'single line (as other non-conditional blocks)', LOOP_DOUBLE = 'double line';
 // Teeth of function arcs (S.teeth): dots along the outer (left) side of the arc, at S.teethOffset from it: as a
 // parallel dotted line, as short rays pointing outward, or as triangles (like a shark's). Room for them is reserved
 // (teethExtent).
@@ -1294,7 +1294,7 @@ const DEFAULTS = {
   ncWidth: 0.75,
   ncWidthActive: 1,
   ncAlpha: 0.4,
-  loopLines: LOOP_AS_NC,
+  loopLines: LOOP_DOUBLE,
   loopGap: 1,
   teeth: TEETH_NONE,
   teethOffset: 3.5,
@@ -1449,6 +1449,8 @@ function load() {
         for (const k of ['crown', 'crownOffset', 'crownSpacing', 'crownDot', 'crownRay']) delete s[k];
       }
       if (![NC_DOTS, NC_THIN].includes(s.nonCond)) s.nonCond = NC_THIN; // the old round / straight variants
+      // renamed with the new default (double line, 2026-12-14): a saved 'as other non-conditional blocks' was the old default
+      if (![LOOP_AS_NC, LOOP_DOUBLE].includes(s.loopLines)) s.loopLines = LOOP_DOUBLE;
       return s;
     }
   } catch (e) { /* ignore */ }

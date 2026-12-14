@@ -141,6 +141,12 @@ final class CodeBlockArcsHighlighter {
     private static final float PLAIN_LINE = 1f;
     private static final float PLAIN_ALPHA = 0.3f;
     private static final float PLAIN_ALPHA_ACTIVE = 0.4f;
+    /*
+     * Loops as a double line (setting, default; user decision 2026-12-14): two PLAIN lines (width, opacity) LOOP_GAP
+     * apart. Room: the loop's nesting limit and that of the blocks inside it grow by what a double line reaches further
+     * to each side than a single one, (PLAIN_LINE + LOOP_GAP) / 2, so squeezed double lines keep NEST_STEP between them.
+     */
+    private static final float LOOP_GAP = 1f;
 
     /**
      * How a curve is drawn: round dots, or a thin solid line (functions, methods; classes fainter; non-conditional
@@ -148,6 +154,8 @@ final class CodeBlockArcsHighlighter {
      */
     private enum Line {
         DOTS, SCOPE, CLASS, PLAIN,
+        /** A loop's body: two PLAIN lines, LOOP_GAP apart (setting {@link CodeBlockArcsSettings#getLoopLines()}). */
+        DOUBLE,
         /**
          * The turn into a case of a switch / match drawn as one arc per case (user decision 2026-12-14): a solid line
          * that starts like the PLAIN line it leaves (its width, opacity and the color of {@link Curve#from}) and grows
@@ -1585,6 +1593,8 @@ final class CodeBlockArcsHighlighter {
         boolean[] fanned = new boolean[blocks.size()];
         String teethMode = CodeBlockArcsSettings.getInstance().getTeeth();
         float teethLength = JBUIScale.scale(TEETH_LENGTH);
+        boolean doubleLoops = CodeBlockArcsSettings.LOOPS_DOUBLE.equals(CodeBlockArcsSettings.getInstance().getLoopLines());
+        float doubleExtra = JBUIScale.scale((PLAIN_LINE + LOOP_GAP) / 2);
         float q = lineHeight / 4f;
         float counterGap = JBUIScale.scale(COUNTER_GAP) + JBUIScale.scale(DOT_ACTIVE) / 2;
         float tagGap = JBUIScale.scale((float) TAG_GAP);
@@ -1613,7 +1623,16 @@ final class CodeBlockArcsHighlighter {
             if (b.parent() >= 0 && lefts[b.parent()] != null) {
                 Block p = blocks.get(b.parent());
                 float[] pl = lefts[b.parent()];
-                limit = pl[Math.min(p.branchAt(b.range().getStartOffset()), pl.length - 1)] + nestStep;
+                int pb = p.branchAt(b.range().getStartOffset());
+                limit = pl[Math.min(pb, pl.length - 1)] + nestStep;
+                // inside a loop's double line: keep clear of its inner line
+                if (doubleLoops && doubleLine(p, pb)) {
+                    limit += doubleExtra;
+                }
+            }
+            // a double line reaches further left than a single one
+            if (doubleLoops && doubleLine(b, 0)) {
+                limit += doubleExtra;
             }
             // room for the teeth (user): a function's own teeth reach left, a class's teeth reach right into it
             if (b.kind() == ArcsBlock.Kind.SCOPE && !b.classLike() && !CodeBlockArcsSettings.TEETH_NONE.equals(teethMode)) {
@@ -1656,7 +1675,8 @@ final class CodeBlockArcsHighlighter {
                 for (int k = 0; plain != null && k < plain.length; k++) {
                     allPlain &= plain[k];
                 }
-                curves.add(new Curve(path, singleLineStyle(st), y - q, y + q, allPlain ? Line.PLAIN : lineStyle));
+                curves.add(new Curve(path, singleLineStyle(st), y - q, y + q,
+                        allPlain ? (doubleLoops && doubleLine(b, 0) ? Line.DOUBLE : Line.PLAIN) : lineStyle));
                 continue;
             }
 
@@ -1818,7 +1838,7 @@ final class CodeBlockArcsHighlighter {
                     appendRange(boundary, sh.pieces(), y0[v], y1[v]);
                 }
                 Style base = st == null ? Style.DEFAULT : style(st[k]);
-                Line partLine = plain != null && plain[k] ? Line.PLAIN : lineStyle;
+                Line partLine = plain != null && plain[k] ? (doubleLoops && doubleLine(b, k) ? Line.DOUBLE : Line.PLAIN) : lineStyle;
                 float[] topConn = jt || ht || openTop ? null : new float[]{t0, xTop, y0[v]};
                 float[] botConn = jb || hb || openBottom ? null : new float[]{xBot, t1, y1[v]};
                 // ends next to a counter arc that the curve's turn doesn't reach (outlineXY): a horizontal piece
@@ -1871,7 +1891,9 @@ final class CodeBlockArcsHighlighter {
                     // user decision: blue unless both neighbours have the same state
                     Style style = above == below ? above : Style.DEFAULT;
                     // between two non-conditional parts (try / finally) thin too, else as the block (try / catch: dots)
-                    Line jointLine = plain != null && plain[pk[v - 1]] && plain[pk[v]] ? Line.PLAIN : lineStyle;
+                    Line jointLine = plain != null && plain[pk[v - 1]] && plain[pk[v]]
+                            ? (doubleLoops && doubleLine(b, pk[v - 1]) && doubleLine(b, pk[v]) ? Line.DOUBLE : Line.PLAIN)
+                            : lineStyle;
                     if (!hide) {
                         curves.add(new Curve(counterPath(jointX[v], y1[v - 1], y0[v], lineHeight / 2f), style, y1[v - 1], y0[v], jointLine));
                     }
@@ -2677,6 +2699,15 @@ final class CodeBlockArcsHighlighter {
         }
     }
 
+    /**
+     * Whether branch {@code k} of {@code b} is a loop's body (non-conditional; not the else of Twig's for ... else),
+     * drawn as a double line when the setting asks for it.
+     */
+    private static boolean doubleLine(Block b, int k) {
+        boolean[] plain = b.nonConditional();
+        return b.kind() == ArcsBlock.Kind.LOOP && plain != null && k < plain.length && plain[k];
+    }
+
     /** Whether the teeth setting covers {@code b}: functions and methods, or also classes. */
     private static boolean teeth(Block b, String mode) {
         if (b.kind() != ArcsBlock.Kind.SCOPE || CodeBlockArcsSettings.TEETH_NONE.equals(mode)) {
@@ -2816,6 +2847,20 @@ final class CodeBlockArcsHighlighter {
                     g2.setStroke(new BasicStroke(JBUIScale.scale(active ? DOT_ACTIVE : DOT),
                             BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND));
                     g2.draw(curve.path());
+                    continue;
+                }
+                if (curve.line() == Line.DOUBLE) {
+                    // a wide stroke with its middle cut out: two lines that follow the path exactly
+                    boolean active = style == Style.ACTIVE || style == Style.INFERRED;
+                    float alpha = active ? PLAIN_ALPHA_ACTIVE : PLAIN_ALPHA;
+                    g2.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(),
+                            Math.round(color.getAlpha() * alpha)));
+                    float gap = JBUIScale.scale(LOOP_GAP);
+                    Area area = new Area(new BasicStroke(2 * JBUIScale.scale(PLAIN_LINE) + gap,
+                            BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND).createStrokedShape(curve.path()));
+                    area.subtract(new Area(new BasicStroke(gap, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND)
+                            .createStrokedShape(curve.path())));
+                    g2.fill(area);
                     continue;
                 }
                 if (curve.line() != Line.DOTS) {

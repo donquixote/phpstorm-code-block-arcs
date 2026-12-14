@@ -161,7 +161,7 @@ public class CodeBlockArcsHighlighterTwigTest extends BasePlatformTestCase {
                 """);
         TwigArcsLanguage language = new TwigArcsLanguage();
         String curves = CodeBlockArcsHighlighter.describeCurves(language, language.root(file), myFixture.getEditor(), 0);
-        assertEquals(curves, java.util.List.of("PLAIN", "PLAIN", "DOTS", "DOTS", "DOTS", "DOTS"),
+        assertEquals(curves, java.util.List.of("PLAIN", "DOUBLE", "DOTS", "DOTS", "DOTS", "DOTS"),
                 CodeBlockArcsHighlighter.describeCurveLines(language, language.root(file), myFixture.getEditor(), 0));
     }
 

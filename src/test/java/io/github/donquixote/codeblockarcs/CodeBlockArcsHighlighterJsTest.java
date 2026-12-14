@@ -158,7 +158,7 @@ public class CodeBlockArcsHighlighterJsTest extends BasePlatformTestCase {
                 """);
         JsArcsLanguage language = new JsArcsLanguage();
         String curves = CodeBlockArcsHighlighter.describeCurves(language, language.root(file), myFixture.getEditor(), 0);
-        assertEquals(curves, java.util.List.of("SCOPE", "PLAIN", "PLAIN", "PLAIN", "DOTS", "PLAIN", "DOTS"),
+        assertEquals(curves, java.util.List.of("SCOPE", "DOUBLE", "DOUBLE", "PLAIN", "DOTS", "PLAIN", "DOTS"),
                 CodeBlockArcsHighlighter.describeCurveLines(language, language.root(file), myFixture.getEditor(), 0));
     }
 

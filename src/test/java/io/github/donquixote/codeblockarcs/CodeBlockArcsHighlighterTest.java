@@ -689,8 +689,9 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
     }
 
     public void testNonConditionalPartsAreThinLines() {
-        // user decision: loops, the outer block of a switch, try and finally get a thin solid line (PLAIN); the case
-        // groups, the catch, the if and the joints next to the catch stay dotted; the function keeps its own line
+        // user decision: loops, the outer block of a switch, try and finally get a thin solid line (PLAIN; loops a
+        // double line by default, DOUBLE); the case groups, the catch, the if and the joints next to the catch stay
+        // dotted; the function keeps its own line
         String php = """
                 <?php
                 function f($list, $a) {
@@ -730,7 +731,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
         String curves = CodeBlockArcsHighlighter.describeCurves(language, language.root(file), myFixture.getEditor(), 0);
         assertEquals(curves, List.of(
                 "SCOPE",
-                "PLAIN", // foreach
+                "DOUBLE", // foreach
                 "PLAIN", // switch
                 "DOTS", "DOTS", // case groups
                 "PLAIN", "DOTS", "PLAIN", // try, catch, finally
@@ -739,6 +740,43 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 "PLAIN", // counter arc try / finally
                 "DOTS"), // if
                 CodeBlockArcsHighlighter.describeCurveLines(language, language.root(file), myFixture.getEditor(), 0));
+    }
+
+    public void testLoopDoubleLineGetsRoom() {
+        // a loop's double line reaches 1px further left than a single line, so the loop's curve keeps 1px more from
+        // the left edge of the arcs' area, and the blocks inside it 1px more from its curve (2px in all); the loop
+        // indented, so that its curve reaches that edge; the if not indented (squeezed against the loop's curve);
+        // both long, so that their curves reach their limits
+        String php = """
+                <?php
+                            foreach ($list as $x) {
+                            if ($x) {
+                            x();
+                            x();
+                            x();
+                            x();
+                            x();
+                            x();
+                            }
+                            x();
+                            x();
+                            }
+                """;
+        PsiFile file = myFixture.configureByText("test.php", php);
+        PhpArcsLanguage language = new PhpArcsLanguage();
+        Editor editor = myFixture.getEditor();
+        CodeBlockArcsSettings settings = CodeBlockArcsSettings.getInstance();
+        assertEquals(List.of("DOUBLE", "DOTS"), CodeBlockArcsHighlighter.describeCurveLines(language, language.root(file), editor, 0));
+        List<Float> dbl = CodeBlockArcsHighlighter.describeCurveLefts(language, language.root(file), editor, 0);
+        try {
+            settings.setLoopLines(CodeBlockArcsSettings.LOOPS_SINGLE);
+            assertEquals(List.of("PLAIN", "DOTS"), CodeBlockArcsHighlighter.describeCurveLines(language, language.root(file), editor, 0));
+            List<Float> single = CodeBlockArcsHighlighter.describeCurveLefts(language, language.root(file), editor, 0);
+            assertEquals(single + " " + dbl, single.get(0) + 1, dbl.get(0), 0.01f);
+            assertEquals(single + " " + dbl, single.get(1) + 2, dbl.get(1), 0.01f);
+        } finally {
+            settings.setLoopLines(CodeBlockArcsSettings.LOOPS_DOUBLE);
+        }
     }
 
     public void testTeethReplaceTheFunctionLineAndGetRoom() {

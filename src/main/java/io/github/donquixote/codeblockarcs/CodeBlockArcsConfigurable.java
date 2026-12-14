@@ -34,6 +34,8 @@ public final class CodeBlockArcsConfigurable implements Configurable {
     private JBRadioButton scrollStay;
     private JBRadioButton scrollFit;
     private JBCheckBox headArcs;
+    private JBRadioButton loopsDouble;
+    private JBRadioButton loopsSingle;
     private JBRadioButton switchCases;
     private JBRadioButton switchGroups;
     private JBRadioButton caseGreyExcluded;
@@ -100,6 +102,13 @@ public final class CodeBlockArcsConfigurable implements Configurable {
                         "The same teeth, also on class arcs, pointing inward (towards the methods)."),
         };
         group(teeth);
+
+        section(form, "Loops");
+        loopsDouble = radio(form, "Double line",
+                "Loop arcs are two thin lines, 1px apart, so loops stand out from the other blocks that always run "
+                        + "(try, finally, the outer arc of switch / match).");
+        loopsSingle = radio(form, "Single line", "Loop arcs are one thin line, like try and finally.");
+        group(loopsDouble, loopsSingle);
 
         // parameter lists, conditions and classes: PHP, JavaScript / TypeScript
         if (languages.containsKey("php") || languages.containsKey("javascript")) {
@@ -240,6 +249,9 @@ public final class CodeBlockArcsConfigurable implements Configurable {
         if (teeth != null && !selected(teeth, TEETH_VALUES).equals(settings.getTeeth())) {
             return true;
         }
+        if (loopsSingle != null && loopsSingle.isSelected() != CodeBlockArcsSettings.LOOPS_SINGLE.equals(settings.getLoopLines())) {
+            return true;
+        }
         if (switchCases != null && (switchGroups.isSelected() != CodeBlockArcsSettings.SWITCH_GROUPS.equals(settings.getSwitchArcs())
                 || casesJoined.isSelected() != settings.isCaseJoints()
                 || caseGreyNever.isSelected() != CodeBlockArcsSettings.CASE_GREY_NEVER.equals(settings.getCaseGrey()))) {
@@ -274,6 +286,9 @@ public final class CodeBlockArcsConfigurable implements Configurable {
         if (teeth != null) {
             settings.setTeeth(selected(teeth, TEETH_VALUES));
         }
+        if (loopsSingle != null) {
+            settings.setLoopLines(loopsSingle.isSelected() ? CodeBlockArcsSettings.LOOPS_SINGLE : CodeBlockArcsSettings.LOOPS_DOUBLE);
+        }
         if (switchCases != null) {
             settings.setSwitchArcs(switchGroups.isSelected() ? CodeBlockArcsSettings.SWITCH_GROUPS : CodeBlockArcsSettings.SWITCH_CASES);
             settings.setCaseJoints(casesJoined.isSelected());
@@ -304,6 +319,9 @@ public final class CodeBlockArcsConfigurable implements Configurable {
         if (teeth != null) {
             teeth[java.util.Arrays.asList(TEETH_VALUES).indexOf(settings.getTeeth())].setSelected(true);
         }
+        if (loopsSingle != null) {
+            (CodeBlockArcsSettings.LOOPS_SINGLE.equals(settings.getLoopLines()) ? loopsSingle : loopsDouble).setSelected(true);
+        }
         if (switchCases != null) {
             (CodeBlockArcsSettings.SWITCH_GROUPS.equals(settings.getSwitchArcs()) ? switchGroups : switchCases).setSelected(true);
             (settings.isCaseJoints() ? casesJoined : casesSeparate).setSelected(true);
@@ -324,6 +342,8 @@ public final class CodeBlockArcsConfigurable implements Configurable {
         headArcs = null;
         glow = null;
         teeth = null;
+        loopsDouble = null;
+        loopsSingle = null;
         caseGreyExcluded = null;
         caseGreyNever = null;
         switchCases = null;

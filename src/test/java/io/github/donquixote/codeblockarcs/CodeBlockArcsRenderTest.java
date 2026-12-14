@@ -87,6 +87,63 @@ public class CodeBlockArcsRenderTest extends BasePlatformTestCase {
         }
     }
 
+    /** Loops: double line (default) and single line. */
+    public void testRenderLoops() throws IOException {
+        String dir = System.getProperty("codeblockarcs.render");
+        if (dir == null) {
+            return;
+        }
+        String php = """
+                <?php
+                function nested(array $matrix): array {
+                  $result = [];
+                  foreach ($matrix as $y => $row) {
+                    foreach ($row as $x => $cell) {
+                      for ($k = 0; $k < $cell; $k++) {
+                        while ($cell > 10) {
+                          <caret>$cell = intdiv($cell, 2);
+                        }
+                        $result[$y][$x][] = $k;
+                      }
+                    }
+                  }
+                  return $result;
+                }
+
+                function mixed(array $nodes, bool $deep): int {
+                  $count = 0;
+                  if ($deep) {
+                    foreach ($nodes as $node) {
+                      if (!$node->isPublished()) {
+                        continue;
+                      }
+                      do {
+                        $count++;
+                      } while ($count < 3);
+                    }
+                  }
+                  while ($job = array_shift($nodes)) {
+                    try {
+                      $job->run();
+                    }
+                    finally {
+                      $job->release();
+                    }
+                  }
+                  return $count;
+                }
+                """;
+        CodeBlockArcsSettings settings = CodeBlockArcsSettings.getInstance();
+        PsiFile file = myFixture.configureByText("test.php", php);
+        PhpArcsLanguage language = new PhpArcsLanguage();
+        for (String mode : new String[]{CodeBlockArcsSettings.LOOPS_DOUBLE, CodeBlockArcsSettings.LOOPS_SINGLE}) {
+            settings.setLoopLines(mode);
+            ImageIO.write(CodeBlockArcsHighlighter.renderForTest(language, language.root(file), myFixture.getEditor(),
+                    myFixture.getCaretOffset()), "png", new File(dir, "php-loops-" + mode + ".png"));
+        }
+        settings.setLoopLines(CodeBlockArcsSettings.LOOPS_DOUBLE);
+    }
+
     /** Match arms with values on several lines (the inverse S). */
     public void testRenderMatch() throws IOException {
         String dir = System.getProperty("codeblockarcs.render");

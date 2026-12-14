@@ -81,7 +81,17 @@ public final class CodeBlockArcsSettings implements PersistentStateComponent<Cod
          * user decision 2026-12-14, it was {@link #TEETH_FUNCTIONS}).
          */
         public String teeth = TEETH_CLASSES;
+
+        /**
+         * How loop arcs are drawn: {@link #LOOPS_DOUBLE} (default, user decision 2026-12-14: two thin lines 1px apart)
+         * or {@link #LOOPS_SINGLE} (one thin line, like the other non-conditional blocks: try, finally, the outer arc
+         * of switch / match).
+         */
+        public String loopLines = LOOPS_DOUBLE;
     }
+
+    public static final String LOOPS_DOUBLE = "double";
+    public static final String LOOPS_SINGLE = "single";
 
     public static final String SWITCH_CASES = "cases";
     public static final String SWITCH_GROUPS = "groups";
@@ -156,6 +166,14 @@ public final class CodeBlockArcsSettings implements PersistentStateComponent<Cod
 
     public void setHeadArcs(boolean value) {
         data.headArcs = value;
+    }
+
+    public @NotNull String getLoopLines() {
+        return LOOPS_SINGLE.equals(data.loopLines) ? LOOPS_SINGLE : LOOPS_DOUBLE;
+    }
+
+    public void setLoopLines(@NotNull String value) {
+        data.loopLines = value;
     }
 
     public @NotNull String getSwitchArcs() {
