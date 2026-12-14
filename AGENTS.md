@@ -315,6 +315,10 @@ bracket, rejected); told apart from function arcs by being thinner, fainter and 
 caret inside; function arcs 1 / 1.5px), opacity 40% (`ncAlpha`; function arcs 60%; user asked for less intense:
 opacity rather than an even thinner width, see "Width vs opacity" above); a counter arc between two
 non-conditional parts is thin solid too (try → catch stays dotted). Code: `nonCond`, `ncLine` in `drawCurves`.
+Prototype only (user idea 2026-12-14, to try): setting "Loops" (`loopLines`): `as other non-conditional blocks`
+(default) or `double line`: two solid lines of the thin line's width and opacity, `loopGap` (default 1px) apart;
+one wide stroke with its middle erased on an offscreen layer (`dblStroke`, path calls recorded while `drawCurves`
+runs), so it follows every shape. The room for nested blocks is not widened for the extra width.
 **Plugin (user decisions 2026-12-13):** always on, no setting; **1px** (also with the caret inside) at **30%**
 opacity, 40% with the caret inside (`PLAIN_LINE`, `PLAIN_ALPHA`, `PLAIN_ALPHA_ACTIVE`, `Line.PLAIN`): not the
 prototype's sub-pixel 0.75px (see "Width vs opacity"). Adapters mark the branches (`ArcsBlock.nonConditional`,

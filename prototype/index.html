@@ -1121,6 +1121,10 @@ const HEART = 'own arcs meeting at 90° (heart)';
 // match (not its cases / arms), try and finally (not catch), Twig's other blocks (block, embed, set, ...). Drawn as
 // a round arc like the others, but as a solid line thinner than function arcs (S.ncWidth) and without the glow.
 const NC_DOTS = 'dots (as conditional)', NC_THIN = 'thin solid line';
+// Loop arcs (S.loopLines, user idea 2026-12-14): as the other non-conditional blocks, or a double line: two solid
+// lines (each S.ncWidth / S.ncWidthActive wide, opacity S.ncAlpha) S.loopGap px apart. Drawn as one wide stroke whose
+// middle is cut out, on an offscreen layer (dblStroke), so the two lines follow every shape exactly.
+const LOOP_AS_NC = 'as other non-conditional blocks', LOOP_DOUBLE = 'double line';
 // Teeth of function arcs (S.teeth): dots along the outer (left) side of the arc, at S.teethOffset from it: as a
 // parallel dotted line, as short rays pointing outward, or as triangles (like a shark's). Room for them is reserved
 // (teethExtent).
@@ -1187,6 +1191,8 @@ const DEFAULTS = {
   ncWidth: 0.75,
   ncWidthActive: 1,
   ncAlpha: 0.4,
+  loopLines: LOOP_AS_NC,
+  loopGap: 1,
   teeth: TEETH_NONE,
   teethOffset: 3.5,
   teethSpacing: 4,
@@ -1284,6 +1290,8 @@ const CONTROLS = [
     ['ncWidth', 'Thin solid line: width', 'range', 0.25, 2.5, 0.25],
     ['ncWidthActive', '… with the caret inside', 'range', 0.25, 3, 0.25],
     ['ncAlpha', 'Thin solid line: opacity', 'range', 0.1, 1, 0.05],
+    ['loopLines', 'Loops', 'select', [LOOP_AS_NC, LOOP_DOUBLE]],
+    ['loopGap', 'Double line: space between the lines (px)', 'range', 0.5, 4, 0.25],
   ]],
   ['Curves', [
     ['curveWidth', 'Dot size', 'range', 1, 4, 0.5],
@@ -2272,6 +2280,13 @@ const THEME = {
 
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
+// offscreen layer for double lines (dblStroke in drawCurves), the canvas's size
+let dblCanvas = null;
+const dblLayer = () => {
+  if (!dblCanvas) dblCanvas = document.createElement('canvas');
+  if (dblCanvas.width !== canvas.width || dblCanvas.height !== canvas.height) { dblCanvas.width = canvas.width; dblCanvas.height = canvas.height; }
+  return dblCanvas;
+};
 let geo = null;
 const wrap = document.getElementById('wrap');
 const inner = document.getElementById('inner');
@@ -2655,6 +2670,53 @@ function render() {
     let isClass = false; // class arcs are fainter (S.classAlpha), set per block
     let hideLine = false; // a function arc replaced by its triangle teeth (jaw()): its line is not drawn
     let ncLine = false; // non-conditional branch (S.nonCond): thinner solid line, set per branch
+    let dblLine = false; // loop arc as a double line (S.loopLines), set per branch
+    /*
+     * Double lines: while drawCurves runs, the path calls on ctx are also recorded into dblPath (with its bounds), so
+     * stroke() can repaint the current path as a double line: on an offscreen layer, the path stroked at the full
+     * width (two lines + gap), its middle (the gap) erased, the layer then put on the canvas at the line's opacity.
+     */
+    let dblPath = null, dblBox = null;
+    const growBox = (x0, y0, x1, y1) => {
+      if (!dblBox) dblBox = [x0, y0, x1, y1];
+      else dblBox = [Math.min(dblBox[0], x0), Math.min(dblBox[1], y0), Math.max(dblBox[2], x1), Math.max(dblBox[3], y1)];
+    };
+    const recorded = {
+      beginPath() { dblPath = new Path2D(); dblBox = null; },
+      moveTo(x, y) { dblPath && dblPath.moveTo(x, y); growBox(x, y, x, y); },
+      lineTo(x, y) { dblPath && dblPath.lineTo(x, y); growBox(x, y, x, y); },
+      arc(cx, cy, r, a0, a1, ccw) { dblPath && dblPath.arc(cx, cy, r, a0, a1, ccw); growBox(cx - r, cy - r, cx + r, cy + r); },
+      closePath() { dblPath && dblPath.closePath(); },
+    };
+    for (const m in recorded) {
+      const orig = CanvasRenderingContext2D.prototype[m], rec = recorded[m];
+      ctx[m] = function (...a) { rec(...a); return orig.apply(ctx, a); };
+    }
+    const dblStroke = () => {
+      if (!dblPath || !dblBox) return;
+      const w = ctx.lineWidth, full = 2 * w + S.loopGap, m = full / 2 + 2;
+      const T = ctx.getTransform();
+      const p0 = T.transformPoint(new DOMPoint(dblBox[0] - m, dblBox[1] - m));
+      const p1 = T.transformPoint(new DOMPoint(dblBox[2] + m, dblBox[3] + m));
+      const dx = Math.max(0, Math.floor(Math.min(p0.x, p1.x))), dy = Math.max(0, Math.floor(Math.min(p0.y, p1.y)));
+      const dw = Math.min(canvas.width, Math.ceil(Math.max(p0.x, p1.x))) - dx, dh = Math.min(canvas.height, Math.ceil(Math.max(p0.y, p1.y))) - dy;
+      if (dw <= 0 || dh <= 0) return;
+      const layer = dblLayer();
+      const o = layer.getContext('2d');
+      o.setTransform(1, 0, 0, 1, 0, 0);
+      o.globalCompositeOperation = 'source-over';
+      o.clearRect(dx, dy, dw, dh);
+      o.setTransform(T);
+      o.lineCap = 'butt'; o.lineJoin = 'round'; o.setLineDash([]);
+      o.strokeStyle = ctx.strokeStyle;
+      o.lineWidth = full; o.stroke(dblPath);
+      o.globalCompositeOperation = 'destination-out';
+      o.lineWidth = S.loopGap; o.stroke(dblPath);
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(layer, dx, dy, dw, dh, dx, dy, dw, dh);
+      ctx.restore();
+    };
     const arcColor = style => style === 'inf' ? C.act : style === 'unr' ? T.grey : C[style];
     const strokeStyle = style => {
       alternate = 0;
@@ -2673,7 +2735,7 @@ function render() {
       else if (variant === 'thin solid') { ctx.lineCap = 'butt'; ctx.setLineDash([]); ctx.globalAlpha = S.scopeAlpha; }
       else if (variant === 'sparse dots') ctx.setLineDash([0, 2 * period]);
       else if (variant === 'faint dots') ctx.globalAlpha = S.scopeAlpha;
-      if (ncLine) {
+      if (ncLine || dblLine) {
         ctx.lineCap = 'butt'; ctx.setLineDash([]); alternate = 0;
         ctx.lineWidth = big ? S.ncWidthActive : S.ncWidth; ctx.globalAlpha = S.ncAlpha;
       }
@@ -2686,6 +2748,7 @@ function render() {
     };
     function stroke() {
       if (glowPass || hideLine) return;
+      if (dblLine) { dblStroke(); return; }
       ctx.stroke();
       if (alternate) { // taken if reached: every other dot in the "no caret" color and size
         const saved = [ctx.strokeStyle, ctx.lineWidth];
@@ -3633,10 +3696,13 @@ function render() {
         return false;
       };
       const ncDrawn = k => S.nonCond === NC_THIN && nonCond(vk[k]);
+      const dblDrawn = k => S.loopLines === LOOP_DOUBLE && b.kind === 'loop' && vk[k] === 0;
       const strokeBranch = (k, P, yA, yB, topConn, botConn) => {
         ncLine = ncDrawn(k);
+        dblLine = dblDrawn(k);
         strokeBranch0(k, P, yA, yB, topConn, botConn);
         ncLine = false;
+        dblLine = false;
       };
       /*
        * Side rivers (S.multiOpen): the group's arc P is a plain arc from its first case to its end (the river); each
@@ -3852,8 +3918,10 @@ function render() {
           }
           if (jointX[i] !== null && !glowPass) {
             ncLine = ncDrawn(i - 1) && ncDrawn(i);
+            dblLine = dblDrawn(i - 1) && dblDrawn(i);
             counterFull(jointStyle(st(i - 1), st(i)), jointX[i], Y1[i - 1], Y0[i]);
             ncLine = false;
+            dblLine = false;
           }
         }
       } else {
@@ -3917,6 +3985,8 @@ function render() {
       radii.set(b, realRadii);
     }
     hideLine = false;
+    dblLine = false;
+    for (const m in recorded) delete ctx[m];
     if (glowPass) paintGlows();
     ctx.setLineDash([]);
     ctx.lineCap = 'butt';
