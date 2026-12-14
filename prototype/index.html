@@ -1423,6 +1423,9 @@ const TEETH_NONE = 'none', TEETH_DOTS = 'dots', TEETH_RAYS = 'rays', TEETH_FADIN
 // line, nested (the arc to the last case outermost). S.switchOuter: the outer arc (keyword to "}") as the outermost
 // arc of that fan, or none.
 const SIDE_HORIZONTAL = 'horizontal piece at most ratio × radius', SIDE_SHRINK = 'radius at least ratio × its own arc\'s radius';
+// colors of the matching keywords, mirroring the IDE's color keys (values from PhpStorm 2026.1's Light / Dark schemes)
+const MC_CARET = 'as "Identifier under caret" (the IDE\'s usage / exit point highlighting)', MC_BRACE = 'as "Matched brace" (what the plugin does now)',
+  MC_MIXED = 'braces as "Matched brace", keywords as "Identifier under caret"', MC_CUSTOM = 'custom color (below)';
 const SW_GROUPS = 'one arc per case group / arm', SW_CASES = 'one arc per case / arm, from switch / match';
 // Rivers: the arcs from the switch / match flow into a "river" per case group (a match arm with values on several
 // lines), joining it tangentially; the river ends at the group's unconditional terminator (the arm's "=>" line) with a
@@ -1506,6 +1509,7 @@ const DEFAULTS = {
   // text
   greyExcluded: true,
   matched: true,
+  matchColor: MC_CARET,
   exitKeywords: true,
   // inference
   infer: true,
@@ -1595,6 +1599,7 @@ const CONTROLS = [
   ['Text', [
     ['greyExcluded', 'Grey out excluded branches', 'check'],
     ['matched', 'Highlight matching keywords + braces', 'check'],
+    ['matchColor', 'Matching keywords: color', 'select', [MC_CARET, MC_BRACE, MC_MIXED, MC_CUSTOM]],
     ['exitKeywords', 'With them: a function\'s exit keywords (return, throw, yield, exit, die), a loop\'s break / continue', 'check'],
   ]],
   ['Condition inference', [
@@ -1610,7 +1615,7 @@ const CONTROLS = [
     ['c.def', 'Block without caret', 'color'],
     ['c.act', 'Branch with caret', 'color'],
     ['c.exc', 'Excluded branches', 'color'],
-    ['c.matched', 'Matching keywords', 'color'],
+    ['c.matched', 'Matching keywords (custom)', 'color'],
     ['c.cond', 'Matching conditions', 'color'],
     ['c.classBg', 'Class background', 'color'],
   ]],
@@ -2569,10 +2574,12 @@ function caretAreas(blocks) {
 const THEME = {
   light: { bg: '#ffffff', caretRow: '#f5f8fe', lineNo: '#aeb3c2', lineNoCur: '#5f6370', text: '#080808', kw: '#0033b3',
            var: '#871094', word: '#080808', str: '#067d17', comment: '#8c8c8c', tag: '#0033b3', html: '#0033b3', punct: '#080808', grey: '#a6a8ad',
-           guide: '#ebecf0', caret: '#000000', fold: '#a8adbd' },
+           guide: '#ebecf0', caret: '#000000', fold: '#a8adbd',
+           underCaret: '#edebfc', matchedBrace: '#93d9d9', matchedBraceBold: false },
   dark:  { bg: '#1e1f22', caretRow: '#26282e', lineNo: '#4b5059', lineNoCur: '#a1a3ab', text: '#bcbec4', kw: '#cf8e6d',
            var: '#c77dbb', word: '#bcbec4', str: '#6aab73', comment: '#7a7e85', tag: '#cf8e6d', html: '#d5b778', punct: '#bcbec4', grey: '#5f6268',
-           guide: '#313438', caret: '#ced0d6', fold: '#6f737a' },
+           guide: '#313438', caret: '#ced0d6', fold: '#6f737a',
+           underCaret: '#373b39', matchedBrace: '#43454a', matchedBraceBold: true },
 };
 
 const canvas = document.getElementById('c');
@@ -2844,11 +2851,18 @@ function render() {
       const a = Math.max(start, lineStarts[l]) - lineStarts[l];
       const b = Math.min(end, lineStarts[l] + lines[l].length) - lineStarts[l];
       if (b <= a) continue;
-      const x = textX + a * cw, w = (b - a) * cw, y = rowY(l) + 1, h = lh - 2;
-      if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(x - 1, y, w + 2, h, 3); ctx.fill(); } else ctx.fillRect(x, y, w, h);
+      // like the IDE's text attributes: the whole line height, square corners
+      ctx.fillRect(textX + a * cw, rowY(l), (b - a) * cw, lh);
     }
   };
-  if (S.matched && matched) for (const [a, b] of [...matched.hl, ...exits]) spanBg(a, b, C.matched);
+  // matching keywords: each range gets the color of the chosen IDE key; "Matched brace" is bold in the Dark scheme
+  const boldAt = new Set();
+  if (S.matched && matched) for (const [a, b] of [...matched.hl, ...exits]) {
+    const brace = /^[{}]$/.test(text.slice(a, b));
+    const asBrace = S.matchColor === MC_BRACE || (S.matchColor === MC_MIXED && brace);
+    spanBg(a, b, S.matchColor === MC_CUSTOM ? C.matched : asBrace ? T.matchedBrace : T.underCaret);
+    if (asBrace && T.matchedBraceBold) for (let o = a; o < b; o++) boldAt.add(o);
+  }
   if (S.highlightCond) for (const [a, b] of condMarks) spanBg(a, b, C.cond);
 
   if (S.glowFor !== GLOW_OFF) { if (refit) shifted(paintGlow); else paintGlow(); }
@@ -2861,11 +2875,15 @@ function render() {
     const s = lineStarts[l], line = lines[l];
     let i = 0;
     while (i < line.length) {
-      const k = isExcluded(s + i) ? 'grey' : kinds[s + i];
+      const kindAt = o => (isExcluded(o) ? 'grey' : kinds[o]) + (boldAt.has(o) ? '*' : '');
+      const k = kindAt(s + i);
       let j = i + 1;
-      while (j < line.length && (isExcluded(s + j) ? 'grey' : kinds[s + j]) === k) j++;
-      ctx.fillStyle = T[k] || T.text;
+      while (j < line.length && kindAt(s + j) === k) j++;
+      const bold = k.endsWith('*');
+      ctx.fillStyle = T[bold ? k.slice(0, -1) : k] || T.text;
+      if (bold) ctx.font = 'bold ' + font;
       ctx.fillText(line.slice(i, j), textX + i * cw, midY(l) + 1);
+      if (bold) ctx.font = font;
       i = j;
     }
   }
