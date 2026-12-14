@@ -2795,9 +2795,26 @@ function render() {
       const orig = CanvasRenderingContext2D.prototype[m], rec = recorded[m];
       ctx[m] = function (...a) { rec(...a); return orig.apply(ctx, a); };
     }
+    /*
+     * The pieces of a double line are collected (dblStroke) and painted together (dblFlush) while the style stays
+     * the same: painted one by one, at the line's opacity, they overlapped where they meet (a darker tick at every
+     * joint of a turn and a vertical line).
+     */
+    let dblPend = null; // { path, box, style: [strokeStyle, lineWidth, globalAlpha] }
     const dblStroke = () => {
       if (!dblPath || !dblBox) return;
-      const w = ctx.lineWidth, full = 2 * w + S.loopGap, m = full / 2 + 2;
+      const style = [ctx.strokeStyle, ctx.lineWidth, ctx.globalAlpha];
+      if (dblPend && style.some((v, i) => v !== dblPend.style[i])) dblFlush();
+      if (!dblPend) dblPend = { path: new Path2D(), box: null, style };
+      dblPend.path.addPath(dblPath);
+      const b = dblPend.box, c = dblBox;
+      dblPend.box = b ? [Math.min(b[0], c[0]), Math.min(b[1], c[1]), Math.max(b[2], c[2]), Math.max(b[3], c[3])] : c.slice();
+    };
+    const dblFlush = () => {
+      if (!dblPend) return;
+      const { path: dblPath, box: dblBox, style: [color, w, alpha] } = dblPend;
+      dblPend = null;
+      const full = 2 * w + S.loopGap, m = full / 2 + 2;
       const T = ctx.getTransform();
       const p0 = T.transformPoint(new DOMPoint(dblBox[0] - m, dblBox[1] - m));
       const p1 = T.transformPoint(new DOMPoint(dblBox[2] + m, dblBox[3] + m));
@@ -2811,12 +2828,13 @@ function render() {
       o.clearRect(dx, dy, dw, dh);
       o.setTransform(T);
       o.lineCap = 'butt'; o.lineJoin = 'round'; o.setLineDash([]);
-      o.strokeStyle = ctx.strokeStyle;
+      o.strokeStyle = color;
       o.lineWidth = full; o.stroke(dblPath);
       o.globalCompositeOperation = 'destination-out';
       o.lineWidth = S.loopGap; o.stroke(dblPath);
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = alpha;
       ctx.drawImage(layer, dx, dy, dw, dh, dx, dy, dw, dh);
       ctx.restore();
     };
@@ -3114,11 +3132,16 @@ function render() {
         ? [{ x: x - r, a: y0, b: y1 - r }, { cx: x, cy: y1 - r, r, a: y1 - r, b: y1 }]
         : [{ cx: x, cy: y0 + r, r, a: y0, b: y0 + r }, { x: x - r, a: y0 + r, b: y1 }] };
     };
+    // a loop arc drawn as a double line (S.loopLines; only its body, branch 0: not Twig's for ... else's else), and
+    // how much further it reaches to each side than a single thin line: w + gap / 2 instead of w / 2 (widest w)
+    const dblLoop = b => S.loopLines === LOOP_DOUBLE && b.kind === 'loop';
+    const dblExtra = () => (S.ncWidthActive + S.loopGap) / 2;
     const limitFor = b => {
       const p = b.parent;
       if (!p || !leftmost.has(p)) return areaX + S.padLeft;
       const lefts = leftmost.get(p);
-      return lefts[Math.min(branchAt(p, b.start), lefts.length - 1)] + S.nestStep;
+      const k = branchAt(p, b.start);
+      return lefts[Math.min(k, lefts.length - 1)] + S.nestStep + (dblLoop(p) && k === 0 ? dblExtra() : 0);
     };
     // Geometry of one curve from y0 (on line l0) to y1 (on line l1); each line has its own connector target.
     // tx (optional): where the curve starts, e.g. aligned with the other branches of its block.
@@ -3709,6 +3732,9 @@ function render() {
       if (b.kind === 'scope' && S.teeth !== TEETH_NONE) limit += teethExtent();
       // inward teeth of the class around it (S.classTeeth): keep the curves of its members clear of them
       if (b.parent && b.parent.kind === 'class' && S.classTeeth && S.teeth !== TEETH_NONE) limit += teethExtent();
+      // a double line (S.loopLines) is wider than a single line: keep the extra room left of it (from the parent's
+      // curve or the arcs' area); limitFor keeps it right of it for the blocks inside
+      if (dblLoop(b)) limit += dblExtra();
       const lefts = [];
       variant = (b.kind === 'scope' || b.kind === 'class') && S.scopeLine !== 'dots (same)' ? S.scopeLine : null;
       // Only classes with a single arc (not with a separate attribute arc, whose joint needs round arcs), and not
@@ -3799,11 +3825,12 @@ function render() {
         return false;
       };
       const ncDrawn = k => S.nonCond === NC_THIN && nonCond(vk[k]);
-      const dblDrawn = k => S.loopLines === LOOP_DOUBLE && b.kind === 'loop' && vk[k] === 0;
+      const dblDrawn = k => dblLoop(b) && vk[k] === 0;
       const strokeBranch = (k, P, yA, yB, topConn, botConn) => {
         ncLine = ncDrawn(k);
         dblLine = dblDrawn(k);
         strokeBranch0(k, P, yA, yB, topConn, botConn);
+        dblFlush();
         ncLine = false;
         dblLine = false;
       };
@@ -4023,6 +4050,7 @@ function render() {
             ncLine = ncDrawn(i - 1) && ncDrawn(i);
             dblLine = dblDrawn(i - 1) && dblDrawn(i);
             counterFull(jointStyle(st(i - 1), st(i)), jointX[i], Y1[i - 1], Y0[i]);
+            dblFlush();
             ncLine = false;
             dblLine = false;
           }
@@ -4088,6 +4116,7 @@ function render() {
       radii.set(b, realRadii);
     }
     hideLine = false;
+    dblFlush();
     dblLine = false;
     for (const m in recorded) delete ctx[m];
     if (glowPass) paintGlows();
