@@ -1428,6 +1428,9 @@ const SIDE_HORIZONTAL = 'horizontal piece at most ratio × radius', SIDE_SHRINK 
 const MC_CARET = 'as "Identifier under caret" (the IDE\'s usage / exit point highlighting)', MC_CUSTOM = 'custom color (below)';
 // when the caret triggers the matching keywords (the caret areas for "which block / branch" are not affected)
 const MT_TOKEN = 'caret on a keyword or brace (or right next to it)', MT_LINES = 'caret anywhere on a tag\'s lines (as before)';
+// where the caret shows a function's / loop's / switch's exit points
+const ET_KEYWORD = 'only on the main keyword (function, foreach, while, for, switch, do; JS: a method\'s name, an arrow\'s =>)',
+  ET_ALL = 'also on the modifiers, the name and the braces (as before)';
 const SW_GROUPS = 'one arc per case group / arm', SW_CASES = 'one arc per case / arm, from switch / match';
 // Rivers: the arcs from the switch / match flow into a "river" per case group (a match arm with values on several
 // lines), joining it tangentially; the river ends at the group's unconditional terminator (the arm's "=>" line) with a
@@ -1514,6 +1517,7 @@ const DEFAULTS = {
   matchColor: MC_CARET,
   matchTrigger: MT_TOKEN,
   exitKeywords: true,
+  exitTrigger: ET_KEYWORD,
   // inference
   infer: true,
   inferCertain: true,
@@ -1605,6 +1609,7 @@ const CONTROLS = [
     ['matchTrigger', 'Matching keywords: shown with the', 'select', [MT_TOKEN, MT_LINES]],
     ['matchColor', 'Matching keywords: color', 'select', [MC_CARET, MC_CUSTOM]],
     ['exitKeywords', 'With them: a function\'s exit keywords (return, throw, yield, exit, die), a loop\'s break / continue', 'check'],
+    ['exitTrigger', 'Exit keywords: shown with the caret', 'select', [ET_KEYWORD, ET_ALL]],
   ]],
   ['Condition inference', [
     ['infer', 'Decide other ifs with the same condition', 'check'],
@@ -1940,6 +1945,12 @@ function parse(tk) {
       const raw = [], kw = [];
       let from = bd.from, paren = -1;
       for (let t = from; t < bd.open; t++) if (code[t].s === '(') { paren = t; break; }
+      // the main keyword (setting "only on the main keyword"): function, a loop's keyword, switch, do; a JS arrow
+      // function's "=>"; a JS method (no keyword): its name
+      const entry = code[bd.open - 1].s === '=>' ? code[bd.open - 1]
+        : ['function', 'for', 'foreach', 'while', 'do', 'switch'].includes(code[from].s) ? code[from]
+        : paren > from ? code[paren - 1] : code[from];
+      b.exitEntry = [[entry.a, entry.b]];
       if (code[bd.open - 1].s === '=>') { // arrow function: "async" and "=>" (no keyword, no name)
         if (code[from].s === 'async') raw.push({ a: code[from].a, b: code[from].b });
         raw.push({ a: code[bd.open - 1].a, b: code[bd.open - 1].b });
@@ -2821,10 +2832,11 @@ function render() {
   }
   let matched = null, best = Infinity;
   const byToken = S.matchTrigger === MT_TOKEN;
-  const triggers = b => byToken ? [...b.hl, ...(b.exitTok || [])] : b.tags.flatMap(tg => tg.match);
+  const exitAt = b => S.exitTrigger === ET_KEYWORD ? b.exitEntry : byToken ? b.exitTok : b.exitAreas;
+  const triggers = b => byToken ? [...b.hl, ...(exitAt(b) || [])] : b.tags.flatMap(tg => tg.match);
   for (const b of blocks) if (holds(b, caret)) for (const [ma, mb] of triggers(b)) if (ma <= caret && caret <= mb && mb - ma < best) { matched = b; best = mb - ma; }
   // the matched function's / loop's exit keywords, with the caret in one of their areas (not in the parameters)
-  const exits = S.exitKeywords && matched && (byToken ? matched.exitTok : matched.exitAreas) && (byToken ? matched.exitTok : matched.exitAreas).some(([a, b]) => a <= caret && caret <= b) ? matched.exitKw : [];
+  const exits = S.exitKeywords && matched && matched.exitKw && exitAt(matched) && exitAt(matched).some(([a, b]) => a <= caret && caret <= b) ? matched.exitKw : [];
 
   // "re-fit to the visible area": the arcs are laid out in screen coordinates as if the hidden columns didn't exist
   // (curveShift = sx moves every tag's target left by the scroll, but not past the text area's left edge), so they stay

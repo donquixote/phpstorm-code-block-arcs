@@ -188,8 +188,14 @@ The same visualization as Twig Arcs, for other languages, starting with PHP:
    (`highlightUsagesHandlerFactory`, starts only on `return` / `throw` / `yield` / `yield from`) highlights whole
    statements incl. values; ours shows keywords only. (The switch's terminators `break;` / `return ...;` being part
    of the case-group tags overlaps with the IDE's feature: harmless, left as is, user.) Areas follow the usual rules
-   (from the line start if only indented; the end tag to its line's end); to be revised with feature 3: without
-   these line extensions (prototype: `exitTok` with "caret on a keyword or brace"). Engine: `ArcsBlock.Exits` (`withExits`),
+   (from the line start if only indented; the end tag to its line's end); **being revised (user, 2026-12-14; prototype
+   done, plugin not yet):** the exits show only with the caret on the construct's **main keyword** (or right next to
+   it): `function`, `for`, `foreach`, `while`, `switch`, `do` (not do-while's `while`); JS: a method's name (it has no
+   keyword), an arrow function's `=>` (not `async`). Not on the modifiers, the name of a PHP function, `{` / `}`, the
+   indentation, the rest of the `}` line or an exit keyword. So two layers, both by the token under the caret: any of
+   the block's keywords / braces shows its matching keywords (feature 3), only the main keyword also its exits.
+   Prototype setting "Exit keywords: shown with the caret" (`exitTrigger`: main keyword, default / also modifiers,
+   name and braces, as before); `b.exitEntry`. Engine: `ArcsBlock.Exits` (`withExits`),
    `Block.exitAreas` / `exitKeywords`, `exitsAt`, `Result.exits`; adapters: `PhpBlocks.exits` / `exitKeywords` /
    `breakingExits` (loops and switch), `JsBlocks.functionExits` / `breakingExits`. Test `CodeBlockArcsExitsTest` (`describe`'s "matched:" line
    gets " | exits: ..."). Prototype: `exitPoints` in `parse` (on tokens: `bodies` records the braced bodies of
