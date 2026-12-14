@@ -1914,7 +1914,8 @@ function parse(tk) {
   // end), do-while's "while") and exitKw = the keywords: a function's return / throw / yield (+ "from" / "*"), exit,
   // die; a loop's break / continue that leave / continue it or a loop around it (PHP "break 2" counts loops and
   // switches; JS labels), and
-  // every return / throw (PHP also exit / die) inside it, which leave it too (user, 2026-12-14; not yield).
+  // every return / throw (PHP also exit / die) inside it, which leave it too (user, 2026-12-14; not yield). A switch
+  // the same as a loop.
   // Not those inside nested functions / classes. caretAreas turns exitRaw into exitAreas.
   const exitPoints = blocks => {
     const end = bd => bd.close < 0 ? code.length : bd.close;
@@ -1925,7 +1926,8 @@ function parse(tk) {
     const member = t => t > 0 && ['->', '?->', '::', '.', '?.'].includes(code[t - 1].s);
     for (const b of blocks) {
       const bd = b.body;
-      if (!bd || bd.from === undefined || !(b.kind === 'scope' || b.kind === 'loop')) continue;
+      // switch: like a loop (user, 2026-12-14; a JS continue inside continues the loop around it, so it leaves too)
+      if (!bd || bd.from === undefined || !(b.kind === 'scope' || b.kind === 'loop' || b.kind === 'switch')) continue;
       const raw = [], kw = [];
       let from = bd.from, paren = -1;
       for (let t = from; t < bd.open; t++) if (code[t].s === '(') { paren = t; break; }

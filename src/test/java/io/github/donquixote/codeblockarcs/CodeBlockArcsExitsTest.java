@@ -86,6 +86,68 @@ public class CodeBlockArcsExitsTest extends BasePlatformTestCase {
         assertEquals("matched: foreach : endforeach | exits: continue", php(PHP_LOOPS, 5));
     }
 
+    private static final String PHP_SWITCH = """
+            <?php
+            foreach ($xs as $x) {
+                <1>switch (<2>$x) {
+                    case 1:
+                        if ($x) break;
+                        foreach ($ys as $y) {
+                            if ($y) break;
+                            if ($y) break 2;
+                            if ($y) continue 3;
+                        }
+                        return 1;
+                    case 2:
+                        continue;
+                    case 3:
+                        throw new E();
+                    default:
+                        $f = function () { return 2; };
+                        exit();
+                }<3>
+            }
+            """;
+
+    public void testPhpSwitch() {
+        // like a loop: its own break (also from an if), break 2 from a loop inside it, continue 3 of the loop
+        // around it, return, continue (a level in PHP, like break), throw, exit; not the inner loop's break, not the
+        // closure's return
+        String exits = " | exits: break break continue return continue throw exit";
+        assertTrue(php(PHP_SWITCH, 1), php(PHP_SWITCH, 1).endsWith(exits));
+        assertTrue(php(PHP_SWITCH, 3), php(PHP_SWITCH, 3).endsWith(exits));
+        // in the subject: no exits
+        assertFalse(php(PHP_SWITCH, 2), php(PHP_SWITCH, 2).contains("exits"));
+    }
+
+    private static final String JS_SWITCH = """
+            function f(xs) {
+                for (const x of xs) {
+                    <1>switch (x) {
+                        case 1:
+                            if (x) break;
+                            for (const y of x) {
+                                if (y) break;
+                                if (y) continue;
+                            }
+                            return 1;
+                        case 2:
+                            continue;
+                        default:
+                            xs.forEach((z) => { return z; });
+                            throw new Error();
+                    }
+                }
+            }
+            """;
+
+    public void testJsSwitch() {
+        // its own break, return, the continue of the loop around it (it leaves the switch), throw; not the inner
+        // loop's break / continue, not the arrow function's return
+        String matched = js(JS_SWITCH, 1);
+        assertTrue(matched, matched.endsWith(" | exits: break return continue throw"));
+    }
+
     private static final String JS = """
             function* <1>f(<2>a) {
                 <7>for (const x of a) {

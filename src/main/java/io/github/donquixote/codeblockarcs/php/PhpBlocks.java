@@ -375,13 +375,14 @@ final class PhpBlocks {
             PhpTokenTypes.kwEXIT, PhpTokenTypes.kwDIE);
 
     /**
-     * The {@code break} / {@code continue} keywords that leave or continue {@code loop} or a loop around it (which
+     * Exits of a loop or switch ({@code loop}): the {@code break} / {@code continue} keywords that leave or continue
+     * it or a loop / switch around it (which
      * leaves this one too; user, 2026-12-14): {@code break n} counts the enclosing loops and switches (a switch counts
      * for {@code continue} too, as in PHP); and every {@code return},
      * {@code throw}, {@code exit} and {@code die} in it (user, 2026-12-14), which leave it too. Not inside nested
      * functions.
      */
-    private static List<TextRange> loopExits(PsiElement loop) {
+    private static List<TextRange> breakingExits(PsiElement loop) {
         List<TextRange> out = new ArrayList<>();
         collectLeaves(loop, loop, leaf -> {
             IElementType type = PsiUtilCore.getElementType(leaf);
@@ -451,7 +452,7 @@ final class PhpBlocks {
             }
             // do { ... } while (...);: the while keyword counts like the end tag
             PsiElement doWhile = e instanceof DoWhile ? lastChild(e, PhpTokenTypes.kwWHILE) : null;
-            return b.withExits(exits(b, start(keyword), keyword, opener, doWhile, loopExits(e)));
+            return b.withExits(exits(b, start(keyword), keyword, opener, doWhile, breakingExits(e)));
         }
         if (e instanceof Try t) {
             return tryBlock(t);
@@ -590,10 +591,12 @@ final class PhpBlocks {
 
         List<ArcsBlock> out = new ArrayList<>();
         List<TextRange> outerTags = List.of(new TextRange(start(keyword), end(opener)), endTag);
-        out.add(new ArcsBlock(union(s.getTextRange(), outerTags), Kind.OTHER, outerTags,
+        ArcsBlock outer = new ArcsBlock(union(s.getTextRange(), outerTags), Kind.OTHER, outerTags,
                 new int[]{keyword.getTextRange().getStartOffset(), anchorOf(s, endTag)}, null, null, null, null, highlights)
                 .asNonConditional().withCases(ArcsBlock.Cases.SWITCH)
-                .withHead(0, ArcsHeads.find(s, keyword.getTextRange().getEndOffset(), opener.getTextRange().getStartOffset())));
+                .withHead(0, ArcsHeads.find(s, keyword.getTextRange().getEndOffset(), opener.getTextRange().getStartOffset()));
+        // exit points like a loop's (user, 2026-12-14): on the switch keyword, its { / : and its end tag
+        out.add(outer.withExits(exits(outer, start(keyword), keyword, opener, null, breakingExits(s))));
         if (!tags.isEmpty()) {
             PhpCase lastCase = cases.get(cases.size() - 1);
             PsiElement lastStatement = open ? lastStatement(lastCase) : previousEnd;

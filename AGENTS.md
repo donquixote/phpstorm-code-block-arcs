@@ -157,14 +157,17 @@ The same visualization as Twig Arcs, for other languages, starting with PHP:
    continue a loop around it (`break 2;` / `continue 2;` in the loop itself: they leave it too; user 2026-12-14;
    the target contains the loop), and every `return` / `throw`
    (PHP also `exit` / `die`; not `yield`) inside them at any depth (user 2026-12-14: they leave the loop too); area: keyword
-   up to the `(` of the condition, `{` / `:`, end tag, do-while's `while`. Not with the caret in the parameters /
+   up to the `(` of the condition, `{` / `:`, end tag, do-while's `while`. **Switch** the same as a loop (user
+   2026-12-14; on the outer block: `switch` up to the `(`, `{` / `:`, end tag; a JS `continue` inside continues the
+   loop around, so it counts; PHP counts the switch as a level for `continue` too). Not match (user: unclear what it
+   would show). Not with the caret in the parameters /
    condition, and nothing from the caret on an exit keyword: there the IDE's own `PhpHighlightExitPointsHandler`
    (`highlightUsagesHandlerFactory`, starts only on `return` / `throw` / `yield` / `yield from`) highlights whole
    statements incl. values; ours shows keywords only. (The switch's terminators `break;` / `return ...;` being part
    of the case-group tags overlaps with the IDE's feature: harmless, left as is, user.) Areas follow the usual rules
    (from the line start if only indented; the end tag to its line's end). Engine: `ArcsBlock.Exits` (`withExits`),
    `Block.exitAreas` / `exitKeywords`, `exitsAt`, `Result.exits`; adapters: `PhpBlocks.exits` / `exitKeywords` /
-   `loopExits`, `JsBlocks.functionExits` / `loopExits`. Test `CodeBlockArcsExitsTest` (`describe`'s "matched:" line
+   `breakingExits` (loops and switch), `JsBlocks.functionExits` / `breakingExits`. Test `CodeBlockArcsExitsTest` (`describe`'s "matched:" line
    gets " | exits: ..."). Prototype: `exitPoints` in `parse` (on tokens: `bodies` records the braced bodies of
    functions, classes, loops and switches; no alternative syntax), `exitAreas` in `caretAreas`, checkbox
    `exitKeywords` (default on) under "Text". Not yet tried in the IDE.

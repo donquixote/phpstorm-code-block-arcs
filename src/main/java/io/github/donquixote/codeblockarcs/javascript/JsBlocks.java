@@ -139,11 +139,11 @@ final class JsBlocks {
             block = ifBlock(s);
         } else if (e instanceof JSDoWhileStatement s) {
             block = single(s, JSTokenTypes.DO_KEYWORD, s.getBody(), Kind.LOOP);
-            block = block == null ? null : block.withExits(loopExits(block, s, firstChild(s, JSTokenTypes.DO_KEYWORD),
+            block = block == null ? null : block.withExits(breakingExits(block, s, firstChild(s, JSTokenTypes.DO_KEYWORD),
                     firstChild(s, JSTokenTypes.WHILE_KEYWORD)));
         } else if (e instanceof JSLoopStatement s) {
             block = single(s, firstLeaf(s), s.getBody(), Kind.LOOP);
-            block = block == null ? null : block.withExits(loopExits(block, s, firstLeaf(s), null));
+            block = block == null ? null : block.withExits(breakingExits(block, s, firstLeaf(s), null));
         } else if (e instanceof JSTryStatement t) {
             block = tryBlock(t);
         } else if (e instanceof JSSwitchStatement s) {
@@ -207,11 +207,11 @@ final class JsBlocks {
     }
 
     /**
-     * A loop's exit points: the {@code break} / {@code continue} keywords that leave or continue it or a statement
+     * A loop's or switch's exit points: the {@code break} / {@code continue} keywords that leave or continue it or a statement
      * around it (with a label; that leaves this loop too, user 2026-12-14), and every {@code return} / {@code throw} in it, which leave it too (user, 2026-12-14; not
      * {@code yield}). Caret areas: its keyword up to the {@code (}, the braces, do-while's {@code while}.
      */
-    private static ArcsBlock.Exits loopExits(ArcsBlock b, JSStatement loop, @Nullable PsiElement keyword,
+    private static ArcsBlock.Exits breakingExits(ArcsBlock b, JSStatement loop, @Nullable PsiElement keyword,
                                              @Nullable PsiElement extra) {
         List<TextRange> areas = new ArrayList<>();
         if (keyword != null) {
@@ -477,10 +477,12 @@ final class JsBlocks {
         List<ArcsBlock> out = new ArrayList<>();
         List<TextRange> outerTags = List.of(new TextRange(keyword.getTextRange().getStartOffset(), open.getTextRange().getEndOffset()),
                 close.getTextRange());
-        out.add(new ArcsBlock(union(s.getTextRange(), outerTags), Kind.OTHER, outerTags,
+        ArcsBlock outer = new ArcsBlock(union(s.getTextRange(), outerTags), Kind.OTHER, outerTags,
                 new int[]{keyword.getTextRange().getStartOffset(), close.getTextRange().getStartOffset()},
                 null, null, null, null, highlights).asNonConditional().withCases(ArcsBlock.Cases.SWITCH)
-                .withHead(0, ArcsHeads.find(s, keyword.getTextRange().getEndOffset(), open.getTextRange().getStartOffset())));
+                .withHead(0, ArcsHeads.find(s, keyword.getTextRange().getEndOffset(), open.getTextRange().getStartOffset()));
+        // exit points like a loop's (user, 2026-12-14): a continue inside continues the loop around, so it leaves too
+        out.add(outer.withExits(breakingExits(outer, s, keyword, null)));
         if (!tags.isEmpty()) {
             PsiElement lastStatement = inGroup ? lastStatement(lastCase) : previousEnd;
             int headerEnd = caseHeaderEnd(lastCase, null);
