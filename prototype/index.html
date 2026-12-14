@@ -1116,6 +1116,152 @@ export class OrderList {
   }
 }
 `,
+  'JavaScript: loops': `// Loops in JavaScript: every loop kind, nested loops, loops and conditions, break / continue (also with labels, to
+// leave or continue an outer loop), return and throw inside loops, yield in a generator, loops in callbacks (a
+// return there leaves the callback, not the function around it).
+
+function loopKinds(items, n) {
+  for (let i = 0; i < n; i++) {
+    if (i > 100) {
+      return;
+    }
+    console.log(i);
+  }
+  for (const item of items) {
+    if (item === null) {
+      continue;
+    }
+    console.log(item);
+  }
+  for (const key in items) {
+    if (key.startsWith('_')) {
+      break;
+    }
+  }
+  while (items.length) {
+    if (items.length < 3) {
+      break;
+    }
+    items.pop();
+  }
+  do {
+    n--;
+    if (n < -10) {
+      throw new RangeError('Counted too far.');
+    }
+  } while (n > 0);
+}
+
+function nestedLoops(matrix) {
+  const result = [];
+  rows: for (const row of matrix) {
+    for (let cell of row) {
+      if (cell === 0) {
+        continue rows;
+      }
+      for (let k = 0; k < cell; k++) {
+        while (cell > 10) {
+          if (cell > 1000) {
+            throw new Error('Cell too large.');
+          }
+          cell = Math.floor(cell / 2);
+        }
+        if (k > 50) {
+          break rows;
+        }
+        result.push(k);
+      }
+    }
+  }
+  return result;
+}
+
+function loopsAndConditions(nodes, deep) {
+  let count = 0;
+  if (deep) {
+    for (const node of nodes) {
+      if (!node.published) {
+        continue;
+      }
+      for (const child of node.children) {
+        if (child.empty) {
+          return count;
+        }
+        count++;
+      }
+    }
+  } else {
+    for (const node of nodes) {
+      count += node.published ? 1 : 0;
+    }
+  }
+  return count;
+}
+
+function* walk(tree) {
+  const stack = [tree];
+  while (stack.length) {
+    const node = stack.pop();
+    if (!node) {
+      continue;
+    }
+    yield node;
+    for (const child of node.children) {
+      if (child.hidden) {
+        break;
+      }
+      stack.push(child);
+    }
+  }
+}
+
+async function runQueue(queue) {
+  while (queue.length) {
+    const job = queue.shift();
+    try {
+      for (const step of job.steps) {
+        if (!step) {
+          throw new Error('Empty step.');
+        }
+        await step.run();
+      }
+      if (job.last) {
+        return;
+      }
+    } catch (e) {
+      queue.push(job);
+      continue;
+    } finally {
+      job.release();
+    }
+  }
+}
+
+function loopsInCallbacks(groups) {
+  return groups.map((group) => {
+    let sum = 0;
+    for (const value of group) {
+      if (value === null) {
+        break;
+      }
+      do {
+        sum++;
+        if (sum > 100) {
+          return sum;
+        }
+      } while (value - sum > 0);
+    }
+    group.forEach(function (value) {
+      if (value < 0) {
+        return;
+      }
+      sum += value;
+    });
+    return sum;
+  });
+}
+`,
+
   'JavaScript: nested closures': `// Closures inside closures: callbacks, functions returning functions, a module wrapped in a function,
 // event handlers, promise chains. With loops, ifs and try / catch between them.
 
