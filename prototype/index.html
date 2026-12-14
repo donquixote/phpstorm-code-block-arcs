@@ -1211,6 +1211,7 @@ const DEFAULTS = {
   // text
   greyExcluded: true,
   matched: true,
+  exitKeywords: true,
   // inference
   infer: true,
   inferCertain: true,
@@ -1297,6 +1298,7 @@ const CONTROLS = [
   ['Text', [
     ['greyExcluded', 'Grey out excluded branches', 'check'],
     ['matched', 'Highlight matching keywords + braces', 'check'],
+    ['exitKeywords', 'With them: a function\'s exit keywords (return, throw, yield, exit, die), a loop\'s break / continue', 'check'],
   ]],
   ['Condition inference', [
     ['infer', 'Decide other ifs with the same condition', 'check'],
@@ -1545,6 +1547,9 @@ function parse(tk) {
   let cont = null;    // block whose branch just closed, waiting for else/elseif/catch/finally: {block, close}
   let paren = 0;      // depth of ( and [
   const doCloses = new Set(); // token indices of "}" that close a do block
+  // braced bodies of functions, classes, loops and switches (also one-line ones without an arc), for exit points:
+  // {open, close (token indices; close -1 while open), kind, block, from (keyword / start token index)}
+  const bodies = [];
   const arms = [];    // open match blocks: {block, inner, paren, armStart: token index | null, comma: token | null}
   const top = () => frames[frames.length - 1];
   // Missing tags: the missing tag is an empty placeholder tag (no highlight, no caret area)
@@ -1604,6 +1609,64 @@ function parse(tk) {
     if (start < 0) return null;
     const a = code[start].a;
     return { block: { kind: 'scope', tags: [], hl: [], start: a }, tag: { a, endLine: line(a), startLine: line(a), hl, cond: null }, from: start };
+  };
+  // Exit points (like the plugin's ArcsBlock.Exits): per function / loop block, exitRaw = where the caret shows them
+  // ({a, b, end}: the keyword / modifiers / name up to the "(", an arrow's "=>", the "{", the "}" (end: to its line's
+  // end), do-while's "while") and exitKw = the keywords: a function's return / throw / yield (+ "from" / "*"), exit,
+  // die; a loop's break / continue that leave / continue it (PHP "break 2" counts loops and switches; JS labels).
+  // Not those inside nested functions / classes. caretAreas turns exitRaw into exitAreas.
+  const exitPoints = blocks => {
+    const end = bd => bd.close < 0 ? code.length : bd.close;
+    const inside = (t, bd) => bd.open < t && t < end(bd);
+    const fnBodies = bodies.filter(bd => bd.kind === 'scope' || bd.kind === 'class');
+    const fnOf = t => fnBodies.filter(bd => inside(t, bd)).reduce((m, bd) => !m || bd.open > m.open ? bd : m, null);
+    const EXITS = JS ? ['return', 'throw', 'yield'] : ['return', 'throw', 'yield', 'exit', 'die'];
+    const member = t => t > 0 && ['->', '?->', '::', '.', '?.'].includes(code[t - 1].s);
+    for (const b of blocks) {
+      const bd = b.body;
+      if (!bd || bd.from === undefined || !(b.kind === 'scope' || b.kind === 'loop')) continue;
+      const raw = [], kw = [];
+      let from = bd.from, paren = -1;
+      for (let t = from; t < bd.open; t++) if (code[t].s === '(') { paren = t; break; }
+      if (code[bd.open - 1].s === '=>') { // arrow function: "async" and "=>" (no keyword, no name)
+        if (code[from].s === 'async') raw.push({ a: code[from].a, b: code[from].b });
+        raw.push({ a: code[bd.open - 1].a, b: code[bd.open - 1].b });
+      } else {
+        while (from > 0 && MODIFIERS.has(code[from - 1].s) && lineOf(code[from - 1].a) === lineOf(code[from].a)) from--;
+        raw.push({ a: code[from].a, b: paren > from ? code[paren].a : code[bd.from].b });
+      }
+      raw.push({ a: code[bd.open].a, b: code[bd.open].b });
+      if (bd.close >= 0) {
+        raw.push({ a: code[bd.close].a, b: code[bd.close].b, end: true });
+        if (b.isDo && code[bd.close + 1] && code[bd.close + 1].s === 'while') raw.push({ a: code[bd.close + 1].a, b: code[bd.close + 1].b });
+      }
+      const fn = b.kind === 'scope' ? bd : fnOf(bd.open);
+      for (let t = bd.open + 1; t < end(bd); t++) {
+        const s = code[t].s;
+        if (member(t) || fnOf(t) !== fn) continue;
+        if (b.kind === 'scope') {
+          if (EXITS.includes(s)) kw.push([code[t].a, code[t].b]);
+          else if (s === (JS ? '*' : 'from') && code[t - 1].s === 'yield') kw.push([code[t].a, code[t].b]);
+          continue;
+        }
+        if (s !== 'break' && s !== 'continue') continue;
+        // the loops / switches around t, innermost first, inside t's function
+        const around = bodies.filter(o => (o.kind === 'loop' || o.kind === 'switch') && inside(t, o) && (!fn || inside(o.open, fn)))
+          .sort((p, q) => q.open - p.open);
+        const next = code[t + 1];
+        let target;
+        if (JS) {
+          const label = next && next.t === 'word' && lineOf(next.a) === lineOf(code[t].a) ? next.s : null;
+          const labelOf = o => o.from >= 2 && code[o.from - 1].s === ':' && code[o.from - 2].t === 'word' ? code[o.from - 2].s : null;
+          target = label ? around.find(o => labelOf(o) === label) : around.find(o => s === 'break' || o.kind === 'loop');
+        } else {
+          const levels = next && /^\d+$/.test(next.s) ? +next.s : 1;
+          target = around[levels - 1];
+        }
+        if (target === bd) kw.push([code[t].a, code[t].b]);
+      }
+      if (kw.length) { b.exitRaw = raw; b.exitKw = kw; }
+    }
   };
   const declHeader = i => {
     let mod = i;
@@ -1805,6 +1868,10 @@ function parse(tk) {
         }
         pending.tag.b = x.b;
         pending.tag.hl.push([x.a, x.b]);
+        if (['scope', 'class', 'loop', 'switch'].includes(pending.block.kind) && !pending.block.body) {
+          pending.block.body = { open: i, close: -1, kind: pending.block.kind, block: pending.block, from: pending.from };
+          bodies.push(pending.block.body);
+        }
         pending.block.tags.push(pending.tag);
         frames.push(pending.block);
         if (pending.block.kind === 'switch') pending.block.inner = { kind: 'cases', tags: [], hl: [], start: null };
@@ -1833,6 +1900,7 @@ function parse(tk) {
       const block = frames.pop();
       cont = null;
       if (!block) continue;
+      if (block.body && block.body.close < 0) block.body.close = i;
       if (block.isDo) doCloses.add(i);
       const lastTag = block.tags[block.tags.length - 1]; // ") {}": the body is on the head's last line, one arc
       if (lastTag && lastTag.head && lastTag.head.startLine === line(x.a)) delete lastTag.head;
@@ -1902,6 +1970,7 @@ function parse(tk) {
     if (b.attrSplit) { b.through = [true, false]; b.always = [true, true]; }
   }
   for (const b of blocks) if (b.hlAll) { b.hl = b.hlAll; b.inner.hl = b.hlAll; }
+  exitPoints(blocks);
   nest(blocks);
   return { blocks, assignments };
 }
@@ -2182,6 +2251,8 @@ function caretAreas(blocks) {
         if (lead > tg.endLine + 1) tg.gap = [lineStarts[tg.endLine + 1], lineStarts[lead]];
       }
     });
+    // exit points: from the line start if only indented, the end tag to its line's end
+    b.exitAreas = b.exitRaw ? b.exitRaw.map(r => [lsi(r.a), r.end ? lineEnd(r.b) : r.b]) : null;
     const first = lineOf(b.tags[0].ta), lead = leadLine(first);
     b.cs = lead < first ? lineStarts[lead] : b.tags[0].ta;
     b.ce = Math.max(b.tags[n - 1].tb, b.end);
@@ -2423,6 +2494,8 @@ function render() {
   }
   let matched = null, best = Infinity;
   for (const b of blocks) if (holds(b, caret)) for (const tg of b.tags) for (const [ma, mb] of tg.match) if (ma <= caret && caret <= mb && mb - ma < best) { matched = b; best = mb - ma; }
+  // the matched function's / loop's exit keywords, with the caret in one of their areas (not in the parameters)
+  const exits = S.exitKeywords && matched && matched.exitAreas && matched.exitAreas.some(([a, b]) => a <= caret && caret <= b) ? matched.exitKw : [];
 
   // "re-fit to the visible area": the arcs are laid out in screen coordinates as if the hidden columns didn't exist
   // (curveShift = sx moves every tag's target left by the scroll, but not past the text area's left edge), so they stay
@@ -2463,7 +2536,7 @@ function render() {
       if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(x - 1, y, w + 2, h, 3); ctx.fill(); } else ctx.fillRect(x, y, w, h);
     }
   };
-  if (S.matched && matched) for (const [a, b] of matched.hl) spanBg(a, b, C.matched);
+  if (S.matched && matched) for (const [a, b] of [...matched.hl, ...exits]) spanBg(a, b, C.matched);
   if (S.highlightCond) for (const [a, b] of condMarks) spanBg(a, b, C.cond);
 
   if (S.glowFor !== GLOW_OFF) { if (refit) shifted(paintGlow); else paintGlow(); }

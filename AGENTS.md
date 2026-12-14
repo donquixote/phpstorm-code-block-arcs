@@ -147,7 +147,7 @@ The same visualization as Twig Arcs, for other languages, starting with PHP:
    `Block` `caretRange` / `tagAreas` / `bounds` / `gaps`, `holds()`, `branchAt()` uses `bounds`, `leadLine()` with the
    adapter's comment ranges (`ArcsStructure.comments`). Prototype: `caretAreas()`, `holds()`.
 
-6. **Exit points** (user request 2026-12-14, in the plugin): with the caret on a function's keyword / modifiers /
+6. **Exit points** (user request 2026-12-14, in the plugin and the prototype): with the caret on a function's keyword / modifiers /
    name (up to the `(` of the parameters), its `{` or its end tag, the matching highlight also covers the function's
    exit *keywords*: PHP `return`, `throw`, `yield` (+ the `from` of `yield from`), `exit`, `die`; JS `return`,
    `throw`, `yield` (+ the `*` of `yield*`, via `JSFunctionExitPoint`). Not those of nested functions / closures /
@@ -161,7 +161,9 @@ The same visualization as Twig Arcs, for other languages, starting with PHP:
    (from the line start if only indented; the end tag to its line's end). Engine: `ArcsBlock.Exits` (`withExits`),
    `Block.exitAreas` / `exitKeywords`, `exitsAt`, `Result.exits`; adapters: `PhpBlocks.exits` / `exitKeywords` /
    `loopExits`, `JsBlocks.functionExits` / `loopExits`. Test `CodeBlockArcsExitsTest` (`describe`'s "matched:" line
-   gets " | exits: ..."). Not yet tried in the IDE.
+   gets " | exits: ..."). Prototype: `exitPoints` in `parse` (on tokens: `bodies` records the braced bodies of
+   functions, classes, loops and switches; no alternative syntax), `exitAreas` in `caretAreas`, checkbox
+   `exitKeywords` (default on) under "Text". Not yet tried in the IDE.
 
 ## Decisions (from the planning discussion with the user)
 
