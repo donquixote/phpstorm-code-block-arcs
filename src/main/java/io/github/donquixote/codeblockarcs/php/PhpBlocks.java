@@ -36,6 +36,7 @@ import com.jetbrains.php.lang.psi.elements.PhpExit;
 import com.jetbrains.php.lang.psi.elements.PhpPsiElement;
 import com.jetbrains.php.lang.psi.elements.PhpReturn;
 import com.jetbrains.php.lang.psi.elements.PhpSwitch;
+import com.jetbrains.php.lang.psi.elements.PhpYield;
 import com.jetbrains.php.lang.psi.elements.PhpThrowExpression;
 import com.jetbrains.php.lang.psi.elements.PhpUnset;
 import com.jetbrains.php.lang.psi.elements.Try;
@@ -314,7 +315,114 @@ final class PhpBlocks {
         ArcsBlock b = declarationBlock(e, keyword, body.getFirstChild(), hasBraces(body) ? body.getLastChild() : null, attributes);
         // a parameter list over several lines: the declaration's branch (the last one; the first is the attributes')
         return b.withHead(b.branchCount() - 1, ArcsHeads.find(e, keyword.getTextRange().getEndOffset(),
-                body.getFirstChild().getTextRange().getStartOffset()));
+                body.getFirstChild().getTextRange().getStartOffset()))
+                .withExits(exits(b, declarationStart(e, keyword), keyword, body.getFirstChild(), null,
+                        exitKeywords(body, e)));
+    }
+
+    // ---------------------------------------------------------------- exit points
+
+    /**
+     * Exit points of a function or loop (see {@link ArcsBlock.Exits}): the caret areas are the declaration / loop
+     * keyword from {@code start} (modifiers) up to the {@code (} of the parameters / condition (so the name counts, the
+     * parameters don't), the {@code {} / {@code :}, the end tag (unless missing) and {@code extra} (do-while's
+     * {@code while}).
+     */
+    private static ArcsBlock.Exits exits(ArcsBlock b, int start, PsiElement keyword, PsiElement opener,
+                                         @Nullable PsiElement extra, List<TextRange> keywords) {
+        int headEnd = keyword.getTextRange().getEndOffset();
+        for (PsiElement leaf = PsiTreeUtil.nextLeaf(keyword); leaf != null && leaf.getTextRange().getStartOffset()
+                < opener.getTextRange().getStartOffset(); leaf = PsiTreeUtil.nextLeaf(leaf)) {
+            if (PsiUtilCore.getElementType(leaf) == PhpTokenTypes.chLPAREN) {
+                headEnd = leaf.getTextRange().getStartOffset();
+                break;
+            }
+        }
+        List<TextRange> areas = new ArrayList<>();
+        areas.add(new TextRange(start, Math.max(start, headEnd)));
+        areas.add(opener.getTextRange());
+        if (extra != null) {
+            areas.add(extra.getTextRange());
+        }
+        if (!b.openEnd()) {
+            areas.add(b.tags().get(b.tags().size() - 1));
+        }
+        return new ArcsBlock.Exits(areas, keywords);
+    }
+
+    private static final TokenSet EXIT_KEYWORDS = TokenSet.create(PhpTokenTypes.kwRETURN, PhpTokenTypes.kwTHROW,
+            PhpTokenTypes.kwYIELD, PhpTokenTypes.kwEXIT, PhpTokenTypes.kwDIE);
+
+    /**
+     * The exit keywords in a function's body: {@code return}, {@code throw}, {@code yield} (and the {@code from} of
+     * {@code yield from}), {@code exit}, {@code die}; not those of nested functions / closures / classes.
+     */
+    private static List<TextRange> exitKeywords(PsiElement body, PsiElement function) {
+        List<TextRange> out = new ArrayList<>();
+        collectLeaves(body, function, leaf -> {
+            IElementType type = PsiUtilCore.getElementType(leaf);
+            if (EXIT_KEYWORDS.contains(type)) {
+                out.add(leaf.getTextRange());
+            } else if ("from".equalsIgnoreCase(leaf.getText()) && leaf.getParent() instanceof PhpYield) {
+                out.add(leaf.getTextRange());
+            }
+        });
+        return out;
+    }
+
+    /**
+     * The {@code break} / {@code continue} keywords that leave or continue {@code loop}: {@code break n} counts the
+     * enclosing loops and switches (a switch counts for {@code continue} too, as in PHP); not inside nested functions.
+     */
+    private static List<TextRange> loopExits(PsiElement loop) {
+        List<TextRange> out = new ArrayList<>();
+        collectLeaves(loop, loop, leaf -> {
+            IElementType type = PsiUtilCore.getElementType(leaf);
+            if ((type == PhpTokenTypes.kwBREAK || type == PhpTokenTypes.kwCONTINUE)
+                    && leaf.getParent() instanceof com.jetbrains.php.lang.psi.elements.StatementWithArgument statement
+                    && loopTarget(statement) == loop) {
+                out.add(leaf.getTextRange());
+            }
+        });
+        return out;
+    }
+
+    /** The loop or switch that a {@code break n} / {@code continue n} leaves (n = 1 without a number), or null. */
+    private static @Nullable PsiElement loopTarget(com.jetbrains.php.lang.psi.elements.StatementWithArgument statement) {
+        int levels = 1;
+        if (statement.getArgument() != null) {
+            try {
+                levels = Integer.parseInt(statement.getArgument().getText().trim());
+            } catch (NumberFormatException ex) {
+                return null; // not a literal level
+            }
+        }
+        for (PsiElement p = statement.getParent(); p != null && !(p instanceof PsiFile); p = p.getParent()) {
+            if (p instanceof Function || p instanceof PhpClass) {
+                return null;
+            }
+            if (p instanceof ForeachStatement || p instanceof For || p instanceof While || p instanceof DoWhile
+                    || p instanceof PhpSwitch) {
+                if (--levels <= 0) {
+                    return p;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Every leaf under {@code e}, without the contents of functions / classes nested in {@code owner}. */
+    private static void collectLeaves(PsiElement e, PsiElement owner, java.util.function.Consumer<PsiElement> out) {
+        for (PsiElement c = e.getFirstChild(); c != null; c = c.getNextSibling()) {
+            if (c != owner && (c instanceof Function || c instanceof PhpClass)) {
+                continue;
+            }
+            if (c.getFirstChild() == null) {
+                out.accept(c);
+            } else {
+                collectLeaves(c, owner, out);
+            }
+        }
     }
 
     private static @Nullable ArcsBlock toBlock(PsiElement e) {
@@ -324,13 +432,17 @@ final class PhpBlocks {
             }
             return ifBlock(ifStatement);
         }
-        if (e instanceof ForeachStatement || e instanceof For || e instanceof While) {
-            PsiElement keyword = firstChild(e, TokenSet.create(PhpTokenTypes.kwFOREACH, PhpTokenTypes.kwFOR, PhpTokenTypes.kwWHILE));
-            return keyword == null ? null : build(e, Kind.LOOP, List.of(new Part(keyword, e, body(e))), null, null, null);
-        }
-        if (e instanceof DoWhile) {
-            PsiElement keyword = firstChild(e, TokenSet.create(PhpTokenTypes.kwDO));
-            return keyword == null ? null : build(e, Kind.LOOP, List.of(new Part(keyword, e, body(e))), null, null, null);
+        if (e instanceof ForeachStatement || e instanceof For || e instanceof While || e instanceof DoWhile) {
+            PsiElement keyword = firstChild(e, TokenSet.create(PhpTokenTypes.kwFOREACH, PhpTokenTypes.kwFOR,
+                    PhpTokenTypes.kwWHILE, PhpTokenTypes.kwDO));
+            ArcsBlock b = keyword == null ? null : build(e, Kind.LOOP, List.of(new Part(keyword, e, body(e))), null, null, null);
+            PsiElement opener = opener(e, body(e));
+            if (b == null || opener == null) {
+                return b;
+            }
+            // do { ... } while (...);: the while keyword counts like the end tag
+            PsiElement doWhile = e instanceof DoWhile ? lastChild(e, PhpTokenTypes.kwWHILE) : null;
+            return b.withExits(exits(b, start(keyword), keyword, opener, doWhile, loopExits(e)));
         }
         if (e instanceof Try t) {
             return tryBlock(t);

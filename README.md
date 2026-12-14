@@ -33,6 +33,9 @@ For backgrounds on Twig's `{% %}`, `{{ }}` and `{# #}` tags, see
   all its keywords and braces are highlighted: `if`, `{`, `}`, `elseif`, `{`, `}`, `else`, `{`, `}` (alternative
   syntax: `if`, `:`, `else`, `:`, `endif`). Useful when the `{` sits at the end of a long line. In Twig the whole
   tags are highlighted: `{% if a %}`, `{% else %}`, `{% endif %}`.
+  With the caret on a function's keyword, name or braces (not its parameters), its exit keywords are highlighted
+  too: `return`, `throw`, `yield`, `exit`, `die` (only the keywords; nested closures have their own). On a loop's
+  keyword or braces (not its condition): the `break` / `continue` that leave or continue it (`break 2`, labels).
 
 - **Joints:** where a branch ends on another line than the next starts (Drupal-style `}` / `else`), a small
   counter arc joins the two arcs. Switch case groups and match arms can be joined the same way (setting).

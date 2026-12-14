@@ -394,7 +394,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 }
                 """, """
                 3: ACTIVE
-                matched: function { }
+                matched: function { } | exits: return
                 conditions:""");
     }
 

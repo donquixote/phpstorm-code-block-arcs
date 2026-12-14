@@ -216,6 +216,9 @@ final class CodeBlockArcsHighlighter {
      * for such a block with a head over several lines {line of its {@code )}, line of its {@code {}}: drawn by
      * {@link #fan} (always, not with the setting for heads; the drawing with one arc per case group has no head arc).
      * {@code labels}, {@code branchEnds}: see {@link ArcsBlock}.
+     *
+     * <p>{@code exitAreas} / {@code exitKeywords}: see {@link ArcsBlock.Exits}; the areas already extended to the line
+     * start / end. Empty if the block has none.
      */
     private record Block(TextRange range, ArcsBlock.Kind kind, int parent, int depth, int scope, List<TextRange> tags,
                          int[] tagLines, boolean @Nullable [] fallsThrough, int @Nullable [] alsoActive,
@@ -227,7 +230,8 @@ final class CodeBlockArcsHighlighter {
                          boolean openStart, boolean openEnd, boolean classLike, int docLine,
                          int @Nullable [] @Nullable [] heads, boolean @Nullable [] alternatives,
                          boolean @Nullable [] nonConditional, ArcsBlock.@Nullable Cases cases,
-                         int @Nullable [] fanHead, @Nullable List<List<TextRange>> labels, int @Nullable [] branchEnds) {
+                         int @Nullable [] fanHead, @Nullable List<List<TextRange>> labels, int @Nullable [] branchEnds,
+                         List<TextRange> exitAreas, List<TextRange> exitKeywords) {
         int branchCount() {
             return tags.size() - 1;
         }
@@ -311,9 +315,10 @@ final class CodeBlockArcsHighlighter {
     /**
      * {@code states}: branch states of every block that is not entirely DEFAULT. {@code matched}: block whose tag
      * holds the caret. {@code conditions}: condition texts to highlight (the deciding one and the decided one).
+     * {@code exits}: the matched block's exit keywords, if the caret is in one of their areas (see {@link #exitsAt}).
      */
     private record Result(Model model, Map<Block, Branch[]> states, @Nullable Block matched, List<TextRange> conditions,
-                          Map<Block, Detail> details) {
+                          Map<Block, Detail> details, List<TextRange> exits) {
     }
 
     /**
@@ -460,7 +465,8 @@ final class CodeBlockArcsHighlighter {
         int offset = Math.min(caretOffset, document.getTextLength());
         List<TextRange> conditions = new ArrayList<>();
         Map<Block, Branch[]> states = branchStates(model, offset, conditions);
-        return new Result(model, states, matchedBlock(model, offset), conditions, details(model, document, offset));
+        Block matched = matchedBlock(model, offset);
+        return new Result(model, states, matched, conditions, details(model, document, offset), exitsAt(matched, offset));
     }
 
     /**
@@ -561,6 +567,21 @@ final class CodeBlockArcsHighlighter {
             }
         }
         return best;
+    }
+
+    /**
+     * The exit keywords of the matched block (see {@link ArcsBlock.Exits}) if the caret is in one of their areas (or
+     * right after it), else none: e.g. not with the caret in a function's parameters, although that is part of its tag.
+     */
+    private static List<TextRange> exitsAt(@Nullable Block matched, int offset) {
+        if (matched != null) {
+            for (TextRange area : matched.exitAreas()) {
+                if (area.getStartOffset() <= offset && offset <= area.getEndOffset()) {
+                    return matched.exitKeywords();
+                }
+            }
+        }
+        return List.of();
     }
 
     /**
@@ -946,12 +967,27 @@ final class CodeBlockArcsHighlighter {
                 }
                 highlights.sort(Comparator.comparingInt(TextRange::getStartOffset));
             }
+            // exit points: areas from the line start if only indented, to the line end if they end with the end tag
+            List<TextRange> exitAreas = new ArrayList<>();
+            List<TextRange> exitKeywords = List.of();
+            if (b.exits() != null) {
+                int endTagEnd = b.tags().get(n - 1).getEndOffset();
+                for (TextRange area : b.exits().areas()) {
+                    int s = Math.max(0, Math.min(area.getStartOffset(), length));
+                    int e = Math.max(s, Math.min(area.getEndOffset(), length));
+                    if (area.getEndOffset() == endTagEnd && !b.openEnd()) {
+                        e = doc.getLineEndOffset(doc.getLineNumber(e));
+                    }
+                    exitAreas.add(new TextRange(lineStartIfIndented(text, doc, s), e));
+                }
+                exitKeywords = b.exits().keywords();
+            }
             blocks.add(new Block(b.range(), b.kind(), parent, depth, scope, b.tags(), tagLines, b.fallsThrough(),
                     b.alsoActive(), b.alwaysRuns(), b.conditions(), highlights, caretRange, matchAreas, bounds, gaps,
                     endLines, openLines, openEnds, b.caseGroups(), labelAreas, b.openStart(), b.openEnd(), b.classLike(),
                     lead < firstLine && !b.openStart() ? lead : -1, b.cases() != null ? null : heads, b.alternatives(),
                     b.nonConditional(), b.cases(), b.cases() != null && heads != null ? heads[0] : null, b.labels(),
-                    b.branchEnds()));
+                    b.branchEnds(), exitAreas, exitKeywords));
             open.push(blocks.size() - 1);
             maxDepth = Math.max(maxDepth, depth);
         }
@@ -1089,7 +1125,7 @@ final class CodeBlockArcsHighlighter {
     /**
      * For tests: what the caret at {@code offset} produces, one line per block with branch states (in pre-order,
      * "line: STATE STATE ..." with 1-based line of the first tag; blocks without states are "line: -"), then
-     * "matched: ..." (texts of the highlights) and "conditions: ..." (texts). Read action.
+     * "matched: ..." (texts of the highlights, then " | exits: ..." if the caret shows exit keywords) and "conditions: ..." (texts). Read action.
      */
     static String describe(ArcsLanguage language, PsiFile root, Document document, int offset) {
         Model model = buildModel(language, root, document, document.getModificationStamp());
@@ -1114,6 +1150,13 @@ final class CodeBlockArcsHighlighter {
         if (matched != null) {
             for (TextRange r : matched.highlights()) {
                 out.append(' ').append(r.subSequence(text));
+            }
+            List<TextRange> exits = exitsAt(matched, offset);
+            if (!exits.isEmpty()) {
+                out.append(" | exits:");
+                for (TextRange r : exits) {
+                    out.append(' ').append(r.subSequence(text));
+                }
             }
         }
         out.append("\nconditions:");
@@ -1361,6 +1404,7 @@ final class CodeBlockArcsHighlighter {
         if (matched != null) {
             addAll(markup, state.caretHighlighters, matched.highlights(), CodeBlockArcsColors.MATCHED_TAG, LAYER, length);
         }
+        addAll(markup, state.caretHighlighters, result.exits(), CodeBlockArcsColors.MATCHED_TAG, LAYER, length);
         addAll(markup, state.caretHighlighters, result.conditions(), CodeBlockArcsColors.MATCHED_CONDITION, LAYER, length);
 
         List<TextRange> excluded = excludedText(result.model(), result.states(), result.details(),

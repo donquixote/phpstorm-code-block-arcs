@@ -147,6 +147,22 @@ The same visualization as Twig Arcs, for other languages, starting with PHP:
    `Block` `caretRange` / `tagAreas` / `bounds` / `gaps`, `holds()`, `branchAt()` uses `bounds`, `leadLine()` with the
    adapter's comment ranges (`ArcsStructure.comments`). Prototype: `caretAreas()`, `holds()`.
 
+6. **Exit points** (user request 2026-12-14, in the plugin): with the caret on a function's keyword / modifiers /
+   name (up to the `(` of the parameters), its `{` or its end tag, the matching highlight also covers the function's
+   exit *keywords*: PHP `return`, `throw`, `yield` (+ the `from` of `yield from`), `exit`, `die`; JS `return`,
+   `throw`, `yield` (+ the `*` of `yield*`, via `JSFunctionExitPoint`). Not those of nested functions / closures /
+   classes. Loops the same with the `break` / `continue` that leave / continue them (PHP: `break n` counts loops and
+   switches, as PHP does; JS: `getStatementToBreak()` / `getStatementToContinue()`, so labels work); area: keyword
+   up to the `(` of the condition, `{` / `:`, end tag, do-while's `while`. Not with the caret in the parameters /
+   condition, and nothing from the caret on an exit keyword: there the IDE's own `PhpHighlightExitPointsHandler`
+   (`highlightUsagesHandlerFactory`, starts only on `return` / `throw` / `yield` / `yield from`) highlights whole
+   statements incl. values; ours shows keywords only. (The switch's terminators `break;` / `return ...;` being part
+   of the case-group tags overlaps with the IDE's feature: harmless, left as is, user.) Areas follow the usual rules
+   (from the line start if only indented; the end tag to its line's end). Engine: `ArcsBlock.Exits` (`withExits`),
+   `Block.exitAreas` / `exitKeywords`, `exitsAt`, `Result.exits`; adapters: `PhpBlocks.exits` / `exitKeywords` /
+   `loopExits`, `JsBlocks.functionExits` / `loopExits`. Test `CodeBlockArcsExitsTest` (`describe`'s "matched:" line
+   gets " | exits: ..."). Not yet tried in the IDE.
+
 ## Decisions (from the planning discussion with the user)
 
 - **Tangential joints** (user, 2026-12-13): wherever two arc parts meet (a turn and a vertical line, an opening

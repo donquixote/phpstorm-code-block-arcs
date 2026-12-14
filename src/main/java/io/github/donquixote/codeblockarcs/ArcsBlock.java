@@ -61,6 +61,8 @@ import java.util.List;
  *                     group's {@code break;} / {@code return ...;} (the next group's tag starts there, since its arc
  *                     ends on that line), a match arm's comma. The content is greyed out up to there (see
  *                     {@link #withBranchEnds}).
+ * @param exits        null, or the exit keywords of a function / loop and where the caret shows them (see
+ *                     {@link Exits}).
  */
 public record ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull List<TextRange> tags,
                         int @NotNull [] anchors, boolean @Nullable [] fallsThrough, int @Nullable [] alsoActive,
@@ -69,7 +71,7 @@ public record ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull L
                         int @Nullable [] endAnchors, @Nullable List<List<TextRange>> labels, boolean caseGroups,
                         boolean openStart, boolean openEnd, boolean classLike, @Nullable List<@Nullable Head> heads,
                         boolean @Nullable [] alternatives, boolean @Nullable [] nonConditional,
-                        @Nullable Cases cases, int @Nullable [] branchEnds) {
+                        @Nullable Cases cases, int @Nullable [] branchEnds, @Nullable Exits exits) {
 
     /**
      * A branch's head over several lines: a function's parameter list or the condition of an if / elseif / loop, from
@@ -80,6 +82,18 @@ public record ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull L
      * branch for its states. {@code open} and {@code close} are highlighted with the block's keywords.
      */
     public record Head(@NotNull TextRange open, @NotNull TextRange close, int bodyStart) {
+    }
+
+    /**
+     * The exit points of a function ({@code return}, {@code throw}, {@code yield}, {@code exit} / {@code die}) or a loop
+     * (the {@code break} / {@code continue} that leave or continue it), not those of nested functions / loops.
+     * {@code keywords}: only the keywords, not their values (the IDE's own exit point highlighting, with the caret on
+     * an exit keyword, highlights the whole statement). {@code areas}: where the caret shows them, along with the
+     * block's matching highlight: the keyword and name of a declaration / loop (not its parameters or condition), its
+     * {@code {} and its end tag. An area preceded only by indentation counts from its line's start, one that ends where
+     * the end tag ends counts to its line's end (user decisions 2026-12-14).
+     */
+    public record Exits(@NotNull List<TextRange> areas, @NotNull List<TextRange> keywords) {
     }
 
     /** What the outer block of a switch / match is (see {@link #cases}). */
@@ -98,7 +112,7 @@ public record ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull L
                      int @Nullable [] endAnchors, @Nullable List<List<TextRange>> labels, boolean caseGroups,
                      boolean openStart, boolean openEnd, boolean classLike) {
         this(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights, endAnchors, labels,
-                caseGroups, openStart, openEnd, classLike, null, null, null, null, null);
+                caseGroups, openStart, openEnd, classLike, null, null, null, null, null, null);
     }
 
     /** Role in condition inference. */
@@ -136,14 +150,14 @@ public record ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull L
     public ArcsBlock withOpen(boolean openStart, boolean openEnd) {
         return new ArcsBlock(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights,
                 endAnchors, labels, caseGroups, openStart, openEnd, classLike, heads, alternatives, nonConditional, cases,
-                branchEnds);
+                branchEnds, exits);
     }
 
     /** The same block marked as a class (see {@link #classLike}). */
     public ArcsBlock asClass() {
         return new ArcsBlock(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights,
                 endAnchors, labels, caseGroups, openStart, openEnd, true, heads, alternatives, nonConditional, cases,
-                branchEnds);
+                branchEnds, exits);
     }
 
     /** The same block with the given heads (see {@link #heads}); unchanged if none of them is non-null. */
@@ -153,35 +167,45 @@ public record ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull L
         }
         return new ArcsBlock(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights,
                 endAnchors, labels, caseGroups, openStart, openEnd, classLike, heads, alternatives, nonConditional, cases,
-                branchEnds);
+                branchEnds, exits);
     }
 
     /** The same block with the given alternatives (see {@link #alternatives}). */
     public ArcsBlock withAlternatives(boolean @Nullable [] alternatives) {
         return new ArcsBlock(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights,
                 endAnchors, labels, caseGroups, openStart, openEnd, classLike, heads, alternatives, nonConditional, cases,
-                branchEnds);
+                branchEnds, exits);
     }
 
     /** The same block with the given non-conditional branches (see {@link #nonConditional}). */
     public ArcsBlock withNonConditional(boolean @Nullable [] nonConditional) {
         return new ArcsBlock(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights,
                 endAnchors, labels, caseGroups, openStart, openEnd, classLike, heads, alternatives, nonConditional, cases,
-                branchEnds);
+                branchEnds, exits);
     }
 
     /** The same block as the outer block of a switch / match (see {@link #cases}). */
     public ArcsBlock withCases(@Nullable Cases cases) {
         return new ArcsBlock(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights,
                 endAnchors, labels, caseGroups, openStart, openEnd, classLike, heads, alternatives, nonConditional, cases,
-                branchEnds);
+                branchEnds, exits);
     }
 
     /** The same block with the given content ends (see {@link #branchEnds}). */
     public ArcsBlock withBranchEnds(int @Nullable [] branchEnds) {
         return new ArcsBlock(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights,
                 endAnchors, labels, caseGroups, openStart, openEnd, classLike, heads, alternatives, nonConditional, cases,
-                branchEnds);
+                branchEnds, exits);
+    }
+
+    /** The same block with the given exit points (see {@link #exits}); unchanged if there are no keywords. */
+    public ArcsBlock withExits(@Nullable Exits exits) {
+        if (exits == null || exits.keywords().isEmpty() || exits.areas().isEmpty()) {
+            return this;
+        }
+        return new ArcsBlock(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights,
+                endAnchors, labels, caseGroups, openStart, openEnd, classLike, heads, alternatives, nonConditional, cases,
+                branchEnds, exits);
     }
 
     /** The same block with all branches non-conditional (see {@link #nonConditional}). */
