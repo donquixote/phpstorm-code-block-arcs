@@ -539,20 +539,33 @@ final class Other {}
   'Loops': `<?php
 
 // Loops in many shapes: nested loops, loops in a row, loops inside conditions and conditions inside loops,
-// break / continue, a loop header over several lines, do ... while, loops in a closure.
+// break / continue (also leaving several loops), return and throw inside loops, a loop header over several lines,
+// do ... while, loops in a closure.
 
 function loop_kinds(array $items, int $n): void {
   foreach ($items as $item) {
+    if ($item === null) {
+      continue;
+    }
     echo $item;
   }
   for ($i = 0; $i < $n; $i++) {
+    if ($i > 100) {
+      return;
+    }
     echo $i;
   }
   while ($items) {
+    if (count($items) < 3) {
+      break;
+    }
     array_pop($items);
   }
   do {
     $n--;
+    if ($n < -10) {
+      throw new \\RuntimeException('Counted too far.');
+    }
   } while ($n > 0);
 }
 
@@ -560,9 +573,18 @@ function nested_loops(array $matrix): array {
   $result = [];
   foreach ($matrix as $y => $row) {
     foreach ($row as $x => $cell) {
+      if ($cell === 0) {
+        continue 2;
+      }
       for ($k = 0; $k < $cell; $k++) {
         while ($cell > 10) {
+          if ($cell > 1000) {
+            throw new \\InvalidArgumentException('Cell too large.');
+          }
           $cell = intdiv($cell, 2);
+        }
+        if ($k > 50) {
+          break 3;
         }
         $result[$y][$x][] = $k;
       }
@@ -603,6 +625,12 @@ function long_header(array $entities, array $translations): void {
       $i < $max;
       $i++
     ) {
+      if (!isset($entity->fields[$i])) {
+        continue;
+      }
+      if ($entity->fields[$i] === 'stop') {
+        break 2;
+      }
       echo $langcode, $i;
     }
   }
@@ -612,7 +640,13 @@ function loops_with_try(array $queue): void {
   while ($job = array_shift($queue)) {
     try {
       foreach ($job->steps as $step) {
+        if (!$step) {
+          throw new \\LogicException('Empty step.');
+        }
         $step->run();
+      }
+      if ($job->isLast()) {
+        return;
       }
     }
     catch (\\Exception $e) {
@@ -629,9 +663,15 @@ function loops_in_closures(array $groups): array {
   return array_map(function (array $group) {
     $sum = 0;
     foreach ($group as $value) {
+      if ($value === null) {
+        break;
+      }
       do {
         $value -= 3;
         $sum++;
+        if ($sum > 100) {
+          return $sum;
+        }
       } while ($value > 0);
     }
     return $sum;
