@@ -1428,9 +1428,13 @@ const SIDE_HORIZONTAL = 'horizontal piece at most ratio × radius', SIDE_SHRINK 
 const MC_CARET = 'as "Identifier under caret" (the IDE\'s usage / exit point highlighting)', MC_CUSTOM = 'custom color (below)';
 // when the caret triggers the matching keywords (the caret areas for "which block / branch" are not affected)
 const MT_TOKEN = 'caret on a keyword or brace (or right next to it)', MT_LINES = 'caret anywhere on a tag\'s lines (as before)';
-// where the caret shows a function's / loop's / switch's exit points
-const ET_KEYWORD = 'only on the main keyword (function, foreach, while, for, switch, do; JS: a method\'s name, an arrow\'s =>)',
+// where the caret shows a function's / loop's / switch's exit points (default: user decision 2026-12-15, as the plugin)
+const ET_BRACES = 'on the main keyword or a brace (function, foreach, while, for, switch, do; JS: a method\'s name, an arrow\'s =>)',
+  ET_KEYWORD = 'only on the main keyword (tried 2026-12-14)',
   ET_ALL = 'also on the modifiers, the name and the braces (as before)';
+// what the caret on a case / match arrow shows (default: user decision 2026-12-15, as the plugin)
+const CM_CASE = 'on a case: that case and the exits reachable from it; on a "=>": nothing',
+  CM_ALL = 'any case, break or "=>" shows every keyword of the switch / match (as before)';
 const SW_GROUPS = 'one arc per case group / arm', SW_CASES = 'one arc per case / arm, from switch / match';
 // Rivers: the arcs from the switch / match flow into a "river" per case group (a match arm with values on several
 // lines), joining it tangentially; the river ends at the group's unconditional terminator (the arm's "=>" line) with a
@@ -1517,7 +1521,8 @@ const DEFAULTS = {
   matchColor: MC_CARET,
   matchTrigger: MT_TOKEN,
   exitKeywords: true,
-  exitTrigger: ET_KEYWORD,
+  exitTrigger: ET_BRACES,
+  caseMatch: CM_CASE,
   // inference
   infer: true,
   inferCertain: true,
@@ -1609,7 +1614,8 @@ const CONTROLS = [
     ['matchTrigger', 'Matching keywords: shown with the', 'select', [MT_TOKEN, MT_LINES]],
     ['matchColor', 'Matching keywords: color', 'select', [MC_CARET, MC_CUSTOM]],
     ['exitKeywords', 'With them: a function\'s exit keywords (return, throw, yield, exit, die), a loop\'s break / continue', 'check'],
-    ['exitTrigger', 'Exit keywords: shown with the caret', 'select', [ET_KEYWORD, ET_ALL]],
+    ['exitTrigger', 'Exit keywords: shown with the caret', 'select', [ET_BRACES, ET_KEYWORD, ET_ALL]],
+    ['caseMatch', 'Switch / match: the caret on a case or "=>"', 'select', [CM_CASE, CM_ALL]],
   ]],
   ['Condition inference', [
     ['infer', 'Decide other ifs with the same condition', 'check'],
@@ -1651,6 +1657,8 @@ function load() {
       if (![NC_DOTS, NC_THIN].includes(s.nonCond)) s.nonCond = NC_THIN; // the old round / straight variants
       // renamed with the new default (double line, 2026-12-14): a saved 'as other non-conditional blocks' was the old default
       if (![LOOP_AS_NC, LOOP_DOUBLE].includes(s.loopLines)) s.loopLines = LOOP_DOUBLE;
+      // new default (braces too, 2026-12-15): a saved 'only on the main keyword' was the old default
+      if (![ET_BRACES, ET_ALL].includes(s.exitTrigger)) s.exitTrigger = ET_BRACES;
       return s;
     }
   } catch (e) { /* ignore */ }
@@ -1951,6 +1959,7 @@ function parse(tk) {
         : ['function', 'for', 'foreach', 'while', 'do', 'switch'].includes(code[from].s) ? code[from]
         : paren > from ? code[paren - 1] : code[from];
       b.exitEntry = [[entry.a, entry.b]];
+      b.braces = [code[bd.open], bd.close >= 0 ? code[bd.close] : null].filter(Boolean).map(x => [x.a, x.b]);
       if (code[bd.open - 1].s === '=>') { // arrow function: "async" and "=>" (no keyword, no name)
         if (code[from].s === 'async') raw.push({ a: code[from].a, b: code[from].b });
         raw.push({ a: code[bd.open - 1].a, b: code[bd.open - 1].b });
@@ -2830,13 +2839,54 @@ function render() {
       });
     });
   }
-  let matched = null, best = Infinity;
+  // matching rules (like the plugin's ArcsBlock.Match): the caret on a trigger (inside it or right next to it) shows
+  // `shows`. Defaults (user decisions 2026-12-15): if / else, try / catch, classes, Twig: any keyword or brace shows
+  // all; functions / loops: the main keyword or a brace shows them and the exits; switch: switch or a brace shows
+  // every case and the exits, a case itself and the exits reachable from it (to the next group's first case), an exit
+  // nothing; match: match or a brace shows every "=>", a "=>" nothing. Two triggers (e.g. "}}"): the one the caret
+  // is inside, then the one before it (as the IDE's brace matching), then the one after it; then the shortest.
   const byToken = S.matchTrigger === MT_TOKEN;
   const exitAt = b => S.exitTrigger === ET_KEYWORD ? b.exitEntry : byToken ? b.exitTok : b.exitAreas;
-  const triggers = b => byToken ? [...b.hl, ...(exitAt(b) || [])] : b.tags.flatMap(tg => tg.match);
-  for (const b of blocks) if (holds(b, caret)) for (const [ma, mb] of triggers(b)) if (ma <= caret && caret <= mb && mb - ma < best) { matched = b; best = mb - ma; }
-  // the matched function's / loop's exit keywords, with the caret in one of their areas (not in the parameters)
-  const exits = S.exitKeywords && matched && matched.exitKw && exitAt(matched) && exitAt(matched).some(([a, b]) => a <= caret && caret <= b) ? matched.exitKw : [];
+  const exitKw = b => S.exitKeywords && b.exitKw ? b.exitKw : [];
+  const tok = r => text.slice(r[0], r[1]);
+  const inners = new Set(blocks.filter(b => b.inner).map(b => b.inner));
+  const rulesOf = b => {
+    if (!byToken) { // before: anywhere on a tag's lines, exits in their areas
+      return [...(exitAt(b) ? [{ trig: exitAt(b), shows: [...b.hl, ...exitKw(b)] }] : []), { trig: b.tags.flatMap(tg => tg.match), shows: b.hl }];
+    }
+    if (S.caseMatch === CM_CASE) {
+      if (inners.has(b)) return []; // the outer block has the rules
+      if (b.kind === 'match' && b.inner) return [{ trig: b.hl.filter(r => ['match', '{', '}'].includes(tok(r))), shows: b.hl }];
+      if (b.kind === 'switch' && b.braces && b.exitEntry) {
+        const groups = b.inner && b.inner.tags.length ? b.inner.tags.slice(0, -1) : [];
+        const cases = groups.map((g, i) => i === 0 ? g.hl : g.hl.slice(1)); // later groups' tags start with the break
+        const end = b.braces[1] ? b.braces[1][0] : b.end;
+        const own = [...b.tags[0].hl, ...b.tags[b.tags.length - 1].hl];
+        const rules = [{ trig: [...b.exitEntry, ...b.braces], shows: [...own, ...cases.flat(), ...exitKw(b)] }];
+        cases.forEach((cs, i) => {
+          const until = i + 1 < cases.length ? cases[i + 1][0][0] : end;
+          for (const c of cs) rules.push({ trig: [c], shows: [c, ...exitKw(b).filter(e => e[0] >= c[1] && e[1] <= until)] });
+        });
+        return rules;
+      }
+    }
+    if (S.exitTrigger === ET_BRACES && b.exitEntry && b.braces) {
+      // the main keyword is shown too (a JS method's name is not among the keywords)
+      const entry = b.exitEntry.filter(([a, z]) => !b.hl.some(([p, q]) => p === a && q === z));
+      return [{ trig: [...b.exitEntry, ...b.braces], shows: [...b.hl, ...entry, ...exitKw(b)] }];
+    }
+    return [...(exitAt(b) ? [{ trig: exitAt(b), shows: [...b.hl, ...exitKw(b)] }] : []), { trig: b.hl, shows: b.hl }];
+  };
+  let matchedShows = null, bestRank = Infinity, best = Infinity;
+  for (const b of blocks) {
+    if (!byToken && !holds(b, caret)) continue;
+    for (const rule of rulesOf(b)) for (const [ma, mb] of rule.trig) {
+      if (caret < ma || caret > mb) continue;
+      const rank = !byToken ? 0 : ma < caret && caret < mb ? 0 : mb === caret ? 1 : 2;
+      if (rank < bestRank || (rank === bestRank && mb - ma < best)) { matchedShows = rule.shows; bestRank = rank; best = mb - ma; }
+    }
+  }
+  window.matchedShows = matchedShows; // read by headless checks
 
   // "re-fit to the visible area": the arcs are laid out in screen coordinates as if the hidden columns didn't exist
   // (curveShift = sx moves every tag's target left by the scroll, but not past the text area's left edge), so they stay
@@ -2877,7 +2927,7 @@ function render() {
       ctx.fillRect(textX + a * cw, rowY(l), (b - a) * cw, lh);
     }
   };
-  if (S.matched && matched) for (const [a, b] of [...matched.hl, ...exits]) spanBg(a, b, S.matchColor === MC_CUSTOM ? C.matched : T.underCaret);
+  if (S.matched && matchedShows) for (const [a, b] of matchedShows) spanBg(a, b, S.matchColor === MC_CUSTOM ? C.matched : T.underCaret);
   if (S.highlightCond) for (const [a, b] of condMarks) spanBg(a, b, C.cond);
 
   if (S.glowFor !== GLOW_OFF) { if (refit) shifted(paintGlow); else paintGlow(); }

@@ -144,6 +144,14 @@ The same visualization as Twig Arcs, for other languages, starting with PHP:
    Engine: `ArcsBlock.Match` (triggers, `withHighlights`, shows; `withMatches`, `withExits(extra, exits)`,
    `caseMatches` shared by PHP and JS), `Block.matches` (`Rule`), `matchedAt`, `Result.matched`. Tests:
    `CodeBlockArcsExitsTest`, `testMatchingKeywordsTrigger` / `testMatchingKeywordsAdjacentBraces`.
+   Prototype (defaults = the plugin's): `rulesOf` / `matchedShows` in `render` (`window.matchedShows` for headless
+   checks), `b.braces` / `b.exitEntry` from `exitPoints`. Settings with the variants tried: "Matching keywords: shown
+   with the" (`matchTrigger`: keyword or brace / anywhere on a tag's lines, the old behaviour), "Exit keywords: shown
+   with the caret" (`exitTrigger`: main keyword or a brace / only the main keyword, tried 2026-12-14 / also modifiers,
+   name and braces; a saved "only the main keyword" becomes the new default), "Switch / match: the caret on a case or
+   =>" (`caseMatch`: the rules above / any case, break or => shows every keyword; only with `matchTrigger` keyword or
+   brace). Checked headless with Playwright (`page.evaluate`: set `#src`, `caret`, `render()`, read
+   `window.matchedShows`) against the plugin tests' samples.
    (b) **Color**: "Matched brace" is fine for a
    single `}` but too strong for whole keywords (Light `#93d9d9`, Dark bold); inherit from
    `IDENTIFIER_UNDER_CARET_ATTRIBUTES` instead (Light `#edebfc`, Dark `#373b39`: the IDE's own usage / exit point
