@@ -36,7 +36,7 @@ Done (2026-12-13, prototype): switch / match redesigned: one arc per case / arm 
 "Switch / match rethought" under Files → prototype). Next: port it to the plugin, as decided below.
 
 **Plan for porting the switch / match fan to the plugin** (user decisions 2026-12-14; all done 2026-12-14, see
-"Switch / match as one arc per case"; next: the user tries it in the IDE):
+"Switch / match as one arc per case"; tried in the IDE 2026-12-15: fine):
 1. Done (2026-12-14, `CodeBlockArcsShapesTest`): the two geometry fixes from the prototype: `outlineMulti` without the one-line cap (radius = half
    the room below the last opening; long groups get big curves, a visible difference, intended) and the `outlineXY`
    guard (ends further apart than the height: the turns share the height, a horizontal piece covers the rest).
@@ -61,12 +61,11 @@ Done (2026-12-13, prototype): switch / match redesigned: one arc per case / arm 
    through, `=>` greyed only with the result. Also fix: an excluded group's `break;` /
    `return ...;` and an arm's comma are greyed with it.
 
-Done (2026-12-07): JavaScript + TypeScript adapter (see "JavaScript / TypeScript adapter" below). Not yet tried in
-the IDE: next step is the user trying it (`./gradlew runIde`). In the prototype too (samples "JavaScript: ...").
+Done (2026-12-07): JavaScript + TypeScript adapter (see "JavaScript / TypeScript adapter" below). Tried in the IDE
+2026-12-15. In the prototype too (samples "JavaScript: ...").
 
-1. **GitHub**: push the tag `TWIG_ARCS_FINAL` (`main` is pushed to the new repo `phpstorm-code-block-arcs`, which
-   continues Twig Arcs' history because the engine was copied from `TwigArcsHighlighter`). Decide what happens to the
-   old repo `phpstorm-twig-arcs` (created as a new repo instead of renaming it).
+Done (2026-12-15): the user tried everything listed as "Not yet tried in the IDE" up to v0.3.0 (JS / TS, class
+background, head arcs, clipped painting, switch / match fan, double loop lines, exit keywords): looks fine.
 
 In a fresh yolobox: `sudo apt-get install -y openjdk-21-jdk-headless` (no JDK in the image; run `sudo apt-get update`
 first if the package is not found; Node is there for prototype checks).
@@ -133,9 +132,9 @@ The same visualization as Twig Arcs, for other languages, starting with PHP:
    `IDENTIFIER_UNDER_CARET_ATTRIBUTES` instead (Light `#edebfc`, Dark `#373b39`: the IDE's own usage / exit point
    highlighting, the same kind of feature). Done in the plugin and the prototype (user: "clearly better"; the
    "Matched brace" options were dropped from the prototype). Prototype setting "Matching keywords: color" (`matchColor`:
-   "Identifier under caret", values from PhpStorm 2026.1's Light / Dark schemes, or custom). (c) Still open: whether PHP / JS need the highlight at all (it was introduced mainly for
-   Twig, where the IDE has nothing like it; PHP has brace matching and exit point highlighting), a smaller set for
-   switch, braces as triggers in PHP / JS.
+   "Identifier under caret", values from PhpStorm 2026.1's Light / Dark schemes, or custom). (c) PHP / JS keep the highlight (user decision 2026-12-15:
+   with the new color and trigger it is useful; without it, the caret on `if` shows nothing, so finding the
+   `elseif` / `else` of that `if` takes thought). Still open: a smaller set for switch, braces as triggers in PHP / JS.
    PHP: keywords + braces / colons + end keyword (`if { } elseif { } else { }`), not the conditions. The user asked
    for this: the IDE's brace matching only pairs one brace, and in Drupal style the `{` is at the end of a long line.
 4. **Condition inference** (ported from Twig Arcs, for every language): the caret's branch in a CONDITIONAL block
@@ -200,7 +199,7 @@ The same visualization as Twig Arcs, for other languages, starting with PHP:
    `breakingExits` (loops and switch), `JsBlocks.functionExits` / `breakingExits`. Test `CodeBlockArcsExitsTest` (`describe`'s "matched:" line
    gets " | exits: ..."). Prototype: `exitPoints` in `parse` (on tokens: `bodies` records the braced bodies of
    functions, classes, loops and switches; no alternative syntax), `exitAreas` in `caretAreas`, checkbox
-   `exitKeywords` (default on) under "Text". Not yet tried in the IDE.
+   `exitKeywords` (default on) under "Text". Tried in the IDE 2026-12-15 (before the revision above).
 
 ## Decisions (from the planning discussion with the user)
 
@@ -358,7 +357,7 @@ all languages), `Line.DOUBLE` for a loop's body (`doubleLine(b, k)`: kind LOOP a
 of Twig's for ... else), painted as the `Area` of a stroke 2 × PLAIN_LINE + LOOP_GAP (1px) wide minus a LOOP_GAP
 stroke, at the PLAIN opacity; room as in the prototype (`doubleExtra` = (PLAIN_LINE + LOOP_GAP) / 2 on the loop's and
 its children's limits). Tests: `testLoopDoubleLineGetsRoom`, `describeCurveLines` gives DOUBLE;
-`CodeBlockArcsRenderTest.testRenderLoops`. Not yet tried in the IDE.
+`CodeBlockArcsRenderTest.testRenderLoops`. Tried in the IDE 2026-12-15.
 Prototype: setting "Loops" (`loopLines`): `single line (as other non-conditional blocks)` or `double line`
 (default): two solid lines of the thin line's width and opacity, `loopGap` (default 1px) apart;
 one wide stroke with its middle erased on an offscreen layer (`dblStroke`, path calls recorded while `drawCurves`
@@ -741,19 +740,19 @@ Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi
 - Tried in the real IDE by the user 2026-11-30: looks good (not every case checked).
 - In git since 2026-12-04: replaced Twig Arcs in its repo (see the top).
 - Twig adapter added 2026-12-06: `./gradlew test` passes (73 tests: the 57 above + `TwigBlocksTest` 10 +
-  `CodeBlockArcsHighlighterTwigTest` 6), `buildPlugin` and `verifyPlugin` (compatible) too. Not yet tried in the IDE.
+  `CodeBlockArcsHighlighterTwigTest` 6), `buildPlugin` and `verifyPlugin` (compatible) too.
 - Missing tags added 2026-12-06: 85 tests (PHP and Twig detection, curves, caret), `verifyPlugin` compatible.
 - Twig and missing tags tried in the real IDE by the user 2026-12-07: looks fine.
 - Class arcs fainter 2026-12-08.
 - Class background 2026-12-08: 106 tests, `verifyPlugin` compatible (3 experimental API usages, see "Class
-  background"). Not yet tried in the IDE.
+  background").
 - JavaScript / TypeScript adapter added 2026-12-07: 103 tests (+ `JsBlocksTest` 13, `CodeBlockArcsHighlighterJsTest`
-  5), `buildPlugin`, `verifyPlugin` compatible. Not yet tried in the IDE.
+  5), `buildPlugin`, `verifyPlugin` compatible.
 - Own arcs for parameter lists and conditions over several lines (heart) 2026-12-11: 116 tests, `verifyPlugin`
-  compatible. Not yet tried in the IDE.
+  compatible.
 - Painting skips blocks outside the painted area 2026-12-11 (see "Painting" under Architecture): 107 tests,
-  `verifyPlugin` compatible. Not yet tried in the IDE: scroll through a long file (e.g. `examples/php/main.php`,
-  untracked) and check that no arc or class background is cut off or missing at the window's top / bottom edge.
+  `verifyPlugin` compatible.
+- Everything up to v0.3.0 tried in the IDE by the user 2026-12-15: looks fine.
 
 ## Possible future work
 
@@ -853,8 +852,8 @@ Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi
   group's first or only case; the code after case j greyed only when cases 0…j all are, so in the caret's group the
   code above the caret's case is greyed when the caret is on a later case's label).
   An excluded group's greyed content includes its `break;` / `return ...;` (user, 2026-12-14; it was left black,
-  because the terminating statement is part of the next group's tag; `termEnd` on that tag). The plugin has the same
-  gap (`branchContent` ends where the next tag starts): fix it there too. Likewise an arm's comma. Match arms (user,
+  because the terminating statement is part of the next group's tag; `termEnd` on that tag). In the plugin too
+  (`ArcsBlock.branchEnds`, 0.3.0). Likewise an arm's comma. Match arms (user,
   2026-12-14; `=>` was greyed in arms with values on several lines but not in one-line arms): the values are no code,
   only the result after `=>` is; a value line's greyed label runs on to the next value line, the last one through
   `=>`. So `cases never greyed`: values and `=>` stay, the result and its comma are greyed; `a case greyed when
