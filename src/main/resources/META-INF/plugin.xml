@@ -20,13 +20,13 @@
       <li><b>Branch highlighting:</b> put the caret in a branch and it turns green; the branches that cannot run
           together with it turn red and their content is greyed out. Other <code>if</code> blocks with the same
           condition are decided too.</li>
-      <li><b>Matching keyword highlighting:</b> with the caret on a block's header or end, all its keywords and
-          braces are highlighted (<code>if</code>, <code>{</code>, <code>}</code>, <code>else</code>, ...), also when
-          the <code>{</code> sits at the end of a long line. In Twig: all tags of the block
+      <li><b>Matching keyword highlighting:</b> with the caret on one of a block's keywords or braces, all its
+          keywords and braces are highlighted (<code>if</code>, <code>{</code>, <code>}</code>, <code>else</code>,
+          ...), also when the <code>{</code> sits at the end of a long line. In Twig: all tags of the block
           (<code>{% if %}</code>, <code>{% else %}</code>, <code>{% endif %}</code>).
-          With the caret on a function's keyword, name or braces, also its exit keywords (<code>return</code>,
-          <code>throw</code>, <code>yield</code>, ...); on a loop's, the <code>break</code> / <code>continue</code>
-          that leave it.</li>
+          With the caret on a function's <code>function</code> keyword or a brace, also its exit keywords
+          (<code>return</code>, <code>throw</code>, <code>yield</code>, ...); on a loop's, the <code>break</code> /
+          <code>continue</code> that leave it; on a <code>case</code>, the exits reachable from it.</li>
       <li><b>Class background</b> (optional): a faint background inside class arcs, around the methods.</li>
       <li><b>Long parameter lists and conditions</b> (optional): a function's parameter list or an
           <code>if</code> / loop condition over several lines gets its own arc, meeting the body's arc in a
@@ -39,6 +39,16 @@
     <change-notes><![CDATA[
     <p>0.3.1</p>
     <ul>
+      <li>Show the matching keywords only with the caret on one of them: a keyword or a brace of the block, not
+          anywhere on its lines (e.g. in a condition or the indentation), which made them light up on almost every
+          click, e.g. every <code>case</code> and <code>break</code> of a <code>switch</code>.</li>
+      <li>Show the exit keywords of a function or loop only with the caret on its main keyword
+          (<code>function</code>, <code>foreach</code>, ...; JavaScript: also a method's name or an arrow function's
+          <code>=&gt;</code>) or on one of its braces, no longer on its modifiers or name. So the closing
+          <code>}</code> shows where the block can be left, without scrolling up to its start.</li>
+      <li>With the caret on a <code>case</code>, highlight that case and the exits reachable from it (the
+          <code>break</code>, <code>return</code>, ... that end its group), not every other case of the
+          <code>switch</code>. The caret on <code>switch</code> or a brace still shows every case and exit.</li>
       <li>Make the matching keywords of the block under the caret less glaring: they now take the color of
           "Identifier under caret" (the IDE's own highlighting of usages and exit points) instead of "Matched brace",
           which is meant for a single brace. It can still be changed in Settings | Editor | Color Scheme | Code

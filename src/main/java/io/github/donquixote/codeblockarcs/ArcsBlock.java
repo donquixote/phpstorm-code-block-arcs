@@ -16,7 +16,7 @@ import java.util.List;
  *                     {@code n + 1} tags. The content of branch {@code k} is the text between tag {@code k} and tag
  *                     {@code k + 1}; it is what gets greyed out when the branch is excluded.
  *                     E.g. {@code if ($a) {} / {@code } elseif ($b) {} / {@code } else {} / {@code }}.
- *                     The caret anywhere in a tag (or right after it) highlights the block's {@code highlights}.
+ *                     Which tokens highlight what with the caret on them: see {@code matches}.
  * @param anchors      per tag, the offset whose line the curve attaches to (usually the keyword: in Drupal style
  *                     {@code }\nelse {} the tag starts at the brace, but the curve should meet the {@code else} line).
  * @param fallsThrough null if the branches exclude each other (if/elseif/else). Otherwise, per branch, whether it may
@@ -28,8 +28,9 @@ import java.util.List;
  *                     when the caret is in the block, or after it while the block is certainly reached.
  * @param conditions   for {@link Kind#CONDITIONAL}: per branch, its condition, or null for the final else.
  *                     Null for other kinds.
- * @param highlights   what to highlight as "matching" when the caret is on one of the tags, e.g. the keywords and
- *                     braces (Twig: the whole tags). Empty: no matching highlight for this block.
+ * @param highlights   the block's matching keywords, e.g. the keywords and braces (Twig: the whole tags). Without
+ *                     {@code matches}, the caret on (or right next to) one of them highlights all of them. Empty: no
+ *                     matching highlight for this block.
  * @param endAnchors   null (= {@code anchors}), or per tag the offset whose line the previous branch's curve ends
  *                     on: the {@code }} before an {@code else} on the next line, the {@code break;} before the next
  *                     {@code case}, the comma after a match arm. Where it is on another line than the anchor, the two
@@ -61,8 +62,10 @@ import java.util.List;
  *                     group's {@code break;} / {@code return ...;} (the next group's tag starts there, since its arc
  *                     ends on that line), a match arm's comma. The content is greyed out up to there (see
  *                     {@link #withBranchEnds}).
- * @param exits        null, or the exit keywords of a function / loop and where the caret shows them (see
- *                     {@link Exits}).
+ * @param matches      null: the caret on one of the {@code highlights} highlights all of them (if / else, try /
+ *                     catch, classes, Twig). Otherwise the rules for what the caret on which token highlights (see
+ *                     {@link Match}; functions, loops, switch, match); empty: nothing (the inner block of a switch /
+ *                     match, whose outer block has the rules).
  */
 public record ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull List<TextRange> tags,
                         int @NotNull [] anchors, boolean @Nullable [] fallsThrough, int @Nullable [] alsoActive,
@@ -71,7 +74,7 @@ public record ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull L
                         int @Nullable [] endAnchors, @Nullable List<List<TextRange>> labels, boolean caseGroups,
                         boolean openStart, boolean openEnd, boolean classLike, @Nullable List<@Nullable Head> heads,
                         boolean @Nullable [] alternatives, boolean @Nullable [] nonConditional,
-                        @Nullable Cases cases, int @Nullable [] branchEnds, @Nullable Exits exits) {
+                        @Nullable Cases cases, int @Nullable [] branchEnds, @Nullable List<Match> matches) {
 
     /**
      * A branch's head over several lines: a function's parameter list or the condition of an if / elseif / loop, from
@@ -85,15 +88,15 @@ public record ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull L
     }
 
     /**
-     * The exit points of a function ({@code return}, {@code throw}, {@code yield}, {@code exit} / {@code die}) or a loop
-     * (the {@code break} / {@code continue} that leave or continue it), not those of nested functions / loops.
-     * {@code keywords}: only the keywords, not their values (the IDE's own exit point highlighting, with the caret on
-     * an exit keyword, highlights the whole statement). {@code areas}: where the caret shows them, along with the
-     * block's matching highlight: the keyword and name of a declaration / loop (not its parameters or condition), its
-     * {@code {} and its end tag. An area preceded only by indentation counts from its line's start, one that ends where
-     * the end tag ends counts to its line's end (user decisions 2026-12-14).
+     * A matching rule (user decisions 2026-12-15): the caret on one of the {@code triggers} (inside it or right next to
+     * it) highlights {@code shows}, and with {@code withHighlights} the block's {@code highlights} too (with the
+     * parentheses of a head over several lines, see {@link Head}). E.g. a function: the caret on {@code function},
+     * {@code {} or {@code }} highlights them and the function's exit keywords ({@code return}, {@code throw}, ...;
+     * only the keywords: the IDE's own exit point highlighting, with the caret on {@code return}, highlights whole
+     * statements). A switch's {@code case}: that case and the exits reachable from it. The caret on an exit keyword
+     * itself triggers nothing.
      */
-    public record Exits(@NotNull List<TextRange> areas, @NotNull List<TextRange> keywords) {
+    public record Match(@NotNull List<TextRange> triggers, boolean withHighlights, @NotNull List<TextRange> shows) {
     }
 
     /** What the outer block of a switch / match is (see {@link #cases}). */
@@ -150,14 +153,14 @@ public record ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull L
     public ArcsBlock withOpen(boolean openStart, boolean openEnd) {
         return new ArcsBlock(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights,
                 endAnchors, labels, caseGroups, openStart, openEnd, classLike, heads, alternatives, nonConditional, cases,
-                branchEnds, exits);
+                branchEnds, matches);
     }
 
     /** The same block marked as a class (see {@link #classLike}). */
     public ArcsBlock asClass() {
         return new ArcsBlock(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights,
                 endAnchors, labels, caseGroups, openStart, openEnd, true, heads, alternatives, nonConditional, cases,
-                branchEnds, exits);
+                branchEnds, matches);
     }
 
     /** The same block with the given heads (see {@link #heads}); unchanged if none of them is non-null. */
@@ -167,45 +170,81 @@ public record ArcsBlock(@NotNull TextRange range, @NotNull Kind kind, @NotNull L
         }
         return new ArcsBlock(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights,
                 endAnchors, labels, caseGroups, openStart, openEnd, classLike, heads, alternatives, nonConditional, cases,
-                branchEnds, exits);
+                branchEnds, matches);
     }
 
     /** The same block with the given alternatives (see {@link #alternatives}). */
     public ArcsBlock withAlternatives(boolean @Nullable [] alternatives) {
         return new ArcsBlock(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights,
                 endAnchors, labels, caseGroups, openStart, openEnd, classLike, heads, alternatives, nonConditional, cases,
-                branchEnds, exits);
+                branchEnds, matches);
     }
 
     /** The same block with the given non-conditional branches (see {@link #nonConditional}). */
     public ArcsBlock withNonConditional(boolean @Nullable [] nonConditional) {
         return new ArcsBlock(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights,
                 endAnchors, labels, caseGroups, openStart, openEnd, classLike, heads, alternatives, nonConditional, cases,
-                branchEnds, exits);
+                branchEnds, matches);
     }
 
     /** The same block as the outer block of a switch / match (see {@link #cases}). */
     public ArcsBlock withCases(@Nullable Cases cases) {
         return new ArcsBlock(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights,
                 endAnchors, labels, caseGroups, openStart, openEnd, classLike, heads, alternatives, nonConditional, cases,
-                branchEnds, exits);
+                branchEnds, matches);
     }
 
     /** The same block with the given content ends (see {@link #branchEnds}). */
     public ArcsBlock withBranchEnds(int @Nullable [] branchEnds) {
         return new ArcsBlock(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights,
                 endAnchors, labels, caseGroups, openStart, openEnd, classLike, heads, alternatives, nonConditional, cases,
-                branchEnds, exits);
+                branchEnds, matches);
     }
 
-    /** The same block with the given exit points (see {@link #exits}); unchanged if there are no keywords. */
-    public ArcsBlock withExits(@Nullable Exits exits) {
-        if (exits == null || exits.keywords().isEmpty() || exits.areas().isEmpty()) {
-            return this;
-        }
+    /** The same block with the given matching rules (see {@link #matches}). */
+    public ArcsBlock withMatches(@Nullable List<Match> matches) {
         return new ArcsBlock(range, kind, tags, anchors, fallsThrough, alsoActive, alwaysRuns, conditions, highlights,
                 endAnchors, labels, caseGroups, openStart, openEnd, classLike, heads, alternatives, nonConditional, cases,
-                branchEnds, exits);
+                branchEnds, matches);
+    }
+
+    /**
+     * The same block with one rule: the caret on one of its {@code highlights} (e.g. {@code function}, {@code {},
+     * {@code }}) or on {@code extra} (e.g. do-while's {@code while}) highlights them, {@code extra} and {@code exits}.
+     */
+    public ArcsBlock withExits(@NotNull List<TextRange> extra, @NotNull List<TextRange> exits) {
+        List<TextRange> triggers = new java.util.ArrayList<>(highlights);
+        triggers.addAll(extra);
+        List<TextRange> shows = new java.util.ArrayList<>(extra);
+        shows.addAll(exits);
+        return withMatches(List.of(new Match(triggers, true, shows)));
+    }
+
+    /**
+     * Matching rules of a switch (user decisions 2026-12-15): the caret on {@code switch} or a brace ({@code outer})
+     * highlights the block's keywords (every {@code case}) and the switch's exits; on a {@code case} / {@code default},
+     * that keyword and the exits reachable from it: up to the next group's first case (falling through the later cases
+     * of its group), or the switch's end ({@code end}). Not every case.
+     */
+    public static List<Match> caseMatches(List<TextRange> outer, List<TextRange> caseKeywords,
+                                                    List<Integer> groupOf, List<TextRange> groupStarts, int end,
+                                                    List<TextRange> exits) {
+        List<Match> out = new java.util.ArrayList<>();
+        out.add(new Match(outer, true, exits));
+        for (int i = 0; i < caseKeywords.size(); i++) {
+            TextRange kw = caseKeywords.get(i);
+            int g = groupOf.get(i);
+            int until = g + 1 < groupStarts.size() ? groupStarts.get(g + 1).getStartOffset() : end;
+            List<TextRange> shows = new java.util.ArrayList<>();
+            shows.add(kw);
+            for (TextRange exit : exits) {
+                if (exit.getStartOffset() >= kw.getEndOffset() && exit.getEndOffset() <= until) {
+                    shows.add(exit);
+                }
+            }
+            out.add(new Match(List.of(kw), false, shows));
+        }
+        return out;
     }
 
     /** The same block with all branches non-conditional (see {@link #nonConditional}). */

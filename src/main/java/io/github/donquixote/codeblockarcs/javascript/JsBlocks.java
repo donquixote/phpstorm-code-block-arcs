@@ -139,11 +139,10 @@ final class JsBlocks {
             block = ifBlock(s);
         } else if (e instanceof JSDoWhileStatement s) {
             block = single(s, JSTokenTypes.DO_KEYWORD, s.getBody(), Kind.LOOP);
-            block = block == null ? null : block.withExits(breakingExits(block, s, firstChild(s, JSTokenTypes.DO_KEYWORD),
-                    firstChild(s, JSTokenTypes.WHILE_KEYWORD)));
+            block = block == null ? null : block.withExits(List.of(), breakingExits(s));
         } else if (e instanceof JSLoopStatement s) {
             block = single(s, firstLeaf(s), s.getBody(), Kind.LOOP);
-            block = block == null ? null : block.withExits(breakingExits(block, s, firstLeaf(s), null));
+            block = block == null ? null : block.withExits(List.of(), breakingExits(s));
         } else if (e instanceof JSTryStatement t) {
             block = tryBlock(t);
         } else if (e instanceof JSSwitchStatement s) {
@@ -152,7 +151,7 @@ final class JsBlocks {
             block = f.getBlock() == null ? null : declaration(f, f.getBlock().getFirstChild(), closeOf(f.getBlock()));
             // a parameter list over several lines (also an arrow function's: its tag starts at the "(")
             block = block == null ? null : block.withHead(0, ArcsHeads.find(f, block.tags().get(0).getStartOffset(),
-                    f.getBlock().getTextRange().getStartOffset())).withExits(functionExits(block, f));
+                    f.getBlock().getTextRange().getStartOffset())).withExits(methodName(f), functionExits(f));
         } else if (e instanceof JSClass c && classes > 1) {
             PsiElement[] braces = braces(c);
             block = braces == null ? null : declaration(c, braces[0], braces[1]);
@@ -164,27 +163,21 @@ final class JsBlocks {
     // ---------------------------------------------------------------- exit points
 
     /**
-     * A function's exit points (see {@link ArcsBlock.Exits}): {@code return}, {@code throw}, {@code yield} (and the
-     * {@code *} of {@code yield*}), not those of nested functions / classes. Caret areas: from the tag's start (first
-     * modifier, {@code function}, the name) up to the parameter list, an arrow function's {@code =>}, the braces.
+     * A method's name, its main keyword for the matching rules (a method has no {@code function} keyword; user,
+     * 2026-12-14), or nothing (a function with {@code function} or {@code =>}).
      */
-    private static ArcsBlock.Exits functionExits(ArcsBlock b, JSFunction f) {
-        PsiElement open = f.getBlock().getFirstChild();
-        int start = b.tags().get(0).getStartOffset();
-        int headEnd = f.getParameterList() != null ? f.getParameterList().getTextRange().getStartOffset()
-                : open.getTextRange().getStartOffset();
-        List<TextRange> areas = new ArrayList<>();
-        if (headEnd > start) {
-            areas.add(new TextRange(start, headEnd));
+    private static List<TextRange> methodName(JSFunction f) {
+        if (firstChild(f, JSTokenTypes.FUNCTION_KEYWORD, JSTokenTypes.EQGT) != null || f.getNameIdentifier() == null) {
+            return List.of();
         }
-        PsiElement arrow = firstChild(f, JSTokenTypes.EQGT);
-        if (arrow != null) {
-            areas.add(arrow.getTextRange());
-        }
-        areas.add(open.getTextRange());
-        if (!b.openEnd()) {
-            areas.add(b.tags().get(b.tags().size() - 1));
-        }
+        return List.of(f.getNameIdentifier().getTextRange());
+    }
+
+    /**
+     * A function's exit keywords: {@code return}, {@code throw}, {@code yield} (and the {@code *} of {@code yield*}),
+     * not those of nested functions / classes.
+     */
+    private static List<TextRange> functionExits(JSFunction f) {
         java.util.Set<TextRange> keywords = new java.util.TreeSet<>(java.util.Comparator.comparingInt(TextRange::getStartOffset));
         collect(f.getBlock(), e -> {
             if (e instanceof JSFunctionExitPoint) {
@@ -203,36 +196,15 @@ final class JsBlocks {
                 }
             }
         });
-        return new ArcsBlock.Exits(areas, new ArrayList<>(keywords));
+        return new ArrayList<>(keywords);
     }
 
     /**
-     * A loop's or switch's exit points: the {@code break} / {@code continue} keywords that leave or continue it or a statement
-     * around it (with a label; that leaves this loop too, user 2026-12-14), and every {@code return} / {@code throw} in it, which leave it too (user, 2026-12-14; not
-     * {@code yield}). Caret areas: its keyword up to the {@code (}, the braces, do-while's {@code while}.
+     * A loop's or switch's exit keywords: the {@code break} / {@code continue} that leave or continue it or a statement
+     * around it (with a label; that leaves this loop too, user 2026-12-14), and every {@code return} / {@code throw} in
+     * it, which leave it too (user, 2026-12-14; not {@code yield}).
      */
-    private static ArcsBlock.Exits breakingExits(ArcsBlock b, JSStatement loop, @Nullable PsiElement keyword,
-                                             @Nullable PsiElement extra) {
-        List<TextRange> areas = new ArrayList<>();
-        if (keyword != null) {
-            int headEnd = keyword.getTextRange().getEndOffset();
-            PsiElement paren = PsiTreeUtil.nextLeaf(keyword);
-            while (paren instanceof PsiWhiteSpace || paren instanceof PsiComment) {
-                paren = PsiTreeUtil.nextLeaf(paren);
-            }
-            if (paren != null && PsiUtilCore.getElementType(paren) == JSTokenTypes.LPAR) {
-                headEnd = paren.getTextRange().getStartOffset();
-            }
-            areas.add(new TextRange(keyword.getTextRange().getStartOffset(), headEnd));
-        }
-        int open = b.tags().get(0).getEndOffset();
-        areas.add(new TextRange(open - 1, open)); // the {
-        if (extra != null) {
-            areas.add(extra.getTextRange());
-        }
-        if (!b.openEnd()) {
-            areas.add(b.tags().get(b.tags().size() - 1));
-        }
+    private static List<TextRange> breakingExits(JSStatement loop) {
         List<TextRange> keywords = new ArrayList<>();
         collect(loop, e -> {
             if (e instanceof com.intellij.lang.javascript.psi.JSReturnStatement
@@ -255,7 +227,7 @@ final class JsBlocks {
                 }
             }
         });
-        return new ArcsBlock.Exits(areas, keywords);
+        return keywords;
     }
 
     /** Every element under {@code e} (pre-order), without the contents of nested functions / classes. */
@@ -447,6 +419,9 @@ final class JsBlocks {
         PsiElement previousEnd = null;
         boolean inGroup = false;
         JSCaseClause lastCase = null;
+        List<TextRange> caseKeywords = new ArrayList<>();
+        List<Integer> groupOf = new ArrayList<>(); // per case: its group
+        List<TextRange> groupStarts = new ArrayList<>(); // per group: its first case keyword
         for (JSCaseClause c : s.getCaseClauses()) {
             PsiElement kw = firstChild(c, JSTokenTypes.CASE_KEYWORD, JSTokenTypes.DEFAULT_KEYWORD);
             if (kw == null) {
@@ -454,6 +429,11 @@ final class JsBlocks {
             }
             lastCase = c;
             highlights.add(kw.getTextRange());
+            caseKeywords.add(kw.getTextRange());
+            if (!inGroup) {
+                groupStarts.add(kw.getTextRange());
+            }
+            groupOf.add(groupStarts.size() - 1);
             int headerEnd = caseHeaderEnd(c, kw);
             if (!inGroup) {
                 int start = previousEnd == null ? kw.getTextRange().getStartOffset() : previousEnd.getTextRange().getStartOffset();
@@ -466,7 +446,6 @@ final class JsBlocks {
             labels.get(labels.size() - 1).add(new TextRange(kw.getTextRange().getStartOffset(), headerEnd));
             PsiElement terminator = terminator(c);
             if (terminator != null) {
-                highlights.add(PsiTreeUtil.getDeepestFirst(terminator).getTextRange());
                 branchEnds.add(terminator.getTextRange().getEndOffset());
                 previousEnd = terminator;
                 inGroup = false;
@@ -481,8 +460,10 @@ final class JsBlocks {
                 new int[]{keyword.getTextRange().getStartOffset(), close.getTextRange().getStartOffset()},
                 null, null, null, null, highlights).asNonConditional().withCases(ArcsBlock.Cases.SWITCH)
                 .withHead(0, ArcsHeads.find(s, keyword.getTextRange().getEndOffset(), open.getTextRange().getStartOffset()));
-        // exit points like a loop's (user, 2026-12-14): a continue inside continues the loop around, so it leaves too
-        out.add(outer.withExits(breakingExits(outer, s, keyword, null)));
+        // exits like a loop's (user, 2026-12-14): a continue inside continues the loop around, so it leaves too
+        out.add(outer.withMatches(ArcsBlock.caseMatches(List.of(keyword.getTextRange(), open.getTextRange(),
+                close.getTextRange()), caseKeywords, groupOf, groupStarts, close.getTextRange().getStartOffset(),
+                breakingExits(s))));
         if (!tags.isEmpty()) {
             PsiElement lastStatement = inGroup ? lastStatement(lastCase) : previousEnd;
             int headerEnd = caseHeaderEnd(lastCase, null);
@@ -494,7 +475,8 @@ final class JsBlocks {
                 branchEnds.add(groupEnd.getEndOffset());
             }
             out.add(new ArcsBlock(union(tags.get(0), tags), Kind.OTHER, tags, toArray(anchors), null, null, null, null,
-                    highlights, toArray(endAnchors), labels, true).withBranchEnds(toArray(branchEnds)));
+                    highlights, toArray(endAnchors), labels, true).withBranchEnds(toArray(branchEnds))
+                    .withMatches(List.of())); // the outer block has the rules
         }
         return out;
     }

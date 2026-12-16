@@ -264,7 +264,7 @@ public class PhpBlocksTest extends BasePlatformTestCase {
                 """);
         String text = file.getText();
         for (ArcsBlock b : PhpBlocks.collect(file.getViewProvider().getPsi(PhpLanguage.INSTANCE)).blocks()) {
-            assertEquals("switch { case break default }",
+            assertEquals("switch { case default }",
                     b.highlights().stream().map(r -> r.substring(text)).collect(Collectors.joining(" ")));
         }
     }

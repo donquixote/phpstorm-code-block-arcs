@@ -216,7 +216,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 }
                 """, """
                 2: EXCLUDED ACTIVE
-                matched: if { } else { }""");
+                matched:""");
     }
 
     public void testCaretAfterClosingBraceBeforeElseLine() {
@@ -244,7 +244,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 """, """
                 2: ACTIVE
                 3: ACTIVE
-                matched: if { }""");
+                matched:""");
     }
 
     public void testCaretAfterEndBraceIsInside() {
@@ -258,7 +258,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 baz();
                 """, """
                 2: EXCLUDED ACTIVE
-                matched: if { } else { }""");
+                matched:""");
     }
 
     public void testCaretAfterBreakStaysInGroup() {
@@ -275,7 +275,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 """, """
                 2: ACTIVE
                 3: ACTIVE EXCLUDED
-                matched: switch { case break case break }""");
+                matched:""");
     }
 
     public void testBlankLineAfterBreakIsInNoCase() {
@@ -372,7 +372,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 }
                 """, """
                 3: ACTIVE
-                matched: function { } | exits: return""");
+                matched:""");
     }
 
     public void testMethodWithAttributeNotActiveWithCaretInLaterMethod() {
@@ -492,14 +492,14 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 }
                 """, """
                 3: ACTIVE
-                matched: class { }""");
+                matched:""");
     }
 
     public void testFallThroughOpeningStates() {
         assertStates(STEPS.replace("<b>", "<caret>"), """
                 2: ACTIVE
                 3: ACTIVE EXCLUDED
-                matched: switch { case case case break default }
+                matched: case break
                 detail 3: opens EXCLUDED ACTIVE EXCLUDED | segs EXCLUDED ACTIVE ACTIVE""");
         assertStates(STEPS.replace("<db>", "<caret>"), """
                 2: ACTIVE
@@ -1035,6 +1035,63 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 2: ACTIVE
                 3: ACTIVE
                 matched: if { }""");
+    }
+
+    /**
+     * if / else, try / catch / finally, classes (user decisions 2026-12-15): the caret on any keyword or brace (or right
+     * next to it) highlights all of them; not on the condition, the indentation or the rest of the end tag's line.
+     */
+    public void testMatchingKeywordsTrigger() {
+        String php = """
+                <?php
+                <1>if ($<2>a) {
+                  foo();
+                } <3>else <4>{
+                  try {
+                    bar();
+                  } <5>catch (E $e) {
+                    baz();
+                  }<6>
+                }<7>  // done<8>
+                class A {}
+                <9>class B {
+                }
+                """;
+        assertEquals("matched: if { } else { }", matched(php, 1));
+        assertEquals("matched:", matched(php, 2));
+        assertEquals("matched: if { } else { }", matched(php, 3));
+        assertEquals("matched: if { } else { }", matched(php, 4));
+        assertEquals("matched: try { } catch { }", matched(php, 5));
+        assertEquals("matched: try { } catch { }", matched(php, 6));
+        assertEquals("matched: if { } else { }", matched(php, 7));
+        assertEquals("matched:", matched(php, 8));
+        assertEquals("matched: class { }", matched(php, 9));
+    }
+
+    public void testMatchingKeywordsAdjacentBraces() {
+        // between two braces: the one before the caret (as the IDE's brace matching), then the one after it
+        String php = """
+                <?php
+                <3>foreach ($xs as $x) {
+                  if ($b) {
+                    foo();
+                  }<1>}<2>
+                """;
+        assertEquals("matched: if { }", matched(php, 1));
+        assertEquals("matched: foreach { }", matched(php, 2));
+        assertEquals("matched: foreach { }", matched(php, 3));
+    }
+
+    private String matched(String php, int marker) {
+        return describeMatched(php.replace("<" + marker + ">", "<caret>").replaceAll("<\\d>", ""));
+    }
+
+    private String describeMatched(String php) {
+        PsiFile file = myFixture.configureByText("test.php", php.replaceAll("<\\d>", ""));
+        PhpArcsLanguage language = new PhpArcsLanguage();
+        String described = CodeBlockArcsHighlighter.describe(language, language.root(file),
+                myFixture.getEditor().getDocument(), myFixture.getCaretOffset());
+        return described.lines().filter(l -> l.startsWith("matched:")).findFirst().orElseThrow();
     }
 
     private void assertStates(String php, String expected) {

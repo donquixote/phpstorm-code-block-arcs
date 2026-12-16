@@ -28,14 +28,18 @@ For backgrounds on Twig's `{% %}`, `{{ }}` and `{# #}` tags, see
   together with the caret's line turn red; branches that are taken turn green, or alternate green/blue if it is
   unknown whether the code gets there (e.g. inside another, undecided `if`). Respects `!` / `not`, assignments of
   the condition's variables in between (`{% set %}` in Twig), loops and functions (Twig: macros).
-- **Matching keywords:** with the caret on the header or end of a block (e.g. anywhere in `if (...) {`, or on `}`),
-  all its keywords and braces are highlighted: `if`, `{`, `}`, `elseif`, `{`, `}`, `else`, `{`, `}` (alternative
-  syntax: `if`, `:`, `else`, `:`, `endif`). Useful when the `{` sits at the end of a long line. In Twig the whole
-  tags are highlighted: `{% if a %}`, `{% else %}`, `{% endif %}`.
-  With the caret on a function's keyword, name or braces (not its parameters), its exit keywords are highlighted
-  too: `return`, `throw`, `yield`, `exit`, `die` (only the keywords; nested closures have their own). On a loop's
-  keyword or braces (not its condition): the `break` / `continue` that leave or continue it (`break 2`, labels), and
-  every `return` / `throw` inside it, also in nested loops. The same for `switch`.
+- **Matching keywords:** with the caret on one of a block's keywords or braces (e.g. on `else` or on `}`), all its
+  keywords and braces are highlighted: `if`, `{`, `}`, `elseif`, `{`, `}`, `else`, `{`, `}` (alternative syntax:
+  `if`, `:`, `else`, `:`, `endif`). Useful when the `{` sits at the end of a long line. In Twig the whole tags are
+  highlighted: `{% if a %}`, `{% else %}`, `{% endif %}`.
+  Functions and loops: with the caret on the main keyword (`function`, `foreach`, ...; JavaScript: also a method's
+  name or an arrow function's `=>`) or on a brace, the keyword, the braces and the exit keywords are highlighted: a
+  function's `return`, `throw`, `yield`, `exit`, `die` (only the keywords; nested closures have their own); a loop's
+  `break` / `continue` that leave or continue it (`break 2`, labels), and every `return` / `throw` inside it, also
+  in nested loops. `switch` the same, with every `case`; with the caret on a `case`: that case and the exits
+  reachable from it (falling through to the end of its group). `match`: the caret on `match` or a brace highlights
+  them and every `=>`. Nothing with the caret on an exit keyword: there the IDE's own exit point highlighting
+  works.
 
 - **Joints:** where a branch ends on another line than the next starts (Drupal-style `}` / `else`), a small
   counter arc joins the two arcs. Switch case groups and match arms can be joined the same way (setting).

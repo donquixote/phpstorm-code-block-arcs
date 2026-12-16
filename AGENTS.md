@@ -117,24 +117,41 @@ The same visualization as Twig Arcs, for other languages, starting with PHP:
    Generic: `ArcsBlock.alsoActive` (per branch, another branch shown active too), `ArcsBlock.alwaysRuns` (per branch,
    runs whenever the block is reached). `certainlyReached` only counts the
    caret's own branch, not an also-active one (an exception may have left the try early).
-3. **Matching keywords**: with the caret in a tag (or right after it), the block's `highlights` get `MATCHED_TAG`
-   (falls back to `IDENTIFIER_UNDER_CARET_ATTRIBUTES`, see (b)). Innermost block = the one with the shortest tag
-   containing the caret.
-   **Being revised (user, 2026-12-14):** (a) **When** (prototype done, plugin not yet): the line-based caret areas of
-   feature 5 (indentation before a tag, the rest of the end tag's line, the whole tag incl. conditions / parameters /
-   case values) were meant only for deciding *which block / branch the caret is in* (states, greying), **not** for
-   triggering the matching highlight (a misunderstanding when it was built: in a switch almost every click lit up
-   every `case` and `break`). The highlight triggers only with the caret on one of the highlighted keywords / braces
-   themselves or right next to it (as the IDE's "Identifier under caret"), plus a function's / loop's exit areas
-   (feature 6) without the line extensions. Prototype setting "Matching keywords: shown with the" (`matchTrigger`:
-   keyword or brace, default / anywhere on a tag's lines, as before). (b) **Color**: "Matched brace" is fine for a
+3. **Matching keywords** (rules: user decisions 2026-12-15, in the plugin and the prototype): with the caret on a
+   *trigger* token (inside it or right next to it, as the IDE's "Identifier under caret"), what the block's rule shows
+   gets `MATCHED_TAG` (falls back to `IDENTIFIER_UNDER_CARET_ATTRIBUTES`, see (b)). Only tokens trigger, never the
+   line-based caret areas of feature 5 (indentation before a tag, the rest of the end tag's line, conditions /
+   parameters / case values): those only decide which block / branch the caret is in (states, greying). (Before
+   2026-12-15 the whole tag areas triggered: a misunderstanding when it was built; in a switch almost every click lit
+   up every `case` and `break`.) Rules per construct:
+   - **if / elseif / else, try / catch / finally, classes, Twig** (default, `ArcsBlock.matches` null): any of the
+     block's `highlights` (keywords, braces / colons, end keyword; Twig: the whole tags; with `headArcs` also the `(`
+     `)` of a head over several lines) shows all of them.
+   - **Functions, loops** (feature 6): the main keyword (`function`, `for`, `foreach`, `while`, `do`; JS: a method's
+     name, it has no keyword, an arrow function's `=>`, not `async`) or a brace / the end keyword (`endforeach;`)
+     shows the keyword, the braces and the exit keywords. Not the modifiers, a PHP function's name, the parameters /
+     condition, do-while's `while`, an exit keyword.
+   - **Switch**: `switch` or a brace shows `switch`, the braces, every `case` / `default` and the switch's exits. A
+     `case` / `default` shows itself and the exits reachable from it: up to the next group's first case (falling
+     through the later cases of its group) or the switch's end. An exit keyword (the groups' `break;` etc.): nothing.
+     The terminators are no longer in the switch's `highlights` (they are exits).
+   - **Match**: `match` or a brace shows `match`, the braces and every `=>`; a `=>`: nothing (user decision).
+   When two triggers qualify (`}}`): the one the caret is inside, then the one before the caret (as the IDE's brace
+   matching), then the one after it; among those the shortest. The IDE's brace matching (layer 6001,
+   `BraceHighlightingHandler.LAYER`) is painted over ours (`LAYER` = SELECTION − 1; user 2026-12-15): why braces
+   trigger at all (user): at the end of a block the `}` shows the exits without scrolling up to its start, and the
+   native brace pair alone is less useful with the block already green.
+   Engine: `ArcsBlock.Match` (triggers, `withHighlights`, shows; `withMatches`, `withExits(extra, exits)`,
+   `caseMatches` shared by PHP and JS), `Block.matches` (`Rule`), `matchedAt`, `Result.matched`. Tests:
+   `CodeBlockArcsExitsTest`, `testMatchingKeywordsTrigger` / `testMatchingKeywordsAdjacentBraces`.
+   (b) **Color**: "Matched brace" is fine for a
    single `}` but too strong for whole keywords (Light `#93d9d9`, Dark bold); inherit from
    `IDENTIFIER_UNDER_CARET_ATTRIBUTES` instead (Light `#edebfc`, Dark `#373b39`: the IDE's own usage / exit point
    highlighting, the same kind of feature). Done in the plugin and the prototype (user: "clearly better"; the
    "Matched brace" options were dropped from the prototype). Prototype setting "Matching keywords: color" (`matchColor`:
-   "Identifier under caret", values from PhpStorm 2026.1's Light / Dark schemes, or custom). (c) PHP / JS keep the highlight (user decision 2026-12-15:
-   with the new color and trigger it is useful; without it, the caret on `if` shows nothing, so finding the
-   `elseif` / `else` of that `if` takes thought). Still open: a smaller set for switch, braces as triggers in PHP / JS.
+   "Identifier under caret", values from PhpStorm 2026.1's Light / Dark schemes, or custom). (c) PHP / JS keep the
+   highlight (user decision 2026-12-15: with the new color and trigger it is useful; without it, the caret on `if`
+   shows nothing, so finding the `elseif` / `else` of that `if` takes thought).
    PHP: keywords + braces / colons + end keyword (`if { } elseif { } else { }`), not the conditions. The user asked
    for this: the IDE's brace matching only pairs one brace, and in Drupal style the `{` is at the end of a long line.
 4. **Condition inference** (ported from Twig Arcs, for every language): the caret's branch in a CONDITIONAL block
@@ -162,15 +179,13 @@ The same visualization as Twig Arcs, for other languages, starting with PHP:
    `case`, `,` / next arm), the next branch starts at its keyword line, so the caret after the `}` or `break;` is in
    the part that ends there. Lines in between belong to **no** part (user: a blank line after a case's `break;` is
    not part of the case): the caret there is not inside the block, like after its final `}` (no states, no matching
-   highlight; the enclosing switch stays active). **Except comment lines directly above a keyword line** (no blank
+   highlight there anyway; the enclosing switch stays active). **Except comment lines directly above a keyword line** (no blank
    line between; user decision): they belong to the part below (`else` branch, case group, arm), and comment lines
-   directly above a block's first line (`if`, a function's doc comment, ...) belong to the block. Comments are not
-   "on" a tag (no matching highlight); a tag over several lines is matched only on its first and last line. Engine:
-   `Block` `caretRange` / `tagAreas` / `bounds` / `gaps`, `holds()`, `branchAt()` uses `bounds`, `leadLine()` with the
+   directly above a block's first line (`if`, a function's doc comment, ...) belong to the block. Engine:
+   `Block` `caretRange` / `bounds` / `gaps`, `holds()`, `branchAt()` uses `bounds`, `leadLine()` with the
    adapter's comment ranges (`ArcsStructure.comments`). Prototype: `caretAreas()`, `holds()`.
 
-6. **Exit points** (user request 2026-12-14, in the plugin and the prototype): with the caret on a function's keyword / modifiers /
-   name (up to the `(` of the parameters), its `{` or its end tag, the matching highlight also covers the function's
+6. **Exit points** (user request 2026-12-14, in the plugin and the prototype; triggers: see feature 3): a function's
    exit *keywords*: PHP `return`, `throw`, `yield` (+ the `from` of `yield from`), `exit`, `die`; JS `return`,
    `throw`, `yield` (+ the `*` of `yield*`, via `JSFunctionExitPoint`). Not those of nested functions / closures /
    classes. Loops the same with the `break` / `continue` that leave / continue them (PHP: `break n` counts loops and
@@ -178,29 +193,15 @@ The same visualization as Twig Arcs, for other languages, starting with PHP:
    `break;` in a child loop doesn't count, a `break 2;` / labeled break there does), also those that leave or
    continue a loop around it (`break 2;` / `continue 2;` in the loop itself: they leave it too; user 2026-12-14;
    the target contains the loop), and every `return` / `throw`
-   (PHP also `exit` / `die`; not `yield`) inside them at any depth (user 2026-12-14: they leave the loop too); area: keyword
-   up to the `(` of the condition, `{` / `:`, end tag, do-while's `while`. **Switch** the same as a loop (user
-   2026-12-14; on the outer block: `switch` up to the `(`, `{` / `:`, end tag; a JS `continue` inside continues the
-   loop around, so it counts; PHP counts the switch as a level for `continue` too). Not match (user: unclear what it
-   would show). Not with the caret in the parameters /
-   condition, and nothing from the caret on an exit keyword: there the IDE's own `PhpHighlightExitPointsHandler`
-   (`highlightUsagesHandlerFactory`, starts only on `return` / `throw` / `yield` / `yield from`) highlights whole
-   statements incl. values; ours shows keywords only. (The switch's terminators `break;` / `return ...;` being part
-   of the case-group tags overlaps with the IDE's feature: harmless, left as is, user.) Areas follow the usual rules
-   (from the line start if only indented; the end tag to its line's end); **being revised (user, 2026-12-14; prototype
-   done, plugin not yet):** the exits show only with the caret on the construct's **main keyword** (or right next to
-   it): `function`, `for`, `foreach`, `while`, `switch`, `do` (not do-while's `while`); JS: a method's name (it has no
-   keyword), an arrow function's `=>` (not `async`). Not on the modifiers, the name of a PHP function, `{` / `}`, the
-   indentation, the rest of the `}` line or an exit keyword. So two layers, both by the token under the caret: any of
-   the block's keywords / braces shows its matching keywords (feature 3), only the main keyword also its exits.
-   Prototype setting "Exit keywords: shown with the caret" (`exitTrigger`: main keyword, default / also modifiers,
-   name and braces, as before); `b.exitEntry`. Engine: `ArcsBlock.Exits` (`withExits`),
-   `Block.exitAreas` / `exitKeywords`, `exitsAt`, `Result.exits`; adapters: `PhpBlocks.exits` / `exitKeywords` /
-   `breakingExits` (loops and switch), `JsBlocks.functionExits` / `breakingExits`. Test `CodeBlockArcsExitsTest` (`describe`'s "matched:" line
-   gets " | exits: ..."). Prototype: `exitPoints` in `parse` (on tokens: `bodies` records the braced bodies of
-   functions, classes, loops and switches; no alternative syntax), `exitAreas` in `caretAreas`, checkbox
-   `exitKeywords` (default on) under "Text". Tried in the IDE 2026-12-15 (before the revision above).
-
+   (PHP also `exit` / `die`; not `yield`) inside them at any depth (user 2026-12-14: they leave the loop too).
+   **Switch** the same as a loop (user 2026-12-14; a JS `continue` inside continues the loop around, so it counts;
+   PHP counts the switch as a level for `continue` too). Not match. Nothing from the caret on an exit keyword: there
+   the IDE's own `PhpHighlightExitPointsHandler` (`highlightUsagesHandlerFactory`, starts only on `return` / `throw` /
+   `yield` / `yield from`) highlights whole statements incl. values; ours shows keywords only.
+   Adapters: `PhpBlocks.exitKeywords` / `breakingExits` (loops and switch), `JsBlocks.functionExits` /
+   `breakingExits` / `methodName`. Prototype: `exitPoints` in `parse` (on tokens: `bodies` records the braced bodies
+   of functions, classes, loops and switches; no alternative syntax), checkbox `exitKeywords` (default on) under
+   "Text". Tried in the IDE 2026-12-15 (with the old triggers).
 ## Decisions (from the planning discussion with the user)
 
 - **Tangential joints** (user, 2026-12-13): wherever two arc parts meet (a turn and a vertical line, an opening
@@ -584,7 +585,8 @@ rejected before; "shell" means a terminal), Menorah (religious / national symbol
   opening arcs), `caseGroups` (switch case groups / match arms: joints only with the setting), `openStart` /
   `openEnd` (missing start / end tag: the first / last tag is an empty placeholder, see "Missing tags"),
   `alternatives` (per branch: one of several alternatives of which at most one runs, among branches that fall
-  through; the catches: with the caret in one, the others are excluded).
+  through; the catches: with the caret in one, the others are excluded), `matches` (null =
+  any highlight shows them all; else the matching rules, see feature 3).
 - `CodeBlockArcsHighlighter`: language-neutral engine, copied from Twig Arcs' `TwigArcsHighlighter` (painting and
   inference unchanged; Twig PSI and tag backgrounds removed; conditions/scopes/assignments come from the adapter).
   Builds the model (adapter blocks sorted start asc / end desc, parents by containment, pre-order, scope index),
@@ -678,8 +680,8 @@ Kinds: `If` CONDITIONAL, loops LOOP, `Function` and `PhpClass` SCOPE, try/switch
 condition (broken code) becomes OTHER. Assignments: `Variable.isWriteAccess()`, `AssignmentExpression` /
 `MultiassignmentExpression` targets, `++`/`--`, `unset()`, each recorded as its base variable (`$a->b = ` → `a`).
 Highlights: `}` closing the previous branch, the keywords (`else` + `if` for `else if`), `{` or `:`, the last `}` or
-`endif`; switch: `switch`, `{`, every `case`/`default`, the groups' terminating keywords (`break`, `return`, ...), `}`;
-match: `match`, `{`, every `=>`, `}` (the outer and the inner block of a switch / match highlight the same set).
+`endif`; switch: `switch`, `{`, every `case`/`default`, `}` (the groups' terminators are exits); match: `match`, `{`,
+every `=>`, `}`. The outer block of a switch / match has the matching rules (feature 3), the inner one none.
 
 Blocks: `If` (+ `ElseIf`, `Else`; `else if` = an `Else` whose statement is an `If` without braces/colon, flattened
 into one chain; the nested `If` gives no block of its own), `For`/`ForeachStatement`/`While`, `DoWhile`, `Try`

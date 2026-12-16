@@ -316,39 +316,10 @@ final class PhpBlocks {
         // a parameter list over several lines: the declaration's branch (the last one; the first is the attributes')
         return b.withHead(b.branchCount() - 1, ArcsHeads.find(e, keyword.getTextRange().getEndOffset(),
                 body.getFirstChild().getTextRange().getStartOffset()))
-                .withExits(exits(b, declarationStart(e, keyword), keyword, body.getFirstChild(), null,
-                        exitKeywords(body, e)));
+                .withExits(List.of(), exitKeywords(body, e));
     }
 
     // ---------------------------------------------------------------- exit points
-
-    /**
-     * Exit points of a function or loop (see {@link ArcsBlock.Exits}): the caret areas are the declaration / loop
-     * keyword from {@code start} (modifiers) up to the {@code (} of the parameters / condition (so the name counts, the
-     * parameters don't), the {@code {} / {@code :}, the end tag (unless missing) and {@code extra} (do-while's
-     * {@code while}).
-     */
-    private static ArcsBlock.Exits exits(ArcsBlock b, int start, PsiElement keyword, PsiElement opener,
-                                         @Nullable PsiElement extra, List<TextRange> keywords) {
-        int headEnd = keyword.getTextRange().getEndOffset();
-        for (PsiElement leaf = PsiTreeUtil.nextLeaf(keyword); leaf != null && leaf.getTextRange().getStartOffset()
-                < opener.getTextRange().getStartOffset(); leaf = PsiTreeUtil.nextLeaf(leaf)) {
-            if (PsiUtilCore.getElementType(leaf) == PhpTokenTypes.chLPAREN) {
-                headEnd = leaf.getTextRange().getStartOffset();
-                break;
-            }
-        }
-        List<TextRange> areas = new ArrayList<>();
-        areas.add(new TextRange(start, Math.max(start, headEnd)));
-        areas.add(opener.getTextRange());
-        if (extra != null) {
-            areas.add(extra.getTextRange());
-        }
-        if (!b.openEnd()) {
-            areas.add(b.tags().get(b.tags().size() - 1));
-        }
-        return new ArcsBlock.Exits(areas, keywords);
-    }
 
     private static final TokenSet EXIT_KEYWORDS = TokenSet.create(PhpTokenTypes.kwRETURN, PhpTokenTypes.kwTHROW,
             PhpTokenTypes.kwYIELD, PhpTokenTypes.kwEXIT, PhpTokenTypes.kwDIE);
@@ -446,13 +417,8 @@ final class PhpBlocks {
             PsiElement keyword = firstChild(e, TokenSet.create(PhpTokenTypes.kwFOREACH, PhpTokenTypes.kwFOR,
                     PhpTokenTypes.kwWHILE, PhpTokenTypes.kwDO));
             ArcsBlock b = keyword == null ? null : build(e, Kind.LOOP, List.of(new Part(keyword, e, body(e))), null, null, null);
-            PsiElement opener = opener(e, body(e));
-            if (b == null || opener == null) {
-                return b;
-            }
-            // do { ... } while (...);: the while keyword counts like the end tag
-            PsiElement doWhile = e instanceof DoWhile ? lastChild(e, PhpTokenTypes.kwWHILE) : null;
-            return b.withExits(exits(b, start(keyword), keyword, opener, doWhile, breakingExits(e)));
+            // the caret on the keyword or a brace (or endforeach ...; not do-while's while) shows the exits
+            return b == null ? null : b.withExits(List.of(), breakingExits(e));
         }
         if (e instanceof Try t) {
             return tryBlock(t);
@@ -567,9 +533,13 @@ final class PhpBlocks {
         List<Integer> branchEnds = new ArrayList<>(); // per group: the end of its terminating statement
         PsiElement previousEnd = null; // terminating statement of the previous group
         boolean open = false;
+        List<TextRange> caseKeywords = new ArrayList<>();
+        List<Integer> groupOf = new ArrayList<>(); // per case: its group
         for (PhpCase c : cases) {
             PsiElement kw = caseKeyword(c);
             highlights.add(kw.getTextRange());
+            caseKeywords.add(kw.getTextRange());
+            groupOf.add(open ? tags.size() - 1 : tags.size());
             if (!open) {
                 int start = previousEnd == null ? start(kw) : previousEnd.getTextRange().getStartOffset();
                 tags.add(new TextRange(start, caseHeaderEnd(c)));
@@ -581,7 +551,6 @@ final class PhpBlocks {
             labels.get(labels.size() - 1).add(new TextRange(kw.getTextRange().getStartOffset(), caseHeaderEnd(c)));
             PsiElement terminator = terminator(c);
             if (terminator != null) {
-                highlights.add(firstLeafRange(terminator));
                 branchEnds.add(terminator.getTextRange().getEndOffset());
                 previousEnd = terminator;
                 open = false;
@@ -595,8 +564,14 @@ final class PhpBlocks {
                 new int[]{keyword.getTextRange().getStartOffset(), anchorOf(s, endTag)}, null, null, null, null, highlights)
                 .asNonConditional().withCases(ArcsBlock.Cases.SWITCH)
                 .withHead(0, ArcsHeads.find(s, keyword.getTextRange().getEndOffset(), opener.getTextRange().getStartOffset()));
-        // exit points like a loop's (user, 2026-12-14): on the switch keyword, its { / : and its end tag
-        out.add(outer.withExits(exits(outer, start(keyword), keyword, opener, null, breakingExits(s))));
+        List<TextRange> groupStarts = new ArrayList<>(); // per group: its first case keyword, then the switch's end
+        for (int i = 0; i < caseKeywords.size(); i++) {
+            if (i == 0 || !groupOf.get(i).equals(groupOf.get(i - 1))) {
+                groupStarts.add(caseKeywords.get(i));
+            }
+        }
+        out.add(outer.withMatches(ArcsBlock.caseMatches(List.of(keyword.getTextRange(), opener.getTextRange(), endHighlight(s, close)),
+                caseKeywords, groupOf, groupStarts, endTag.getStartOffset(), breakingExits(s))));
         if (!tags.isEmpty()) {
             PhpCase lastCase = cases.get(cases.size() - 1);
             PsiElement lastStatement = open ? lastStatement(lastCase) : previousEnd;
@@ -611,7 +586,8 @@ final class PhpBlocks {
             TextRange range = union(tags.get(0), tags);
             out.add(new ArcsBlock(range, Kind.OTHER, tags, anchors.stream().mapToInt(Integer::intValue).toArray(),
                     null, null, null, null, highlights, endAnchors.stream().mapToInt(Integer::intValue).toArray(),
-                    labels, true).withBranchEnds(branchEnds.stream().mapToInt(Integer::intValue).toArray()));
+                    labels, true).withBranchEnds(branchEnds.stream().mapToInt(Integer::intValue).toArray())
+                    .withMatches(List.of())); // the outer block has the rules
         }
         return out;
     }
@@ -674,10 +650,13 @@ final class PhpBlocks {
 
         List<ArcsBlock> out = new ArrayList<>();
         List<TextRange> outerTags = List.of(new TextRange(start(keyword), end(open)), close.getTextRange());
+        // the caret on match or a brace highlights the keywords (every "=>"); on a "=>": nothing (user, 2026-12-15)
         out.add(new ArcsBlock(union(m.getTextRange(), outerTags), Kind.OTHER, outerTags,
                 new int[]{keyword.getTextRange().getStartOffset(), close.getTextRange().getStartOffset()},
                 null, null, null, null, highlights).asNonConditional().withCases(ArcsBlock.Cases.MATCH)
-                .withHead(0, ArcsHeads.find(m, keyword.getTextRange().getEndOffset(), open.getTextRange().getStartOffset())));
+                .withHead(0, ArcsHeads.find(m, keyword.getTextRange().getEndOffset(), open.getTextRange().getStartOffset()))
+                .withMatches(List.of(new ArcsBlock.Match(List.of(keyword.getTextRange(), open.getTextRange(),
+                        close.getTextRange()), true, List.of()))));
         if (previousArm != null) {
             int lastEnd = previousArm.getTextRange().getEndOffset();
             TextRange end = previousComma != null ? previousComma.getTextRange() : new TextRange(lastEnd, lastEnd);
@@ -688,7 +667,7 @@ final class PhpBlocks {
             out.add(new ArcsBlock(union(tags.get(0), tags), Kind.OTHER, tags,
                     anchors.stream().mapToInt(Integer::intValue).toArray(), null, null, null, null, highlights,
                     endAnchors.stream().mapToInt(Integer::intValue).toArray(), labels, true)
-                    .withBranchEnds(branchEnds.stream().mapToInt(Integer::intValue).toArray()));
+                    .withBranchEnds(branchEnds.stream().mapToInt(Integer::intValue).toArray()).withMatches(List.of()));
         }
         return out;
     }
@@ -701,11 +680,6 @@ final class PhpBlocks {
     private static @Nullable PsiElement commaAfter(PhpMatchArm arm) {
         PsiElement next = nextCode(PsiTreeUtil.getDeepestLast(arm));
         return next != null && PsiUtilCore.getElementType(next) == PhpTokenTypes.opCOMMA ? next : null;
-    }
-
-    private static TextRange firstLeafRange(PsiElement e) {
-        PsiElement leaf = PsiTreeUtil.getDeepestFirst(e);
-        return leaf.getTextRange();
     }
 
     private static int caseHeaderEnd(PhpCase c) {
