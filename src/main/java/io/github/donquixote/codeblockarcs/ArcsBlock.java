@@ -24,8 +24,8 @@ import java.util.List;
  *                     connected this way to the caret's branch are not excluded.
  * @param alsoActive   null, or per branch: the index of another branch that certainly ran too when this one runs
  *                     (shown active along with the caret's branch), or -1. E.g. catch / finally → the try.
- * @param alwaysRuns   null, or per branch: whether it runs whenever the block is reached (finally). Shown active
- *                     when the caret is in the block, or after it while the block is certainly reached.
+ * @param alwaysRuns   null, or per branch: whether it runs whenever the block is reached (try, finally). Shown
+ *                     active with the caret anywhere in the block, e.g. in a catch.
  * @param conditions   for {@link Kind#CONDITIONAL}: per branch, its condition, or null for the final else.
  *                     Null for other kinds.
  * @param highlights   the block's matching keywords, e.g. the keywords and braces (Twig: the whole tags). Without

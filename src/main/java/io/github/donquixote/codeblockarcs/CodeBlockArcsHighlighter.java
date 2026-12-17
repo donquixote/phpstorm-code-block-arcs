@@ -598,8 +598,9 @@ final class CodeBlockArcsHighlighter {
      * reached) and the rest EXCLUDED, known false = EXCLUDED, unknown = stop. EXCLUDED stays valid under an undecided
      * parent; INFERRED only means "taken if the code gets there". Facts only apply within the same scope (nearest
      * enclosing loop / function) and not across an assignment of a variable in the condition. Blocks inside an
-     * EXCLUDED (or UNREACHABLE) branch are unreachable: all UNREACHABLE. Finally, INFERRED becomes ACTIVE (certainly taken) where the
-     * block always runs together with the caret's line, see {@link #certainlyReached}. The blocks around the
+     * EXCLUDED (or UNREACHABLE) branch are unreachable: all UNREACHABLE. Then INFERRED becomes ACTIVE (certainly taken) where the
+     * block always runs together with the caret's line, see {@link #certainlyReached}. Finally, the branches that always
+     * run (try, finally) become ACTIVE with the caret anywhere in their block. The blocks around the
      * caret's function get no states, see {@link #aroundFunction}.
      */
     private static Map<Block, Branch[]> branchStates(Model model, int offset) {
@@ -722,18 +723,11 @@ final class CodeBlockArcsHighlighter {
             }
         }
 
-        // Branches that always run (finally): active with the caret in the block, or with the caret after a block
-        // that was certainly reached on the way (then its try ran, so its finally did). Pre-order: parents first.
-        // Not after a SCOPE block (a function with its attribute part): passing its declaration doesn't run it.
+        // Branches that always run (try and finally, a declaration's attribute part): active with the caret anywhere
+        // in the block (user decision 2026-12-17: not after it, that told the reader little).
         for (Block b : blocks) {
             boolean[] always = b.alwaysRuns();
-            if (always == null) {
-                continue;
-            }
-            boolean inside = b.holds(offset) && !outside.contains(b);
-            boolean after = b.kind() != ArcsBlock.Kind.SCOPE && b.caretRange().getEndOffset() < offset
-                    && certainlyReached(blocks, states, b, offset);
-            if (!inside && !after) {
+            if (always == null || !b.holds(offset) || outside.contains(b)) {
                 continue;
             }
             Branch[] st = states.get(b);
@@ -754,9 +748,9 @@ final class CodeBlockArcsHighlighter {
     /**
      * Whether the code always reaches {@code b} when it reaches the caret's line: going up, every enclosing block
      * is a conditional whose branch around it is ACTIVE (certainly taken), up to the top level or to the first block
-     * that contains the caret, whose branch around it must be the caret's branch. At the top level, the caret must not
-     * be in a function or class. An undecided conditional, or any other block without the caret (a loop may run zero
-     * times, a function may never be called) makes it uncertain.
+     * that contains the caret, whose branch around it must be the caret's branch. An undecided conditional, or any other block without the caret (a loop may run zero
+     * times, a function may never be called) makes it uncertain. The facts that make a block INFERRED only come from
+     * blocks in the same function, so the caret is never in a function that the walk does not reach.
      */
     private static boolean certainlyReached(List<Block> blocks, Map<Block, Branch[]> states, Block b, int offset) {
         for (Block c = b; c.parent() >= 0; ) {
@@ -771,13 +765,6 @@ final class CodeBlockArcsHighlighter {
                 return false;
             }
             c = p;
-        }
-        // a top-level block: passed on the way to the caret only if the caret is at top level too, not in a function
-        // or class (its code runs when called, not where it is declared)
-        for (Block s : blocks) {
-            if (s.kind() == ArcsBlock.Kind.SCOPE && s.holds(offset)) {
-                return false;
-            }
         }
         return true;
     }

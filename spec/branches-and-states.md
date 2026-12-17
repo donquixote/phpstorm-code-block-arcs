@@ -46,14 +46,26 @@ drawing of a `switch` or `match` is described in `switch-match.md`.
 
 ## States
 
-The plugin treats the position of the caret as "this code is running". From that it concludes what else runs. Every
-branch has one of five states, which decides the color of its arc:
+The plugin treats the position of the caret as "this code is running". Every branch has a state, which decides the
+color of its arc. What the state means depends on the kind of block (user decision):
+
+- In a **conditional** block, the state says whether the branch runs together with the code at the caret. Conditional
+  blocks are `if` / `elseif` / `else`, the cases of a `switch`, the arms of a `match`, and the `catch` parts of a `try`.
+- In a **non-conditional** block or part, the state only says whether the caret is inside, or whether the block is
+  unreachable. These are functions, classes, loops, `try`, `finally`, the arc around a whole `switch` or `match`, and
+  Twig blocks such as `block`.
+
+The blocks that contain the caret form the **control flow hierarchy** of the caret. It ends at the innermost function,
+see "States stop at the function". In each of these blocks, the branch with the caret is green. When scrolling, these
+green arcs show where the blocks around the caret end.
+
+There are five states:
 
 | State | Default color | Meaning |
 |---|---|---|
-| `DEFAULT`, undecided | blue | Nothing is known about this branch. |
-| `ACTIVE` | green | The branch contains the caret, or it certainly runs too. |
-| `EXCLUDED` | red | The branch cannot run together with the code at the caret. |
+| `DEFAULT`, undecided | blue | Nothing is known about this branch, or the caret is not inside it. |
+| `ACTIVE` | green | The branch contains the caret. In a conditional block also: it certainly runs too. |
+| `EXCLUDED` | red | The branch cannot run together with the code at the caret. Only in conditional blocks. |
 | `INFERRED` | green and blue dots in turn | The branch runs if its block is reached. See "Condition inference". |
 | `UNREACHABLE` | grey | The block lies inside an excluded branch. |
 
@@ -84,9 +96,10 @@ style. The value is copied, because a color setting cannot inherit from a text s
 
 ### States stop at the function
 
-Only the innermost function, method, closure or class that contains the caret gets states, together with the blocks
-inside it (user decision). The blocks around it behave as if the caret were outside of them, so none of their branches
-is active or excluded.
+A function ends the control flow hierarchy, because its body runs when the function is called, not where it is declared.
+Therefore only the innermost function, method, closure or class that contains the caret gets states, together with the
+blocks inside it (user decision). The blocks around it behave as if the caret were outside of them, so none of their
+branches is active or excluded.
 
 ```php
 if ($a) {
@@ -105,26 +118,17 @@ apply to anything around the class. It also does not apply if the caret is in a 
 
 ## try, catch and finally
 
-The branches of a `try` do not exclude each other like those of an `if`, because a `try` can stop in the middle and
-continue in a `catch`. The following rules apply (user decision):
+The `try` and `finally` parts are non-conditional, and the `catch` parts are conditional. The following rules apply
+(user decision):
 
 | Caret | `try` | `catch` with the caret | Other `catch` parts | `finally` |
 |---|---|---|---|---|
 | in the `try` | active | – | undecided | active |
 | in a `catch` | active | active | excluded | active |
 | in the `finally` | active | – | undecided | active |
-| after the block | active | – | undecided | active |
 
-The `try` is active together with a `catch` or `finally`, because it must have started before. Only one `catch` can run,
-so the others are excluded.
-
-The last row applies only if the code must have passed the `try` on its way to the caret. If the `try` is inside a loop
-or an undecided `if` that ends before the caret, its branches are undecided. They are also undecided if the caret is
-before the `try`, because the code could return before it gets there. The same applies if the caret is in a function
-declared after the `try`, because the function runs when it is called, not where it is declared.
-
-The last row also applies to a `try` without a `finally`. It is an accepted simplification that the whole `try` is shown
-as active, although an exception may have ended it early.
+The `try` and the `finally` are active with the caret anywhere in the block, also in a `catch`. With the caret after
+the block, they are undecided. Only one `catch` can run, so with the caret in one of them, the others are excluded.
 
 ## Condition inference
 
@@ -233,6 +237,8 @@ The details are in `branches-and-states.history.md`.
 - Red or semi-transparent arcs for the blocks inside an excluded branch.
 - A separate text style for unreachable code.
 - A background on the conditions that decided another block. It was distracting and looked like an error.
+- Non-conditional blocks and parts that are always blue, even with the caret inside.
+- `try` and `finally` that stay active with the caret after the block. They told the reader little.
 
 ## Where to find it in the code
 

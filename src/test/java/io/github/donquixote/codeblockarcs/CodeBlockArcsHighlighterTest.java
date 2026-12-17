@@ -347,21 +347,6 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 matched:""");
     }
 
-    public void testTryGreenAfterTryCatch() {
-        assertStates("""
-                <?php
-                try {
-                  foo();
-                }
-                catch (A $e) {
-                  bar();
-                }
-                <caret>after();
-                """, """
-                2: ACTIVE DEFAULT
-                matched:""");
-    }
-
     public void testCaretInIndentationBeforeModifiers() {
         assertStates("""
                 <?php
@@ -376,7 +361,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
     }
 
     public void testMethodWithAttributeNotActiveWithCaretInLaterMethod() {
-        // the attribute part "always runs" with the method, but passing a declaration doesn't run it (unlike finally)
+        // the attribute part "always runs" with the method, but only with the caret in the method
         assertStates("""
                 <?php
                 class A {
@@ -933,9 +918,22 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
             <x>after();
             """;
 
-    public void testFinallyActiveAfterTry() {
+    public void testTryAndFinallyNotActiveAfterTheBlock() {
+        // user decision: try and finally are active only with the caret in the block; after it, they tell little
         assertStates(TRY.replace("<x>", "<caret>"), """
-                2: ACTIVE DEFAULT DEFAULT ACTIVE
+                2: -
+                matched:""");
+        assertStates("""
+                <?php
+                try {
+                  foo();
+                }
+                catch (A $e) {
+                  bar();
+                }
+                <caret>after();
+                """, """
+                2: -
                 matched:""");
     }
 
@@ -955,41 +953,6 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 """, """
                 2: -
                 8: ACTIVE
-                matched:""");
-    }
-
-    public void testFinallyAfterTryInLoopOrUndecidedIfStaysDefault() {
-        assertStates("""
-                <?php
-                foreach ($list as $x) {
-                  try {
-                    foo();
-                  }
-                  finally {
-                    bar();
-                  }
-                }
-                if ($a) {
-                  try {
-                    foo();
-                  }
-                  finally {
-                    bar();
-                  }
-                }
-                try {
-                  foo();
-                }
-                finally {
-                  bar();
-                }
-                <caret>after();
-                """, """
-                2: -
-                3: -
-                10: -
-                11: -
-                18: ACTIVE ACTIVE
                 matched:""");
     }
 

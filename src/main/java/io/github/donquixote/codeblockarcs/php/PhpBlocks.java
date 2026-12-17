@@ -492,7 +492,7 @@ final class PhpBlocks {
         Arrays.fill(through, true);
         int[] also = new int[parts.size()];
         also[0] = -1; // the rest: 0 = the try
-        // The try (and the finally) ran when the caret is after the block (if the block was certainly reached).
+        // The try and the finally are active with the caret anywhere in the block.
         boolean[] always = new boolean[parts.size()];
         always[0] = true;
         always[parts.size() - 1] |= f != null;

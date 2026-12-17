@@ -17,6 +17,11 @@
   exception for the class of a method.
 - 2026-12-12: with the caret in a `catch`, the other catches are excluded; before, they stayed blue.
 - The user only specified that a catch makes the try green; finally follows the same logic.
+- Until 2026-12-17, the try and the finally were also active with the caret after the block, if the code must have
+  passed the block on its way to the caret (and the try after a try / catch without finally, an accepted
+  simplification). Dropped by the user: it told the reader little. The same day the user defined the meaning of green
+  for non-conditional blocks: the caret is inside, which shows where the caret's control flow hierarchy ends. A
+  variant that was postponed and then rejected: non-conditional parts always blue.
 
 ## Condition inference
 
