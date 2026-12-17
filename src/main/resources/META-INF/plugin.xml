@@ -5,7 +5,7 @@
     <vendor url="https://github.com/donquixote">donquixote</vendor>
 
     <description><![CDATA[
-    <p>Shows the block structure of your code as dotted arcs left of the code, one arc per branch, and greys out the
+    <p>Shows the block structure of your code as arcs left of the code, one arc per branch, and greys out the
     branches that cannot run together with the line under the caret. For PHP (including templates with
     the alternative syntax <code>if (...): ... endif;</code>), Twig templates (<code>{% if %}</code>,
     <code>{% for %}</code>, <code>{% block %}</code>, <code>{% macro %}</code>, ...: every tag with an end tag, also
@@ -15,8 +15,9 @@
       <li><b>Arcs for every block:</b> if/elseif/else, switch cases, try/catch/finally, loops, functions (also arrow
           functions with a body); in Twig
           every tag with an end tag. One arc per
-          branch, so if/elseif/else reads like an inverted "3". The arcs use the indentation and the gutter, and
-          nest.</li>
+          branch, so if/elseif/else reads like an inverted "3". Each construct has its own line style: dots for
+          if/else, thin solid lines for functions and classes, a double line for loops, ... The arcs use the
+          indentation and the gutter, and nest.</li>
       <li><b>Branch highlighting:</b> put the caret in a branch and it turns green; the branches that cannot run
           together with it turn red and their content is greyed out. Other <code>if</code> blocks with the same
           condition are decided too.</li>
