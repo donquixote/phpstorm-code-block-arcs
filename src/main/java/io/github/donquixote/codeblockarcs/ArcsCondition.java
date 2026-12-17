@@ -13,7 +13,7 @@ import java.util.Set;
  *                  outer parentheses removed. Opaque: no logic beyond equality.
  * @param negated   whether the condition is {@code not key} / {@code !key}. Only strip a negation that applies to the
  *                  whole condition ({@code !$a && $b} is {@code (!$a) && $b}: keep it opaque).
- * @param range     the condition text in the document (highlighted when it decided another block).
+ * @param range     the condition text in the document.
  * @param variables names of the variables it reads: an {@link ArcsAssignment} of one of them between two blocks
  *                  stops inference between them.
  */

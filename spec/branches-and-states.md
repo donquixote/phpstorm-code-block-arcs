@@ -1,94 +1,253 @@
-# Branches, states, greying, inference, caret areas
+# Branches and states
 
-Features 1, 2, 4 and 5 (features 3 and 6: `matching-keywords.md`).
+This file describes the arcs of an ordinary block, what their colors mean, and which code is greyed out. It also defines
+which positions of the caret count as being inside a block. The rules apply to all languages.
 
-## Curves (feature 1)
+The following example is used in several places:
 
-Every block gets dotted curves left of its tags (the lines where branches start/end), **one curve per branch**, so
-if/elseif/else looks like an inverted "3". A branch curve is a half circle if it fits between the tag and the left
-limit, otherwise a vertical line at the limit with a quarter circle at each end. Available space = indentation + gutter
-up to its LEFT free painters area; nested curves stay `NEST_STEP` right of the curve of the parent *branch* they are
-in, and their radius is at most that curve's (see "Radius limited by the parent" in `line-styles.md`).
+```php
+if ($a) {
+  foo();
+} elseif ($b) {
+  bar();
+} else {
+  baz();
+}
+```
 
-All branches of a block start at the same x (user decision): the leftmost of the block's tag / end / opening lines; a
-tag further right (e.g. one `case` indented more) gets a longer horizontal connector instead of an arc shifted right.
+## Blocks and branches
 
-Round dots: `DOT` 1.5px + `DOT_GAP` 2.5px; caret's branch `DOT_ACTIVE` 2.5px + `DOT_GAP_ACTIVE` 1.5px. Not every curve
-is dotted, see `line-styles.md`. Switch / match are drawn differently, see `switch-match.md`.
+A **block** is a construct such as an `if` with all its `elseif` and `else` parts, a loop, a `try` with its `catch` and
+`finally` parts, or a function. Each part is a **branch**. The example is one block with three branches. A loop or a
+function usually has a single branch.
 
-## States and greyed text (feature 2)
+The code calls the parts that delimit the branches **tags**. In the example, the tags are `if ($a) {`,
+`} elseif ($b) {`, `} else {` and the last `}`. The first three start a branch, and the last one is the **end tag**.
 
-Colors: `DEFAULT` blue = blocks without the caret, `ACTIVE` green = the caret's branch, `OPPOSITE` red = excluded
-branches. The content of excluded branches gets `EXCLUDED_TEXT` (falls back to `NOT_USED_ELEMENT_ATTRIBUTES`, "Unused
-symbol": also what the debugger uses for code it predicts to be unreachable, so no text style of its own).
+## The arcs
 
-The greyed text is on layer `ADDITIONAL_SYNTAX + 1` (`EXCLUDED_TEXT_LAYER`): on `ADDITIONAL_SYNTAX` itself, the IDE's
-semantic highlighting (PHP's `$this`, method / function calls, parameters) sometimes wins. It is below warnings /
-errors, so those still show.
+Every branch has its own arc to the left of the code, from the line where the branch starts to the line where it ends.
+The arcs of an `if` with an `else` therefore look like a mirrored "3".
 
-**Unreachable**: blocks inside an excluded branch have grey arcs, not red (user decision): red means "the alternative to
-what runs here", and a nested block is no alternative, just unreachable. State and color key `UNREACHABLE` "Blocks
-inside excluded branches (unreachable)" (user decision: an own key), default the greys of "Unused symbol" (`#808080` /
-`#6f737a`; a color key can't inherit from a text style). Rejected: red, low opacity.
+An arc is a half circle if there is enough room for it. Otherwise it has a quarter circle at each end and a vertical
+line between them. The room consists of the indentation and a part of the gutter (the strip with the line numbers and
+icons). In the gutter, the arcs use only the area that the IDE reserves for drawings by plugins.
 
-**States stop at function level** (user decision): only the blocks up to the innermost function / method / closure /
-class around the caret get states (`aroundFunction`). Blocks around it (the enclosing function or class, an `if`
-around a closure) behave as if the caret were outside them: no green branch, nothing red or greyed, no inference
-facts. **Except the class of a method** (user decision): with the caret in a method, its class is active too (its
-direct parent; nothing around that class, and not with the caret in a closure inside the method).
+An arc inside another block stays to the right of the arc of the branch that contains it. Its radius is also limited,
+see "Radius limited by the parent" in `line-styles.md`.
 
-### try / catch / finally (user decisions)
+All arcs of a block start at the same horizontal position (user decision). This is the position of the block's leftmost
+line among the lines where its arcs start or end. If another of these lines is indented further, a longer horizontal
+line leads to it. The arc itself is not moved to the right.
 
-- Caret in `try`: the catches stay blue.
-- Caret in a `catch`: that catch *and the try* are green, other catches **red** (excluded, content greyed;
-  `ArcsBlock.alternatives` marks the catches).
-- Caret in `finally`: the try is green too ("the try certainly ran").
-- **`finally` is green whenever the try is known to run**: caret in try / any catch / finally, or caret *after* the
-  block when `certainlyReached` holds for it (its own branch is the caret's, or all enclosing blocks up to that one
-  are certainly taken ifs). So a try inside a loop or an undecided if before the caret stays blue. Caret before the
-  try: blue, an early return could skip it.
-- After the block the try turns green as well (also after a try/catch without finally), via `alwaysRuns` =
-  [try, …, finally]. The user allowed this simplification of "finally is active if the parent branch is active and the
-  try will be reached".
+Conditional branches are drawn with round dots. The dots of an active branch are larger and closer together than the
+others. Functions, classes, loops and other parts without a condition have solid lines, see `line-styles.md`. The
+drawing of a `switch` or `match` is described in `switch-match.md`.
 
-Generic: `ArcsBlock.alsoActive` (per branch, another branch shown active too), `ArcsBlock.alwaysRuns` (per branch, runs
-whenever the block is reached). `certainlyReached` only counts the caret's own branch, not an also-active one (an
-exception may have left the try early).
+## States
 
-## Condition inference (feature 4)
+The plugin treats the position of the caret as "this code is running". From that it concludes what else runs. Every
+branch has one of five states, which decides the color of its arc:
 
-For every language: the caret's branch in a CONDITIONAL block gives facts (earlier conditions false, own condition
-true). Other CONDITIONAL blocks with the same condition key are decided branch by branch: known true → `INFERRED`
-("taken if reached": dots alternate between `INFERRED` color/`DOT_ACTIVE` and `DEFAULT` color/`DOT`), rest and
-known-false → excluded; unknown → stop. It becomes `ACTIVE` (*certainly taken*) when every enclosing block up to the
-first one containing the caret is a CONDITIONAL whose branch around it is certainly taken, and that caret block's
-branch around it is the caret's branch.
+| State | Default color | Meaning |
+|---|---|---|
+| `DEFAULT`, undecided | blue | Nothing is known about this branch. |
+| `ACTIVE` | green | The branch contains the caret, or it certainly runs too. |
+| `EXCLUDED` | red | The branch cannot run together with the code at the caret. |
+| `INFERRED` | green and blue dots in turn | The branch runs if its block is reached. See "Condition inference". |
+| `UNREACHABLE` | grey | The block lies inside an excluded branch. |
 
-Facts only apply between blocks with the same `scope` (nearest enclosing LOOP or SCOPE block) and not across an
-`ArcsAssignment` of a variable of the condition. Blocks with `fallsThrough` (switch, try) neither give nor take facts.
-The condition texts are not highlighted. Rejected: a background on them (user: distracting, looked like an error).
+With the caret in `bar();`, the `elseif` branch of the example is active and the other two are excluded.
 
-## Caret-sensitive areas (feature 5)
+The colors can be changed in the color scheme settings, on the page "Code Block Arcs".
 
-User rules; they decide which block / branch the caret is in, **not** when the matching keywords show (see
-`matching-keywords.md`).
+### Excluded code
 
-- **Start of a line**: a tag preceded only by indentation counts from the start of its line. So the caret in the
-  indentation before `if`, `} else {`, `case`, `}`, `public static function`, `final class` is on that tag / in that
-  branch / in the block.
-- **Declarations**: the tag starts at the first modifier on the keyword's line (`PhpBlocks.declarationStart`), so
-  `public` etc. count. Anything else before it on the line, e.g. an attribute `#[Pure] public function` or
-  `$f = static function`, is not part of the tag, so the caret there is not on the declaration (user decision).
-  Attributes / doc comments on lines above don't count either.
-- **End tag**: counts to the end of its line (caret after the final `}` or after a group's `break;` on that line: still
-  inside).
-- **Previous part ends on another line than the next starts** (`}` / `else`, `break;` / `case`, `,` / next arm): the
-  next branch starts at its keyword line, so the caret after the `}` or `break;` is in the part that ends there.
-- **Lines in between** belong to **no** part (user: a blank line after a case's `break;` is not part of the case): the
-  caret there is not inside the block, like after its final `}`; the enclosing switch stays active.
-- **Except comment lines directly above a keyword line**, no blank line between (user decision): they belong to the
-  part below (`else` branch, case group, arm), and comment lines directly above a block's first line (`if`, a
-  function's doc comment, ...) belong to the block.
+The code inside an excluded branch is greyed out. The keywords, conditions and braces that delimit the branch keep their
+normal colors. A `switch` or `match` has its own rules, see "Greying of cases" in `switch-match.md`.
 
-Engine: `Block` `caretRange` / `bounds` / `gaps`, `holds()`, `branchAt()` uses `bounds`, `leadLine()` with the
-adapter's comment ranges (`ArcsStructure.comments`).
+By default, the greyed text looks like the IDE's "Unused symbol" style. The debugger uses the same style for code that
+it predicts to be unreachable.
+
+Keep the greyed text above the IDE's semantic highlighting, which colors things like `$this` and method calls. On the
+same level, the semantic highlighting sometimes wins and parts of the excluded code stay colored. Warnings and errors
+must still be visible on top of the greyed text.
+
+### Blocks inside an excluded branch
+
+Blocks inside an excluded branch have grey arcs, not red ones (user decision). Red means that a branch is the
+alternative to the code at the caret. A block inside an excluded branch is not an alternative, it just cannot be
+reached.
+
+This state has its own entry in the color settings (user decision). Its default is the grey of the "Unused symbol"
+style. The value is copied, because a color setting cannot inherit from a text style.
+
+### States stop at the function
+
+Only the innermost function, method, closure or class that contains the caret gets states, together with the blocks
+inside it (user decision). The blocks around it behave as if the caret were outside of them, so none of their branches
+is active or excluded.
+
+```php
+if ($a) {
+  $f = function () {
+    foo();
+  };
+} else {
+  bar();
+}
+```
+
+With the caret in `foo();`, the closure is active. Both branches of the `if` are undecided, and `bar();` is not greyed.
+
+There is one exception: with the caret in a method, the class of the method is active too (user decision). This does not
+apply to anything around the class. It also does not apply if the caret is in a closure inside the method.
+
+## try, catch and finally
+
+The branches of a `try` do not exclude each other like those of an `if`, because a `try` can stop in the middle and
+continue in a `catch`. The following rules apply (user decision):
+
+| Caret | `try` | `catch` with the caret | Other `catch` parts | `finally` |
+|---|---|---|---|---|
+| in the `try` | active | – | undecided | active |
+| in a `catch` | active | active | excluded | active |
+| in the `finally` | active | – | undecided | active |
+| after the block | active | – | undecided | active |
+
+The `try` is active together with a `catch` or `finally`, because it must have started before. Only one `catch` can run,
+so the others are excluded.
+
+The last row applies only if the code must have passed the `try` on its way to the caret. If the `try` is inside a loop
+or an undecided `if` that ends before the caret, its branches are undecided. They are also undecided if the caret is
+before the `try`, because the code could return before it gets there.
+
+The last row also applies to a `try` without a `finally`. It is an accepted simplification that the whole `try` is shown
+as active, although an exception may have ended it early.
+
+## Condition inference
+
+The branch that contains the caret tells the plugin which conditions are true and which are false. The plugin applies
+this knowledge to other `if` blocks with the same condition:
+
+```php
+if ($a) {
+  foo();
+} else {
+  bar();
+}
+if (!$a) {
+  one();
+}
+if ($b) {
+  if ($a) {
+    two();
+  }
+}
+```
+
+With the caret in `foo();`, `$a` is true:
+
+- `if (!$a)` is excluded, so `one();` is greyed out.
+- `if ($b)` is undecided, because nothing is known about `$b`.
+- The inner `if ($a)` is inferred. It runs if the code gets there, but that depends on `$b`.
+
+With the caret in `bar();`, `$a` is false. Then `if (!$a)` is active, and the inner `if ($a)` is excluded.
+
+In a longer chain, the caret's branch means that its own condition is true and all conditions before it are false. The
+branches of the other block are decided from top to bottom, up to the first condition that is unknown.
+
+### Inferred or active
+
+A branch that is known to be chosen is active only if its block is certainly reached. That is the case if every block
+around it is an `if` whose branch is active too. This is checked outwards, up to the first block that also contains the
+caret. There, both must be in the same branch. In all other cases the branch is only inferred.
+
+The plugin does not check whether a `return` between the two blocks prevents the second one from running.
+
+### Limits
+
+Two conditions are the same if their text is the same, apart from whitespace, outer parentheses and a negation of the
+whole condition. The plugin does not understand the logic inside a condition. For example, it draws no conclusion from
+`$a && $b` about `$a`.
+
+The knowledge is not used in these situations:
+
+- A variable of the condition is assigned between the two blocks.
+- One of the two blocks is inside a loop or function that does not contain the other one, because the condition may have
+  a different value there. An `if` that contains only one of them does not matter.
+
+A `switch`, `match` or `try` neither provides knowledge about conditions nor uses it.
+
+## Caret areas
+
+These rules decide which block and branch the caret is in (user decision). They do not decide when matching keywords are
+highlighted. That depends on the exact word or brace at the caret, see `matching-keywords.md`.
+
+### Start and end of a block
+
+If only whitespace precedes a tag, the tag counts from the start of its line. The caret in the indentation before an
+`if` is therefore already in the block. The caret in the indentation before `} else {` is in the `else` branch.
+
+The end tag counts to the end of its line. The caret after the last `}` on the same line is still in the block.
+
+### Functions and classes
+
+A function or class starts at its first modifier, such as `public` or `final`. Anything else before it on the same line
+does not belong to it (user decision). Examples are the attribute in `#[Pure] public function` and the assignment in
+`$f = static function`.
+
+PHP attributes on separate lines above the function or class belong to it unless the setting for attributes is "Not part
+of the arc". See "Attributes" in `curve-shapes.md`.
+
+### Between two branches
+
+One branch can end on a different line than the next one starts. Examples are `}` and `else` in the Drupal code style,
+`break;` and the next `case`, or two arms of a `match`.
+
+```php
+if ($a) {
+  foo();
+}
+
+// Otherwise:
+else {
+  bar();
+}
+```
+
+- The line with the first `}` belongs to the branch that ends there, also after the `}`.
+- The empty line belongs to no branch (user decision). The caret there counts as outside of the block. In a `switch`,
+  the `switch` as a whole stays active, but none of its cases is.
+- The comment belongs to the `else` branch, because it is directly above the `else` (user decision).
+
+A comment belongs to the code below it only if there is no empty line between them. The rule also applies above the
+first line of a block. The caret in the doc comment of a function is therefore in the function. A comment between two
+branches that is followed by an empty line belongs to no branch.
+
+## Rejected ideas
+
+The details are in `branches-and-states.history.md`.
+
+- Red or semi-transparent arcs for the blocks inside an excluded branch.
+- A separate text style for unreachable code.
+- A background on the conditions that decided another block. It was distracting and looked like an error.
+
+## Where to find it in the code
+
+Start reading in `CodeBlockArcsHighlighter`:
+
+- `branchStates()` computes the states, including the condition inference. Its Javadoc describes the order of the steps.
+- `aroundFunction()` finds the blocks that get no states because the caret is in a function inside them.
+- `certainlyReached()` distinguishes active from inferred, and decides whether a `try` before the caret has run.
+- `excludedText()` collects the text to grey out. `EXCLUDED_TEXT_LAYER` is its level among the highlightings.
+- `buildModel()` computes the caret areas. The Javadoc of the `Block` record describes them.
+- `curves()` builds the arcs.
+
+The language adapters report the blocks as `ArcsBlock` and the conditions as `ArcsCondition`. The special rules for
+`try` come from the fields `fallsThrough`, `alsoActive`, `alwaysRuns` and `alternatives`. The colors are in
+`CodeBlockArcsColors`.
+
+`CodeBlockArcsHighlighterTest` covers the states, the inference and the caret areas with PHP samples.
+`CodeBlockArcsHighlighterTwigTest` and `CodeBlockArcsHighlighterJsTest` do the same for a few samples in Twig and
+JavaScript.
