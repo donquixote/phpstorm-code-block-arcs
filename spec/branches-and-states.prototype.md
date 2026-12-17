@@ -1,6 +1,7 @@
-# Branches, states, greying, inference, caret areas: prototype
+# Branches and states: prototype
 
-- State code: `home` (states stop at function level), `'unr'` (unreachable).
-- Caret areas: `caretAreas()`, `holds()`.
-- The rejected background on conditions is the checkbox "Highlight the matching conditions" (`highlightCond`, default
-  off).
+- The states are computed in `home` (states stop at the innermost function) and use the state `'unr'` for unreachable
+  code.
+- The caret areas are computed in `caretAreas()` and `holds()`.
+- The rejected background on the conditions that decided another block is the checkbox "Highlight the matching
+  conditions" (`highlightCond`, off by default).

@@ -34,8 +34,7 @@ Read only the files that concern the task. A topic has up to three files:
 When changing behaviour, update `<topic>.md` in the same commit, so it describes only the new state; what it replaces
 and why goes into `<topic>.history.md` (create it if needed). No dates or "before: ..." in `<topic>.md`.
 
-Follow `spec/spec-writing-style.md` when writing or changing these files. All topic files follow it; the
-`.history.md` and `.prototype.md` files are still in the older, compressed style.
+Follow `spec/spec-writing-style.md` when writing or changing these files. All files in `spec/` follow it.
 
 Topics:
 

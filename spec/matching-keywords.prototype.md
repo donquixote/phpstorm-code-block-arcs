@@ -1,15 +1,16 @@
 # Matching keywords: prototype
 
-Defaults = the plugin's rules (`matching-keywords.md`). Code: `rulesOf` / `matchedShows` in `render`
-(`window.matchedShows` for headless checks). Exit points: `exit-points.prototype.md`.
+The defaults are the plugin's rules, see `matching-keywords.md`. The code is `rulesOf` and `matchedShows` in `render`.
+`window.matchedShows` exposes the result for headless checks. For the exit points, see `exit-points.prototype.md`.
 
-Settings, with rejected variants that can still be selected:
+Settings, including rejected variants that can still be selected:
 
-- "Matching keywords: shown with the" (`matchTrigger`): keyword or brace / anywhere on a tag's lines (rejected).
-- "Matching keywords: color" (`matchColor`): "Identifier under caret" (values from PhpStorm 2026.1's Light / Dark
-  schemes) / custom.
-- "Switch / match: the caret on a case or =>" (`caseMatch`): the plugin's rules / any case, break or => shows every
-  keyword (rejected; only with `matchTrigger` keyword or brace).
+- "Matching keywords: shown with the caret on" (`matchTrigger`): the keyword or brace (default), or anywhere on the
+  lines of a tag (rejected).
+- "Matching keywords: color" (`matchColor`): "Identifier under caret", with the values of the light and dark schemes of
+  PhpStorm 2026.1, or a custom color.
+- "Switch / match: the caret on a case or =>" (`caseMatch`): the plugin's rules (default), or any `case`, `break` or
+  `=>` shows every keyword (rejected; only together with the trigger "keyword or brace").
 
-Checked headless with Playwright (`page.evaluate`: set `#src`, `caret`, `render()`, read `window.matchedShows`) against
-the plugin tests' samples.
+The rules were checked headless with Playwright against the samples of the plugin's tests: `page.evaluate` sets `#src`
+and `caret`, calls `render()` and reads `window.matchedShows`.

@@ -1,88 +1,118 @@
 # Line styles: prototype
 
-The prototype's settings, including rejected variants that can still be selected, for the topics of `line-styles.md`
-(the plugin's rules are there; removed variants: `line-styles.history.md`).
+The prototype's settings for the topics of `line-styles.md`, including rejected variants that can still be selected.
+The plugin's rules are in `line-styles.md`, removed variants in `line-styles.history.md`.
 
-## Function / method / class arcs
+## Function, method and class arcs
 
-The prototype's "Function / method / class arcs → Line style" has the same default (thin solid) plus the
-alternatives tried: thin dots, dots (same), dashes, sparse dots, faint dots.
+"Function / method / class arcs → Line style": thin solid line (default, as in the plugin), and the alternatives that
+were tried: thin dots, dots (the same as conditional arcs), dashes, sparse dots, faint dots.
+
+## Classes compared to functions
+
+- "Class arcs (vs functions)" (`classLine`): `same as functions` (as in the plugin), and rejected: `corner radius =
+  line height` (with horizontal ends), `dashes`, `double line`. The corners are rejected because a class inside a
+  function would cross the round arc of the function: a nested arc only keeps to the right of the leftmost point of its
+  parent's arc.
+- "Class arcs: color" (`classColorMode`): `state colors` (as in the plugin), and rejected: a color of its own, always or
+  only when the class is not active.
 
 ## Glow
 
-Setting "Glow on the outside (left) of" (`glowFor`, user request 2026-12-13): `no glow` (default), `only functions`
-(not methods; closures count as functions, also inside a method) or `functions and methods`; setting "Glow: color"
-(`scopeGlow`): `arc color` (the branch's color, so it changes with the caret; opacity next to the arc default 0.25) or
-`class background color` (opaque at the arc, never changes with the caret). Old saved settings: `none` → no glow, a
-color → functions and methods. Setting "Glow: fade": `soft (squared)` (default; opacity × (1 − d/width)²) or
-`S-curve (cosine)` ((1 + cos(π·d/width)) / 2: flat at the arc, so the class-background glow really has the class
-background's intensity next to the arc; user request); width 1, 1.5 or 2 line heights (setting "Glow: width", default
-1). Overlapping glows (wide glows between two methods) combine by their maximum, not by adding up: `paintGlows`
-collects the glows of a pass, groups them into clusters that overlap vertically and paints each cluster on an
-offscreen layer, band by band (widest first, bands of ~1.5px), where each glow's band stroke first erases the layer
-and then paints the band's opacity. Slow in the headless test browser (software rendering): ~75 ms per render at 1
-line height, ~150 ms at 2 (3-4 ms without glow); the prototype paints the whole document, not just the visible lines.
-`drawGlow` in `drawCurves` (strokes of growing width, clipped to the left of the curve), painted before the text in a
-`glowPass` run; one glow per block along its whole outline, counter arcs included (their concave left side glows too,
-no seam at a joint) and the connectors at the outline's open ends (the glow reaches the code there). The try arc is
-unchanged for now (user). Glow and teeth can be combined (the glow is painted in its own pass, `glowPass`).
+Settings:
 
-## Non-conditional blocks and parts
+- "Glow on the outside (left) of" (`glowFor`, user request 2026-12-13): `no glow` (default), `only functions`, or
+  `functions and methods`. With `only functions`, closures count as functions, also inside a method. Old saved
+  settings are converted: `none` becomes "no glow", a color becomes "functions and methods".
+- "Glow: color" (`scopeGlow`): `arc color` or `class background color`. The arc color is the color of the branch's
+  state, so it changes with the caret. Its opacity next to the arc is 0.25 by default. The class background color is
+  opaque at the arc and never changes with the caret.
+- "Glow: fade": `soft (squared)` (default), where the opacity is opacity × (1 − d / width)², with d the distance from
+  the arc. Or `S-curve (cosine)`, where it is (1 + cos(π · d / width)) / 2. The S-curve is flat at the arc, so the glow
+  in the class background color really has the intensity of the class background next to the arc (user request).
+- "Glow: width": 1 (default), 1.5 or 2 line heights.
 
-Prototype setting section
-"Non-conditional blocks and parts": `dots (as conditional)` or `thin solid line` (default), width 0.75px (1px with the
-caret inside; function arcs 1 / 1.5px), opacity 40% (`ncAlpha`; function arcs 60%; user asked for less intense:
-opacity rather than an even thinner width, see "Width vs opacity" in `line-styles.md`); a counter arc between two
-non-conditional parts is thin solid too (try → catch stays dotted). Code: `nonCond`, `ncLine` in `drawCurves`.
+How it is painted:
 
-## Loops as a double line
-
-Prototype: setting "Loops" (`loopLines`): `single line (as other non-conditional blocks)` or `double line`
-(default): two solid lines of the thin line's width and opacity, `loopGap` (default 1px) apart;
-one wide stroke with its middle erased on an offscreen layer (`dblStroke`, path calls recorded while `drawCurves`
-runs; the pieces of a branch are painted together, `dblFlush`, so their joints don't darken), so it follows every
-shape. Extra room for the extra width (user): the loop's nesting limit and that of the blocks inside it grow by
-(`ncWidthActive` + `loopGap`) / 2 (`dblExtra`), so squeezed double lines keep the nest step between them. Sample "Loops"
-(also in the untracked `examples/php/loops.php`): loop kinds, nested loops, loops and conditions, headers over several
-lines, loops around try, loops in a closure.
+- `drawGlow` in `drawCurves` draws strokes of growing width, clipped to the left of the arc. It runs in its own pass,
+  `glowPass`, before the text. So glow and teeth can be combined.
+- A block has one glow along its whole outline. This includes counter arcs, whose concave left side glows too, so
+  there is no seam at a joint. It also includes the connectors at the open ends of the outline, so the glow reaches the
+  code there.
+- Overlapping glows, such as wide glows between two methods, combine by their maximum instead of adding up.
+  `paintGlows` collects the glows of a pass and groups those that overlap vertically. Each group is painted on an
+  offscreen layer, band by band: the widest band first, each band about 1.5px wide. Each glow's band first erases the
+  layer and then paints the band's opacity.
+- This is slow in the headless test browser, which renders in software: about 75 ms per render with a width of 1 line
+  height, about 150 ms with 2, compared with 3 to 4 ms without glow. The prototype paints the whole document, not only
+  the visible lines.
+- The `try` arc has no glow for now (user).
 
 ## Teeth
 
-Setting "Function arcs: teeth on the outside (left)": `none` (default), `dots` (at
-`teethOffset` 3.5px from the arc, every `teethSpacing` 4px, size `teethDot` 1.25px), `rays` (short ticks pointing
-outward, length `teethRay` 3px), `rays, fading` (the same rays, full color at the inner end fading linearly to
-nothing at the outer end; a longer length, e.g. 6px, shows the fade better) or `triangles` (like a shark's teeth:
-base as wide as the spacing at the distance, tip `teethRay` further out). With triangles, by default (user, checkbox
-`teethJaw` "bases touch and replace the arc line") they sit on the curve itself (distance 0) with bases as wide as
-the spacing (+0.3px overlap, all filled as one path so overlaps don't darken), and the function's line, connectors
-and joints are not drawn (`hideLine`): the row of triangles is the arc. Without the checkbox: floating triangles
-at `teethOffset`. Along the function's whole outline (`outlineParts` / `outlineJoints`, built into
-runs): the connectors at the open ends and the counter arcs (their concave side); arc's state color at function-arc
-opacity. Room is reserved (user): a function's nesting limit grows by the teeth's reach (`teethExtent`), both from
-the left edge of the arcs' area and from the parent's curve (the nest step stays between them, so opposite tips are
-3px apart). `drawTeeth` / `flattenRuns` in `drawCurves`.
-Rays and triangles are at most the radius of the curve where they sit (first 2/3), 1/2 of it on its inside
-(pointing towards the center) (user: long teeth look wrong in very sharp curves); `flattenRuns` keeps per point the
-radius and center of its piece (straight pieces: no limit). Continuity (user): from one tooth to the next the length
-grows by at most 0.5px per px along the line (`TEETH_GROWTH`; a forward and a backward pass along each
-outline), so next to a sharp curve they get longer step by step. The reserved room still counts the full length.
-A shortened triangle is narrower too, in proportion (same shape; at least 1/4 of its width; user request
-2026-12-13); with the bases touching (`teethJaw`) the narrower teeth also sit closer together, so the row stays
-closed and replaces the line (smaller teeth, more of them, like at the back of a jaw). Floating triangles keep their
-spacing. For this the lengths are computed on samples every 0.5px along the outline (not only at the teeth).
-Class arcs (user, checkbox `classTeeth` "Class arcs: the same teeth, pointing inward (right)", default off): the same
-teeth on the right side of the class's curve, pointing at the class's members, at class-arc opacity and color
-(`classAlpha`, `classColorMode`); with triangles replacing the line, the class's line is replaced too. The members'
-curves keep clear of them (their nesting limit grows by `teethExtent`).
+Setting "Function arcs: teeth on the outside (left)":
+
+- `none` (default).
+- `dots`: at a distance of `teethOffset` (3.5px) from the arc, every `teethSpacing` (4px), with a size of `teethDot`
+  (1.25px).
+- `rays`: short ticks pointing outward, with a length of `teethRay` (3px).
+- `rays, fading`: the same rays, in full color at the inner end and fading linearly to nothing at the outer end. A
+  longer ray, such as 6px, shows the fade better.
+- `triangles`, like a shark's teeth. By default (checkbox `teethJaw`, "bases touch and replace the arc line", user),
+  they sit on the arc itself, with bases as wide as the spacing plus 0.3px of overlap. They are filled as one path, so
+  the overlaps do not get darker. The function's line, connectors and joints are not drawn (`hideLine`): the row of
+  triangles is the arc. Without the checkbox, the triangles float at the distance `teethOffset`, with a base as wide as
+  the spacing and the tip `teethRay` further out.
+
+How they are placed:
+
+- The teeth run along the function's whole outline (`outlineParts`, `outlineJoints`, built into runs), including the
+  connectors at the open ends and the concave side of counter arcs. They have the arc's state color at the opacity of
+  function arcs. The code is `drawTeeth` and `flattenRuns` in `drawCurves`.
+- Room is reserved for them (user). A function's nesting limit grows by the reach of the teeth (`teethExtent`), both
+  from the left edge of the arcs' area and from the parent's arc. The nesting step stays between them, so opposite
+  tips are 3px apart.
+- In sharp curves, long teeth look wrong (user). So rays and triangles are at most as long as the radius of the curve
+  where they sit, and at most half of it on the inside of the curve, where they point towards its center. `flattenRuns`
+  keeps the radius and center of its piece for every point; straight pieces have no limit.
+- The length changes smoothly (user): from one tooth to the next, it grows by at most 0.5px per pixel along the line
+  (`TEETH_GROWTH`, with a forward and a backward pass along each outline). So next to a sharp curve, the teeth get
+  longer step by step. The reserved room still counts the full length. The lengths are computed on samples every 0.5px
+  along the outline, not only at the teeth.
+- A shortened triangle is narrower too, in proportion, so it keeps its shape, but at least 1/4 of its full width (user
+  request 2026-12-13). When the bases touch (`teethJaw`), the narrower teeth also sit closer together, so the row stays
+  closed and still replaces the line: smaller teeth, and more of them, like at the back of a jaw. Floating triangles
+  keep their spacing.
+
+Class arcs (user): the checkbox `classTeeth`, "Class arcs: the same teeth, pointing inward (right)", off by default in
+the prototype. It puts the same teeth on the right side of the class's arc, pointing at the class's members, with the
+opacity and color of class arcs (`classAlpha`, `classColorMode`). With triangles that replace the line, the class's
+line is replaced too. The arcs of the members keep clear of the teeth: their nesting limit grows by `teethExtent`.
+
+## Non-conditional blocks and parts
+
+Section "Non-conditional blocks and parts": `dots (as conditional)` or `thin solid line` (default).
+
+The thin line is 0.75px wide, and 1px with the caret inside. Function arcs are 1px and 1.5px. Its opacity is 40%
+(`ncAlpha`), and 60% for function arcs. The user asked for a less intense line, and the opacity was lowered rather than
+the width, see "Width or opacity" in `line-styles.md`. A counter arc between two non-conditional parts is a thin solid
+line too, while the one from `try` to `catch` stays dotted. The code is `nonCond` and `ncLine` in `drawCurves`.
+
+## Loops as a double line
+
+Setting "Loops" (`loopLines`): `single line (as other non-conditional blocks)` or `double line` (default).
+
+- The double line is two solid lines with the width and opacity of the thin line, `loopGap` (1px by default) apart.
+- It is drawn as one wide stroke whose middle is erased on an offscreen layer (`dblStroke`), so it follows every
+  shape. The path calls are recorded while `drawCurves` runs. The pieces of a branch are painted together
+  (`dblFlush`), so their joints do not get darker.
+- The double line needs more room (user). The nesting limit of the loop and of the blocks inside it grows by
+  (`ncWidthActive` + `loopGap`) / 2 (`dblExtra`), so double lines that are squeezed together keep the nesting step
+  between them.
+- Sample "Loops", also in the untracked file `examples/php/loops.php`: kinds of loops, nested loops, loops and
+  conditions, headers over several lines, loops around `try`, and loops in a closure.
 
 ## Radius limited by the parent
 
-Prototype: checkbox under "Curves" (`radiusLimit`, default off there), also done as a nesting limit (`radii` in
-`drawCurves`).
-
-## Classes vs functions
-
-Setting "Class arcs (vs functions)" (`classLine`): `same as functions` (as the plugin), and rejected: `corner radius =
-line height` (with horizontal ends; a class inside a function would cross its round curve, since a nested curve only
-keeps right of its parent's *leftmost* x), `dashes`, `double line`. Setting "Class arcs: color" (`classColorMode`):
-`state colors` (as the plugin), and rejected: an own color, always or when not active.
+A checkbox under "Curves" (`radiusLimit`), off by default in the prototype. It is also implemented as a nesting limit
+(`radii` in `drawCurves`).

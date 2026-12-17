@@ -1,51 +1,67 @@
 # Prototype (`prototype/index.html`)
 
-A standalone browser mockup (canvas) of editor + gutter for trying visual variants before porting them. Not part of the
-build. This file: how it works, its samples, and the settings without a topic file. The prototype details of a topic
-`X.md` are in `X.prototype.md`.
+The prototype is a standalone page for the browser that mimics the editor and the gutter on a canvas. It is used to
+try visual variants before they are ported to the plugin, and it is not part of the build. This file describes how it
+works, its samples, and the settings that have no topic file of their own. The prototype details of a topic `X.md` are
+in `X.prototype.md`.
 
 ## How it works
 
-- Live settings, exported as JSON; edited sample and settings are kept in localStorage (`codeBlockArcsPrototype2`).
-  Color settings show a hex field. Most defaults follow the decisions in `spec/`.
-- **PHP**: a tokenizer + brace matcher mimics `PhpBlocks` for braced syntax only (no alternative syntax; switch / match
-  as outer + inner blocks, classes with the same rule as the plugin) and the engine's states / inference / matching.
-- **Twig**: samples whose name starts with "Twig" use a Twig parser (`tokenizeTwig` / `parseTwig` / `twigCondition`,
-  mimicking `TwigBlocks`: `x` / `endx` pairing also for unknown tags, else / elseif / `plural` as branch tags, kinds,
-  conditions, `set`).
-- **JavaScript**: samples whose name starts with "JavaScript" use `tokenizeJs` and the PHP parser with the flag `JS` set
-  (mimicking `JsBlocks`: arrow functions and methods via `jsFunction`, identifiers as variables, `!a.b` negated, no
-  braced-namespace rule; no regex literals, no destructuring assignments).
-- **Missing start / end tags** get open arcs like in the plugin (`b.openStart` / `b.openEnd`, placeholder tags,
-  `shapeOpen`; PHP: unclosed `{` at the end of the file, stray `}` at the top level; Twig: like `looseTags`).
-- **Class background**: `paintClassBackgrounds`, `findDocs`; color per theme, setting "Class background" (`classBg`).
+- The settings take effect immediately and can be exported as JSON. The edited sample and the settings are kept in the
+  browser's localStorage (`codeBlockArcsPrototype2`). Color settings show a field for the hex value. Most defaults
+  follow the decisions in `spec/`.
+- **PHP:** a tokenizer and a brace matcher mimic `PhpBlocks`, for the brace syntax only. The alternative syntax is not
+  supported. `switch` and `match` are an outer and an inner block, and classes follow the same rule as in the plugin.
+  The prototype also mimics the engine's states, inference and matching keywords.
+- **Twig:** samples whose name starts with "Twig" use a Twig parser (`tokenizeTwig`, `parseTwig`, `twigCondition`) that
+  mimics `TwigBlocks`: it pairs `x` with `endx` also for unknown tags, has `else`, `elseif` and `plural` as branch
+  tags, and handles the kinds, the conditions and `set`.
+- **JavaScript:** samples whose name starts with "JavaScript" use `tokenizeJs` and the PHP parser with the flag `JS`,
+  which mimics `JsBlocks`. Arrow functions and methods are found by `jsFunction`, identifiers count as variables, and
+  `!a.b` is a negation. The rule for namespaces with braces does not apply. Regular expression literals and
+  destructuring assignments are not supported.
+- **Missing start or end tags** get open arcs as in the plugin (`b.openStart`, `b.openEnd`, placeholder tags,
+  `shapeOpen`). In PHP, this covers a `{` that is still open at the end of the file and a stray `}` at the top level.
+  In Twig, it works like `looseTags`.
+- **Class background:** `paintClassBackgrounds` and `findDocs`, with a color per theme and the setting "Class
+  background" (`classBg`).
 
 ## Samples
 
-A select above the text box picks a sample (`SAMPLES`), grouped by language; edits are kept per sample. Among them:
-main sample, overlapping arcs with good / poor code style, blocks that always run, "Missing tags (while typing)" and
-"Twig: missing tags", "JavaScript: nested closures" (callbacks in callbacks, functions returning functions, a module
-wrapped in a function, promise chains, up to five levels), "JavaScript: nested classes" (class as static field, class in
-a method, mixin).
+A select box above the text area picks a sample from `SAMPLES`, grouped by language. Edits are kept per sample. Among
+them:
+
+- the main sample;
+- overlapping arcs with good and with poor code style;
+- blocks that always run;
+- "Missing tags (while typing)" and "Twig: missing tags";
+- "JavaScript: nested closures": callbacks in callbacks, functions that return functions, a module wrapped in a
+  function, and promise chains, up to five levels deep;
+- "JavaScript: nested classes": a class as a static field, a class in a method, and a mixin.
 
 ## Horizontal scrolling
 
-The canvas shows only the visible part (sticky in a content-wide `#inner`, native scrollbar); text area shifted by the
-scroll position, gutter fixed; the resize handle right of the editor makes the view narrow enough to scroll. Setting
-"Horizontal scrolling: arcs in the gutter" (`gutterScroll`):
+The canvas shows only the visible part. It is sticky inside `#inner`, which is as wide as the content, so the browser
+shows a normal scrollbar. The text area moves with the scroll position, and the gutter stays. The handle to resize the
+editor, on its right, makes the view narrow enough to scroll.
 
-- `stay` (default; the plugin's default): the gutter part of the arcs stays while the text-area part scrolls away.
-- `scroll away` (rejected): the whole curves shifted in the gutter too, so the text-area part that scrolled out is
-  redrawn in the gutter, clipped at the left edge of the arcs' area. The arcs move as one picture; user: looks funny,
-  they move into the gutter while their code disappears.
-- `re-fit to the visible area` (the plugin's option): curves laid out in screen coordinates as if the hidden columns
-  didn't exist: tag targets shifted left by the scroll, not past the text area's left edge; `curveShift` in `render`.
+Setting "Horizontal scrolling: arcs in the gutter" (`gutterScroll`):
+
+- `stay` (default, and the plugin's default): the part of the arcs in the gutter stays, and the part in the text area
+  scrolls away.
+- `scroll away` (rejected): the whole arcs move in the gutter too. The part that scrolled out of the text area is drawn
+  in the gutter, cut off at the left edge of the arcs' area. The arcs move as one picture. The user found that it
+  looks funny: the arcs move into the gutter while their code disappears.
+- `re-fit to the visible area` (an option in the plugin): the arcs are laid out on the screen as if the hidden columns
+  did not exist. The targets of the tags move left with the scroll, but not past the left edge of the text area. The
+  code is `curveShift` in `render`.
 
 ## Checking without a desktop browser
 
-- Screenshots: `npm i playwright` + `npx playwright install --with-deps chromium` in a scratch directory, then load the
-  file and screenshot `#c`.
-- Quick parser check without a browser: stub `document` / `localStorage` and run the script with Node.
+- Screenshots: in a scratch directory, run `npm i playwright` and `npx playwright install --with-deps chromium`. Then
+  load the file and take a screenshot of `#c`.
+- A quick check of the parser without a browser: replace `document` and `localStorage` with stubs and run the script
+  with Node.
 
-Adapted from Twig Arcs' prototype, which also holds the rejected Twig-era variants (gutter columns, directional
-connectors, ...).
+The prototype was adapted from the prototype of Twig Arcs. That one also contains the variants that were rejected in
+the time of Twig Arcs, such as gutter columns and directional connectors.
