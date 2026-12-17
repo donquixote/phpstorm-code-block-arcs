@@ -12,9 +12,9 @@ Setting "Joint: shape" (`joint`): `counter arc (full 180°)` as the plugin, and 
 ## Parameter lists and conditions over several lines
 
 Multi-line parameter lists and conditions (2026-12-11): sample "Multi-line parameters and conditions", setting
-"Multi-line parameter list / condition" (functions, if / elseif, while / for / foreach): `one arc` (default here; the
-plugin with its setting off), `own arc + joint` (the head, keyword through `(`, and the body, `)` through `{`, are
-drawn as two arcs joined like `} else {`) or `own arcs meeting at 90° (heart)` (the plugin's default; with `)` and `{`
+"Multi-line parameter list / condition" (functions, if / elseif, while / for / foreach): `one arc` (the plugin with its
+setting off), `own arc + joint` (the head, keyword through `(`, and the body, `)` through `{`, are
+drawn as two arcs joined like `} else {`) or `own arcs meeting at 90° (heart)` (default, as the plugin; with `)` and `{`
 on one line: both arcs cut where their circles cross, each arriving at 45°, so they form a sideways heart whose point
 stays left of the code). Only drawing: the branch stays one branch (`tag.head` from `parse`; `drawCurves` draws each
 tag with a head as two parts, `vk` maps them to the real branch, both parts in its state), so exclusion / inference
