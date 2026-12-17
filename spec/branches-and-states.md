@@ -184,6 +184,12 @@ The knowledge is not used in these situations:
 
 A `switch`, `match` or `try` neither provides knowledge about conditions nor uses it.
 
+Some changes of a value are not noticed, so the plugin may draw a wrong conclusion:
+
+- A variable changed through a reference, as in `preg_match($pattern, $text, $matches)`.
+- A method call in a condition, such as `$this->isOk()`. The plugin assumes that it returns the same value both times.
+  Only an assignment such as `$this->x = ...` between the two blocks stops the inference.
+
 ## Caret areas
 
 These rules decide which block and branch the caret is in (user decision). They do not decide when matching keywords are

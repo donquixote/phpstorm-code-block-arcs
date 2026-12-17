@@ -1,62 +1,102 @@
-# General decisions, Twig split, naming
+# General decisions
 
-Product-level decisions from the planning discussion with the user.
+This file collects the decisions about the plugin as a product: what it covers, how its settings are organized, what
+it is called, and what it deliberately does not do. All of them were made by the user in the planning discussions.
 
-## Decisions (from the planning discussion with the user)
+## One plugin for all languages
 
-- **One multi-language plugin** (not one plugin per language): the painting engine, colors and settings are shared;
-  only block detection is per language. Language support is loaded through optional dependencies
-  (`<depends optional="true" config-file="codeblockarcs-<lang>.xml">`), so the plugin installs in any IDE that has at
-  least one supported language. Hence a generic name and id (the plugin id can never change once published).
-- **Twig: handled here** (see "Twig" below). Twig's extra problem is the parallel HTML tag tree. PHP templates have
-  the same interleaving (`<?php if ($x): ?><div class="a"><?php else: ?><div class="b"><?php endif; ?>`), which is
-  fine here because only the PHP PSI is used.
-- **Matching keywords: yes**, for all parts of a block including `{` and `}` (see `matching-keywords.md`). The adapter
-  decides what to highlight.
-- **Condition inference: yes, for every language** (user decision). Generic in the engine; adapters supply
-  conditions (`ArcsCondition`: normalized key, negation, range, variables read), block kinds (`ArcsBlock.Kind`) and
-  variable writes (`ArcsAssignment`). Known PHP limits: writes through references (`preg_match(..., $m)`), side
-  effects of calls in conditions (`$this->isOk()` assumed stable unless `$this->... =` in between).
-- **Settings**: everything global except an **on/off toggle per language**. Stored as a map language id → enabled
-  (missing = enabled), so new languages or later per-language options don't change the stored format. Colors are
-  shared by all languages (one color page). If per-language colors are ever wanted: add keys that fall back to the
-  shared ones. Language-specific options (if any) go under that language's toggle, no general per-language system.
-- No folding-based approach (the plugin must not touch folding), no background tinting of blocks (rejected in Twig
-  Arcs); the only background is the optional one of classes (`class-background.md`).
-- Written in **Java** (not Kotlin) to avoid Kotlin compiler / platform metadata version mismatches.
+Code Block Arcs is one plugin for all languages, not one plugin per language. The drawing, the colors and the settings
+are shared. Only the detection of blocks is different for each language, in one **adapter** per language.
+
+Each adapter is loaded only if the IDE has the plugin for its language. `plugin.xml` declares these plugins as optional
+dependencies, with one extra configuration file per language (`codeblockarcs-php.xml` and so on). The plugin can
+therefore be installed in any JetBrains IDE that supports at least one of the languages.
+
+Every feature works in every language where it makes sense, including the matching keywords and the condition
+inference. The engine implements each feature once. The adapter only supplies the facts about the code, such as the
+blocks, the conditions and the assignments of variables.
 
 ## Twig
 
-- **Code Block Arcs handles Twig** like PHP: arcs, branch states, greying, matching tags (Twig: `highlights` = whole
-  tags), condition inference (LOOP = `for`, SCOPE = `macro`,
-  assignments = `{% set %}`, variables = word tokens of the condition). Twig gets its on/off switch on the settings
-  page like PHP. Only the Twig PSI is used, the HTML tree is ignored. See `adapter-twig.md`.
-- **The `{% %}` / `{{ }}` / `{# #}` backgrounds** are not part of Code Block Arcs: don't add them here. They are a
-  separate small plugin **"Twig Tag Backgrounds"** (id `io.github.donquixote.twigtagbackgrounds`, repo
-  `github.com/donquixote/phpstorm-twig-tag-backgrounds`, Marketplace
-  `plugins.jetbrains.com/plugin/36828-twig-tag-backgrounds`): only a color page, no settings page, **no dependency**
-  on Code Block Arcs; its description recommends Code Block Arcs for the structure visualization in Twig templates.
-  The name "Twig Arcs" (never published) is retired.
-- Why (user): people search Marketplace for "Twig" (the plugin's origin: Twig templates had no visual structure);
-  each plugin's settings / color page should match its name (a Twig Arcs whose own settings were only backgrounds,
-  with the arc settings in Code Block Arcs, was confusing).
-- Rejected (reasons in `decisions.history.md`): a separate Twig Arcs plugin depending on this one, two standalone
-  plugins each bundling the engine, an empty Twig plugin only to be found in searches.
-- Only one plugin may draw arcs in Twig files: Twig Arcs must not be installed next to a Twig-capable Code Block
-  Arcs (the user uninstalls Twig Arcs when switching).
+Code Block Arcs handles Twig templates in the same way as PHP. Only the Twig syntax tree of a template is used, and
+the HTML in it is ignored. Twig blocks and HTML elements may therefore interleave, for example
+`{% if a %}<div class="a">{% else %}<div class="b">{% endif %}` on separate lines. PHP templates have the same problem
+with the alternative syntax, and the PHP adapter solves it in the same way.
+
+The backgrounds of the Twig tags `{% %}`, `{{ }}` and `{# #}` are not part of this plugin. Do not add them here. They
+are in a separate small plugin, **Twig Tag Backgrounds**:
+
+- id `io.github.donquixote.twigtagbackgrounds`
+- repository `github.com/donquixote/phpstorm-twig-tag-backgrounds`
+- Marketplace `plugins.jetbrains.com/plugin/36828-twig-tag-backgrounds`
+
+That plugin has only a color page and no settings page. It does not depend on Code Block Arcs, but its description
+recommends it for the structure of Twig templates.
+
+There are two reasons for the separate plugin. People search the Marketplace for "Twig", so a plugin with Twig in its
+name helps them find the backgrounds. And each plugin's settings and color pages should match its name.
+
+This plugin started as **Twig Arcs**, which was never published. The name is retired. Twig Arcs must not be installed
+together with Code Block Arcs, because both would draw arcs in Twig files.
+
+## Settings
+
+The settings are global, with one exception: each language can be switched off. The languages are stored as a map from
+the language id to "enabled", where a missing entry means enabled. New languages and later options per language
+therefore don't change the stored format.
+
+An option that only concerns some languages is shown under its own heading, and only if one of these languages is
+enabled. An example is the heading "PHP" with the option for attributes. There is no general system of options per
+language.
+
+All languages share the colors, on one color page. If colors per language are ever wanted, add color keys that fall
+back to the shared ones.
+
+## What the plugin does not do
+
+- It does not use or change code folding.
+- It does not tint the background of blocks. This was rejected in Twig Arcs. The only background is the optional one
+  inside classes, see `class-background.md`.
+
+## Java
+
+The plugin is written in Java, not in Kotlin. Kotlin can cause conflicts between the version of the Kotlin compiler and
+the Kotlin metadata that the IDE expects.
 
 ## Naming
 
-Display name **"Code Block Arcs"** (user decision), also on the settings page, the color page and in the README. No
-subtitle: Marketplace approval guidelines v1.3, 1.2: the name "must be limited to
-30 characters" and "must not contain the word Plugin or IntelliJ, or include JetBrains or the name of any JetBrains
-product". Best practices: no feature descriptions in the name, tags are search filters, description with SEO keywords
-but no keyword stuffing.
-Plugin id `io.github.donquixote.codeblockarcs` (never change it once published), Java package the same, Gradle project
-`codeblockarcs`, settings file `codeblockarcs.xml`, color keys `CODE_BLOCK_ARCS_*`, extension point
-`io.github.donquixote.codeblockarcs.language`. GitHub repo `donquixote/phpstorm-code-block-arcs` ("phpstorm": the
-user's IDE; PHP was the first language). Marketplace page `plugins.jetbrains.com/plugin/36837-code-block-arcs`.
+The plugin is called **Code Block Arcs**, without a subtitle. The same name is used on the settings page, on the color
+page and in the README.
 
-Icon: Twig Arcs' icon, it fits every language (user decision). `pluginIcon.svg` is also used on dark themes; the IDE
-knows only it and `pluginIcon_dark.svg`, no per-size icons. Dot spacing 5.2: at 5.24 renderers drop the arc's last dot,
-which then sits 0.01 before the arc's end.
+The Marketplace guidelines limit the name to 30 characters. It must not contain the word "Plugin" or "IntelliJ", and
+not the name of JetBrains or of a JetBrains product. They also recommend not to describe features in the name. A
+description with good search words is fine, but not a list of keywords.
+
+The technical names:
+
+- Plugin id `io.github.donquixote.codeblockarcs`. Never change it, because the Marketplace identifies the plugin by it.
+- The Java package has the same name. The Gradle project is `codeblockarcs`, and the settings are stored in
+  `codeblockarcs.xml`.
+- Color keys start with `CODE_BLOCK_ARCS_`. The extension point for the adapters is
+  `io.github.donquixote.codeblockarcs.language`.
+- GitHub repository `donquixote/phpstorm-code-block-arcs`. It says "phpstorm" because that is the user's IDE and PHP
+  was the first language.
+- Marketplace page `plugins.jetbrains.com/plugin/36837-code-block-arcs`.
+
+## Icon
+
+The icon is the one of Twig Arcs, because it fits every language. `pluginIcon.svg` is also used for dark themes. The IDE
+only knows this file and `pluginIcon_dark.svg`, not icons for different sizes.
+
+The dots in the icon are 5.2 units apart. With 5.24, some renderers leave out the last dot of an arc, because it lies
+0.01 units before the arc's end.
+
+## Rejected ideas
+
+The details are in `decisions.history.md`.
+
+- A Twig Arcs plugin that depends on Code Block Arcs. The two plugins would update independently, and plugin.xml cannot
+  require a version of the other plugin.
+- Two plugins that each contain the whole engine. Their settings and color pages would be duplicates.
+- An empty Twig plugin that only exists to be found in searches. The Marketplace guidelines forbid it.
+- A subtitle in the name, such as "Matching Keyword & Branch Highlighting".
