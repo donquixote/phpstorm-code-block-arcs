@@ -13,11 +13,12 @@ PSI shape.
 
 ## What the plugin does (short)
 
-Dotted arcs left of every code block (one per branch: if / elseif / else, try / catch, switch cases, ...), colored
-by the caret: green = the caret's branch, red = excluded branches (their text greyed), blue = unknown. Plus matching
-keywords / exit points under the caret, condition inference between blocks, and optional styles (function glow and
-teeth, class background, double lines for loops). One multi-language plugin: a shared engine
-(`CodeBlockArcsHighlighter`) and one adapter per language (PHP, Twig, JavaScript / TypeScript). Written in Java.
+Arcs left of every code block (one per branch: if / elseif / else, try / catch, switch cases, ...), each construct in
+its own line style (dots for if / else, solid lines for functions, loops, ...), colored by the caret: green = the
+caret's branch, red = excluded branches (their text greyed), blue = unknown. Plus matching keywords / exit points under
+the caret, condition inference between blocks, and optional styles (function glow and teeth, class background, double
+lines for loops). One multi-language plugin: a shared engine (`CodeBlockArcsHighlighter`) and one adapter per language
+(PHP, Twig, JavaScript / TypeScript). Written in Java.
 
 ## Specification (`spec/`)
 
@@ -35,7 +36,7 @@ and why goes into `<topic>.history.md` (create it if needed). No dates or "befor
 
 Follow `spec/spec-writing-style.md` when writing or changing these files. The topic files are being rewritten one by
 one; these already follow it: `switch-match`, `curve-shapes`, `branches-and-states`, `matching-keywords`,
-`exit-points`.
+`exit-points`, `line-styles`.
 
 Topics:
 

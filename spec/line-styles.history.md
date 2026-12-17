@@ -39,7 +39,7 @@ prototype are in `line-styles.prototype.md`.
 
 - 2026-12-12 prototype, 2026-12-13 plugin. Before: dots like conditional blocks.
 - A straight bracket instead of the round curve: tried and rejected (user).
-- The prototype's sub-pixel 0.75px was not ported (see "Width vs opacity" in `line-styles.md`).
+- The prototype's sub-pixel 0.75px was not ported (see "Width or opacity" in `line-styles.md`).
 
 ## Loops as a double line
 

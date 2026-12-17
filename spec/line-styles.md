@@ -1,93 +1,169 @@
 # Line styles
 
-Function / class arcs, glow, teeth, non-conditional blocks, loops, radius limit.
+Each kind of construct has its own line style for its arcs. The styles share a few rules, but the differences are
+intentional: they let the reader tell the constructs apart at a glance. The colors of the arcs are described in
+`branches-and-states.md`. This file also describes how far a nested arc may reach to the left.
 
-## Functions, methods, classes
+## Style per construct
 
-SCOPE blocks (functions, methods, closures, classes) are drawn as a **thin, faint solid line** in the branch's color
-(user decision: not dots; they are many and long, so their arcs would dominate): 1px, 1.5px with the caret inside, at
-60% opacity (`SCOPE_LINE`, `SCOPE_LINE_ACTIVE`, `SCOPE_ALPHA`, `Curve.line`). Fixed, not configurable (user decision).
+| Construct | Line |
+|---|---|
+| `if`, `elseif`, `else` | Round dots. The dots of an active branch are larger and closer together. |
+| `catch` | Round dots, like an `if`. |
+| `try`, `finally` | Thin, faint solid line, see "Non-conditional blocks and parts". |
+| Loops | Double line by default, see "Loops as a double line". |
+| Functions, methods, closures | Thin solid line, optionally with glow and teeth. |
+| Classes | The same line as functions, but fainter, optionally with teeth. |
+| `switch`, `match` as a whole | Thin, faint solid line. |
+| Cases and arms | Solid line that grows thicker towards the case, see `switch-match.md`. |
+| Cases and arms, drawn with one arc per case group | Round dots. |
+| Twig: `if`, and blocks with `else` | Round dots. |
+| Twig: `for` | Like a loop. The `else` part of `for ... else` has dots. |
+| Twig: `macro` | Like a function. |
+| Twig: other blocks, such as `block` | Thin, faint solid line. |
 
-**Width vs opacity**: fainter means lower opacity, not a sub-pixel width. A width of 0.5px only looks faint at 100%
-scaling; at 200% it is a crisp full-color device pixel, at 150% in between, and it renders unevenly along curves.
+Some arcs follow the style of the branch they belong to:
 
-**Classes vs functions** (user decision): class arcs have the same round curve but are fainter, 35% (`CLASS_ALPHA`;
-adapters mark classes with `ArcsBlock.asClass()`, `classLike`).
+- The arc of a parameter list or condition over several lines has the style of its branch, see `curve-shapes.md`.
+- The arc of PHP attributes above a function or class has the style of the function or class.
+- A counter arc between two branches has the style of the block. Between two non-conditional parts, such as `try` and
+  `finally`, it is a thin, faint solid line. Next to a `catch`, it has dots.
 
-Rejected: thin / sparse / faint dots, dashes; for classes also corners, double line, an own color, side hooks.
+Dots are used only for branches that run under a condition. All other arcs are solid lines.
+
+## Functions, methods and classes
+
+The arcs of functions, methods, closures and classes are a thin solid line instead of dots (user decision). There are
+many of them and they are long, so dotted arcs would draw more attention than the control structures inside them. The
+line has the color of the state, like the dots. It is 1px wide, and 1.5px with the caret inside.
+
+Function arcs are drawn at 60% opacity. Class arcs have the same shape but are fainter, at 35% (user decision). There is
+no setting for these values (user decision). A Twig macro is drawn like a function.
+
+### Width or opacity
+
+To make a line fainter, lower its opacity and keep it 1px wide. Do not use a width below 1px. At a screen scaling of
+100%, a line of 0.5px looks faint, but at 200% it becomes a crisp line in full color. At 150% it is in between, and
+along a curve it looks uneven.
 
 ## Glow
 
-Setting `CodeBlockArcsSettings.glow` (radio buttons "Function Arcs: Glow"; user decisions): no glow, on functions (and
-closures, not methods), on functions and methods (default: on by default for discovery, users can switch it off).
-It sets function arcs apart on their outside (left). Always the arc's color, 20% next to the arc (`GLOW_ALPHA`), soft
-(squared) fade, 1 line height wide. Can be combined with teeth. Rejected: a linear fade.
+The glow is a soft shadow in the color of the arc on its outside, to the left. It sets function arcs apart from the
+other arcs. It is strongest next to the arc and fades out over one line height.
 
-`paintGlow`: the outline per function (`Edge`, collected by `curves(..., edges)`: its parts, the counter arcs between
-them and the connectors at its open ends, as runs of connected parts) is stroked in bands of 1.5px (`GLOW_BAND`) from
-the widest, clipped to its outside, on an offscreen layer with `AlphaComposite.Src`: a band replaces what is there, so
-overlapping glows combine by their maximum (adding them up makes a saturated block between methods).
+The setting "Function Arcs: Glow" has three values (user decision):
 
-- Text area: own highlighter (`GlowPainter`) with `CustomHighlighterOrder.AFTER_BACKGROUND` (after caret row /
-  selection, before the text). This is experimental API, like the class background's: `verifyPlugin` reports
-  "Compatible. 6 usages of experimental API", 3 of them in `GlowPainter`.
-- Gutter: in `GutterPainter`, before the curves. Not in `GutterTintPainter`: there the class background covers the
-  glow of methods.
+- **No glow.**
+- **Glow on functions**: functions and closures, but not methods. A closure inside a method counts as a function.
+- **Glow on functions and methods** is the default, so that users discover the feature. They can switch it off.
 
-Tests that check curves pin glow and teeth off in `setUp` and restore the defaults in `tearDown`.
-`CodeBlockArcsRenderTest` (only with `-Dcodeblockarcs.render=<dir>`) writes PNGs of a rendered sample
-(`renderForTest`).
+Where the glows of two functions overlap, as between two methods, they must not add up. Otherwise the space between the
+methods becomes a block of strong color. The stronger of the two glows wins at each point.
+
+The glow can be combined with the teeth.
 
 ## Teeth
 
-Setting `CodeBlockArcsSettings.teeth` (radio buttons "Function Arcs: Teeth"; user decisions): no teeth, on functions
-and methods (and closures), on functions, methods and classes (default; classes: pointing inward, right).
+Teeth are small triangles along a function arc, like the teeth of a shark. Their bases touch each other and form the
+arc, so the line itself is not drawn. This includes the counter arcs and horizontal lines of the function. A function on
+a single line keeps its line.
 
-Triangles like a shark's teeth whose bases touch and **replace the line**: the function's / class's curves, counter
-arcs and connectors are not drawn (`hide` in `curves()`); a one-line block keeps its line. Spacing 5px, length 5px
-(`TEETH_SPACING`, `TEETH_LENGTH`), on the curve itself. Color and opacity as the line's (functions 60%, classes 35%).
+The setting "Function Arcs: Teeth" has three values (user decision):
 
-- **Length cap**: at most the radius of the curve where a tooth sits, 1/2 of it on the curve's inside (user: long
-  teeth look wrong in very sharp curves).
-- **Continuity** (user): along the line the length grows by at most 0.5px per px (`TEETH_GROWTH`; a forward and a
-  backward pass along each outline), so next to a sharp curve the teeth get longer step by step.
-- **A shortened tooth is narrower too** (user), in proportion, at least 1/4 of its width (`TEETH_MIN_SCALE`), and the
-  narrower teeth sit closer together, so the row stays closed. For this the lengths are computed on samples every
-  0.5px (`TEETH_SAMPLE`), not only at the teeth.
-- **Room**: a function's nesting limit grows by the teeth's full length, and so does that of a class's children with
-  class teeth.
+- **No teeth.**
+- **Teeth on functions and methods**, including closures. The teeth point to the outside, to the left.
+- **Teeth on functions, methods and classes** is the default, so that users discover the feature. On class arcs the
+  teeth point inwards, towards the methods.
 
-`teethShape` works on the flattened outline (`Edge` runs, see "Glow"): the radius at a point is the circle through it
-and its neighbours. Test hook `describeEdgeLefts`; render test variants. Rejected: dots, rays, floating triangles.
+The teeth have the color and opacity that the line would have.
+
+### Teeth in sharp curves
+
+Long teeth look wrong in a sharp curve, so a tooth is never longer than the radius of the curve where it sits. If it
+points into the curve, as on a class arc, it is at most half the radius long (user decision).
+
+The length changes gradually along the arc, so that the teeth next to a sharp curve get longer step by step (user
+decision). A shorter tooth is also narrower, and the narrower teeth sit closer together, so the row stays closed (user
+decision).
+
+### Room for the teeth
+
+Teeth reach further than the line. A function therefore keeps more distance from the arc of the block around it, by the
+length of a tooth. With teeth on classes, the same applies to everything directly inside a class.
 
 ## Non-conditional blocks and parts
 
-Any block or part that is not conditional gets a thin solid line instead of dots (user): loops (not the `else` of
-Twig's `for ... else`), the outer block of switch / match (not the case groups / arms), try and finally (not catch),
-Twig's other blocks (`block`, `embed`, ...). Same round curves as everything else; told apart from function arcs by
-being fainter and having no glow. Always on, no setting (user decision): 1px, also with the caret inside, at 30%
-opacity, 40% with the caret inside (`PLAIN_LINE`, `PLAIN_ALPHA`, `PLAIN_ALPHA_ACTIVE`, `Line.PLAIN`). A counter arc
-between two non-conditional parts is thin solid too; try → catch stays dotted. Rejected: a straight bracket instead
-of the round curve.
+Blocks and branches that run without a condition have a thin solid line instead of dots (user decision). These are:
 
-Adapters mark the branches (`ArcsBlock.nonConditional`, `withNonConditional` / `asNonConditional`): loops, outer
-switch / match, try + finally (= `alwaysRuns`); Twig: a for's body, and other blocks with a single branch (not with
-`else` / `plural`: those are alternatives; not a stray end tag, unknown what it closes). Not marked: an if / elseif
-without condition (broken code, kind OTHER). Test hook `describeCurveLines`.
+- loops, except the `else` part of a `for ... else` in Twig,
+- the arc around a whole `switch` or `match`, but not the arcs of its cases,
+- `try` and `finally`, but not `catch`,
+- the other Twig blocks with a single branch, such as `block` and `embed`.
+
+The line has the same round shape as all other arcs. It differs from a function arc because it is fainter and has no
+glow. It is always 1px wide and has an opacity of 30%, or 40% with the caret inside. There is no setting for it (user
+decision).
+
+A counter arc between two non-conditional parts, such as `try` and `finally`, is a thin line too. A counter arc next
+to a `catch` stays dotted.
 
 ## Loops as a double line
 
-Setting `CodeBlockArcsSettings.loopLines` (radio buttons "Loops", for all languages): `double` (default, user decision)
-or `single` (as the other non-conditional blocks). `Line.DOUBLE` for a loop's body (`doubleLine(b, k)`: kind LOOP and
-non-conditional, so not the else of Twig's `for ... else`): the `Area` of a stroke 2 × `PLAIN_LINE` + `LOOP_GAP` (1px)
-wide minus a `LOOP_GAP` stroke, at the PLAIN opacity. Extra room (user): `doubleExtra` = (`PLAIN_LINE` + `LOOP_GAP`) / 2
-on the loop's and its children's limits, so squeezed double lines keep the nest step between them. Tests:
-`testLoopDoubleLineGetsRoom`, `CodeBlockArcsRenderTest.testRenderLoops`.
+The setting "Loops" draws the arc of a loop as a **double line** by default (user decision). These are two thin lines,
+1px apart, with the same width and opacity as the single line. The other value, **single line**, draws loops like the
+other non-conditional blocks.
+
+The double line sets loops apart from `try`, `finally` and the arc around a `switch`, which always run once. A loop
+can run several times or not at all.
+
+A double line is wider than a single line, so the loop and the blocks inside it keep more distance from the arcs next
+to them (user decision). Without this, two double lines could touch.
 
 ## Radius limited by the parent
 
-A nested curve's radius is at most the radius of the parent branch it is in (user decision; always on, no setting), so
-with properly indented code nested curves stay one indent right of their parent's instead of all reaching into the
-gutter. A parent with no room (radius 0, a straight line) sets no limit. Done as a nesting limit
-(`limit = max(limit, bx - parentRadius)`, parent radius = the largest arc radius of the parent branch's drawn curve;
-`radii` in `curves()`), so every shape (joints, hearts, open ends) follows.
+The radius of a nested arc is at most the radius of the arc of the branch that contains it (user decision). There is no
+setting for it. Without this rule, every arc would reach as far left as it could, so all of them would end up in the
+gutter. With the rule and properly indented code, each nested arc stays one indentation step to the right of its
+parent's arc.
+
+A parent arc without room has a radius of 0 and is a straight vertical line. It sets no limit for the arcs inside it.
+
+The rule limits how far left an arc may reach, not its shape. Therefore it also applies to counter arcs, heads over
+several lines, open arcs and parallel opening arcs.
+
+## Rejected ideas
+
+The details are in `line-styles.history.md` and `line-styles.prototype.md`.
+
+- For function arcs: thin, sparse or faint dots, and dashes.
+- For class arcs: square corners, a double line, a color of their own, and short hooks to the side along the arc.
+- For the glow: a linear fade, and glows that add up where they overlap.
+- For the teeth: dots, rays, and triangles that float next to the arc.
+- For non-conditional blocks: a straight bracket instead of the round arc.
+
+## Where to find it in the code
+
+Start reading in `paintCurves()` in `CodeBlockArcsHighlighter`. The enum `Line` lists the kinds of line, and the
+constants at the start of the class hold the widths, opacities and sizes. Their comments give the details.
+
+- `curves()` chooses the kind of line for each arc. It also applies the limits for the radius, the double line and the
+  teeth.
+- `paintGlow()` draws the glow, and `glows()` decides which functions get one.
+- `teethShape()` builds the teeth, and `teeth()` decides which blocks get them.
+- `doubleLine()` decides which arcs are a double line.
+
+The language adapters mark non-conditional branches with `ArcsBlock.withNonConditional()` or `asNonConditional()`, and
+classes with `ArcsBlock.asClass()`. The settings are `glow`, `teeth` and `loopLines` in `CodeBlockArcsSettings`.
+
+The glow is painted with an IDE interface that is marked as experimental. The plugin verifier reports it, which is
+expected.
+
+Tests in `CodeBlockArcsHighlighterTest`:
+
+- `testNonConditionalPartsAreThinLines` checks which arcs get which kind of line.
+- `testLoopDoubleLineGetsRoom` and `testTeethReplaceTheFunctionLineAndGetRoom` check the extra distance.
+- `testNestedRadiusAtMostTheParents` checks the radius limit.
+
+Tests that check arcs switch the glow and the teeth off in `setUp` and restore the defaults in `tearDown`.
+`CodeBlockArcsRenderTest` writes images of rendered samples when it runs with `-Dcodeblockarcs.render=<dir>`. Use it to
+look at the glow and the teeth.

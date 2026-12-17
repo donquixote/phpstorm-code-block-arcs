@@ -40,9 +40,9 @@ All arcs of a block start at the same horizontal position (user decision). This 
 line among the lines where its arcs start or end. If another of these lines is indented further, a longer horizontal
 line leads to it. The arc itself is not moved to the right.
 
-Conditional branches are drawn with round dots. The dots of an active branch are larger and closer together than the
-others. Functions, classes, loops and other parts without a condition have solid lines, see `line-styles.md`. The
-drawing of a `switch` or `match` is described in `switch-match.md`.
+Each kind of construct has its own line style. For example, the branches of an `if` are dotted, and a function has a
+thin solid line. See "Style per construct" in `line-styles.md`. The drawing of a `switch` or `match` is described in
+`switch-match.md`.
 
 ## States
 
