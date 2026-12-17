@@ -1,100 +1,200 @@
-# Curve shapes: joints, heads, attributes, parallel openings
+# Curve shapes
 
-How arc parts meet and how branches with several heads / labels are drawn.
+This file describes the shape of the arcs in special situations: how two arcs meet, and how one branch is drawn with
+more than one arc. The basic arc and the meaning of its color are described in `branches-and-states.md`. The drawing of
+a `switch` or `match` is described in `switch-match.md`.
+
+A **branch** is one part of a block, such as the `if` or the `else` part. Each branch normally has one arc that bulges
+to the left, from the line where the branch starts to the line where it ends.
 
 ## Tangential joints
 
-Wherever two arc parts meet (a turn and a vertical line, an opening arc and its group's curve, a connector and a turn),
-they meet **tangentially** (user decision): same point, same direction, no corner. To build a joint, solve for it: a
-circle that meets a straight line tangentially has its center on the perpendicular at the meeting point; two circles
-that meet tangentially have their centers on one line through the meeting point (internally tangent: center distance =
-difference of the radii; externally, e.g. a counter arc: = their sum). If the radii fit nowhere, make them smaller or
-add a straight piece (e.g. a horizontal connector) rather than accept a corner.
+Wherever two parts of an arc meet, they must meet **tangentially**: at the same point and in the same direction, without
+a visible corner (user decision). This applies to every pair of parts, for example a turn and a vertical line, or a turn
+and the horizontal line that leads to the code.
 
-The only intentional corners: 90° at the heart (parameter list / condition over several lines, `) {` on one line) and
-180° where the arcs of two conditional branches meet on one line (e.g. `} else {`). Check every new shape for this,
-also in edge cases (short groups, little height, cases right after `switch`, a last value on the closing line).
-Tests: `CodeBlockArcsShapesTest`.
+Calculate the position and radius of a turn from this condition. For two circles, this means that the joint lies on the
+line through both centers. If no radius fits, use a smaller radius or add a straight piece. Do not accept a corner.
+
+There are only two intentional corners:
+
+- The point where the arc of a parameter list or condition meets the arc of the body. See "Parameter lists and
+  conditions over several lines".
+- The point where the arcs of two branches meet on the same line, for example at `} else {`.
+
+Check this rule for every new shape. Corners appear most easily if there is little height, for example in short case
+groups, in a case directly below the `switch` line, or if the last value of a match arm is on the line where the arm
+ends.
 
 ## Joints
 
-Where a branch ends on another line than the next starts (`}` / `else` in Drupal style, `break;` / `case`, `,` /
-next arm, attributes / declaration), the curves are joined by a **counter arc, full 180°** (user decision): a
-right-bulging half circle from the end line to the start line (radius at most half a line; longer gaps get a
-vertical middle), placed so its dots keep **2px** (`COUNTER_GAP`) from the code. The curves on both sides turn
-horizontal at the counter arc's x, so the `if` arc's closing quarter and the `else` arc's opening quarter are
-smaller than their other ends (`outlineXY`). **Color: blue unless both neighbours have the same state** (user decision).
+This section is about branches where one ends on a different line than the next one starts. The most common case is the
+Drupal code style, where `}` and `else` are on separate lines:
 
-Engine: per tag `anchors` (start line of the next branch) and `ArcsBlock.endAnchors` (end line of the previous one),
-`Block.endLines`, `curves()` builds outlines from `Piece`s (left-side arcs / vertical lines) and `counterPath()`.
+```php
+if ($a) {
+  foo();
+}
+else {
+  bar();
+}
+```
 
-**Switch case groups / match arms** (only drawn this way with "one arc per case group", see `switch-match.md`): setting
-"Join switch case groups and match arms with counter arcs" (`CodeBlockArcsSettings.caseJoints`,
-`ArcsBlock.caseGroups`), default off = separate arcs.
+A **counter arc** connects the two arcs. It is a half circle that bulges to the right, from the line with the `}` to the
+line with the `else` (user decision). The same joint is used between the attributes of a function or class and its
+declaration, and between a head and a body on separate lines. Both are described below.
 
-Rejected: a small left-bulging arc, a counter arc with cut arcs, separate arcs, the arc running on to the `else` line.
+The radius of a counter arc is at most half a line. If the distance is longer, a vertical line connects its two turns.
+The counter arc stays to the left of the code, with a gap of 2px between its dots and the code (user decision).
+
+A counter arc is blue unless the branches above and below it have the same state. In that case it has their color (user
+decision).
+
+The setting "With one arc per case group" also offers this joint between the case groups of a `switch` and the arms of a
+`match`, as "Connected, like if / else". The default is "Each case group on its own", without a joint. The setting has
+no effect on the default drawing of `switch` and `match`.
 
 ## Parameter lists and conditions over several lines
 
-Setting: one checkbox (user decision) "Own arc for a parameter list or condition over several lines"
-(`CodeBlockArcsSettings.headArcs`, default on, user decision), section "Parameter Lists and Conditions", shown with PHP
-or JavaScript. Covers functions / methods / closures (JS: also arrow functions), if / elseif and while / for / foreach.
-Not do, catch, classes, Twig; switch / match have their own head arc (see `switch-match.md`).
+The **head** of a branch is the part in parentheses: the parameter list of a function, or the condition of an `if` or a
+loop. If it spans several lines, it is hard to see where the body starts. The head and the body therefore have one arc
+each:
 
-A branch whose head (`(` … `)`) spans several lines is **drawn** as two parts, the head (tag to the `)` line) and the
-body (`{` line to the end). It stays **one branch** for states, exclusion and inference (an own condition branch would
-break them), so both parts take the branch's state.
+```php
+if (
+  $a
+  && $b
+) {
+  foo();
+}
+```
 
-- `)` and `{` on one line: the parts meet in a point (**heart**). Both are cut from arcs with radius R where their
-  circles cross, each arriving at 45°, the point R/√2 left of where they would touch (short of the code); R = the
-  room to the left, at most what both parts' heights allow.
-- `)` and `{` on different lines: the usual counter arc.
-- The body on the `{` line (`) {}`): no split.
+The first arc goes from the line with the `if` to the line with the `)`. The second arc goes from the line with the `{`
+to the end of the branch. How they meet depends on the code style:
 
-With the setting, `(` and `)` join the matching highlights.
+- If `)` and `{` are on the same line, the two arcs meet in a point to the left of the code, at a right angle. The shape
+  looks like a heart on its side, so the code calls it a "heart".
+- If `)` and `{` are on different lines, a counter arc connects the two arcs.
 
-Code: adapters report `ArcsBlock.Head` per branch (`heads`, `withHeads` / `withHead`), found by `ArcsHeads.find`
-(first `(` after the keyword and its `)` by leaf text); the engine keeps per branch {`)` line, `{` line}
-(`Block.heads`, only with the setting) and lays out drawn parts in `curves()` (`pk` / `pl` / `pe` / `body`,
-`heartX`, `outlineHeart`). Tests: `CodeBlockArcsHeadsTest` (hook `describeCurvePoints`).
+The branch has only one arc if its body does not continue below the line with the `{`, as in `) {}`.
+
+The two arcs always have the same state, because they are still one branch. Do not turn the head into a branch of its
+own. That would break the states, the greying and the condition inference.
+
+The setting is the checkbox "Own arc for a parameter list or condition over several lines", which is on by default (user
+decision). It applies to `if`, `elseif`, `while`, `for`, `foreach`, functions, methods and closures in PHP, and to their
+counterparts in JavaScript and TypeScript. It does not apply to `catch`, `do`, classes or Twig. A `switch` or `match`
+has its own rule for the head, see `switch-match.md`.
+
+With this setting, the `(` and `)` of such a head are highlighted together with the other matching keywords of the
+block.
 
 ## Attributes
 
-PHP setting "Attributes above functions and classes" (`CodeBlockArcsSettings.attributes`):
+PHP attributes such as `#[Pure]` can be on separate lines above a function or class. A setting in the "PHP" section
+offers three ways to draw them:
 
-- **Own arc, joined to the declaration's arc** (default, user decision): the attribute groups on the lines above get a
-  first branch from the first to the last of them (a small half circle for one line), joined by a counter arc to the
-  declaration. `fallsThrough` [true, false], `alwaysRuns` [true, true]: both parts are green whenever the caret is in
-  the declaration. Unlike finally, not with the caret after it: the engine skips the "after the block" rule for SCOPE
-  blocks, since passing a declaration doesn't run it.
-- **Part of the declaration's arc**: its tag starts at the first attribute.
-- **Not part of the arc.**
+- **Own arc, connected to the declaration's arc** is the default (user decision). One arc covers all lines with
+  attributes, and a counter arc connects it to the arc of the function or class.
+- **Part of the declaration's arc** draws a single arc that starts at the first attribute.
+- **Not part of the arc** starts the arc at the line with the `function` or `class` keyword.
 
-An attribute on the declaration's own line (`#[Pure] public function`) is never part of it.
-`PhpBlocks.declarationBlock` (functions and classes), `PhpAttributesList` children before the keyword on earlier lines.
+With the default, both arcs are active whenever the caret is in the attributes or in the declaration. They are not
+active if the caret is below the declaration. This differs from `finally`, which can stay active for code that follows
+it. Reaching the code below a function does not mean that the function ran.
+
+An attribute on the same line as the keyword, as in `#[Pure] public function`, is never part of the arc.
 
 ## Parallel opening arcs
 
-Drawn only with "one arc per case group" (see `switch-match.md`); the states below also apply to the fan.
+This section applies to the drawing of `switch` and `match` with one arc per case group, which is not the default.
+"States of the parts" below also applies to the default drawing.
 
-A case group with several cases (stacked labels or cases that fall through into it) or an arm with conditions on
-several lines gets one opening arc per case / condition line and one shared closing arc (user idea). The group's
-curve is quarter + vertical + quarter (`outlineMulti`), its radius half the room below the last opening, so the last
-opening's quarter circle is the upper half of the closing turn's circle and flows into it tangentially. No cap on the
-radius (user). Each further opening is a quarter circle from its tag into the vertical part (`multiCurves()`). If the
-last condition is on the closing line (`'draft',` / `'review' => 'grey',`), the closing arc ends half a line lower; the
-radii are then tiny (~4.5px): kept (user decision).
+A case group can be entered at several places if it contains several cases. The following example has one case group
+with three cases:
 
-Rejected: one opening arc per group, side rivers, one arc per case to the group's end.
+```php
+switch ($step) {
+  case 'a':
+    do_a();
+  case 'b':
+    do_b();
+  case 'c':
+    do_c();
+    break;
+}
+```
 
-**States of the parts** (user rule, e.g. `case A: do_a(); case B: do_b(); case C: do_c(); break;`): segment j of the
-shared curve runs from where opening j joins to where opening j+1 joins (the last one includes the closing arc).
+The case group has one **opening arc** for each line with case labels. All of them join one shared line, which ends with
+a single turn at the `break;`. A match arm with values on several lines is drawn in the same way.
 
-- Caret on case label j: opening j active, the other openings red; segments from j on active, before j red.
-- Caret in the content after opening j (e.g. `do_b()`): openings up to j undecided (blue: unknown how we got in), but
-  if j is the first opening, it is active (only one way in); later openings red; segments from j on active, before j
-  blue.
-- Match arms the same (on a condition = on a label; in the result = content after the last opening).
+The radius of the turns is half the distance between the last opening and the end of the group. With this radius, the
+last opening arc continues into the final turn without a corner. The radius has no other upper limit, so long groups
+have large turns (user decision).
 
-Engine: `ArcsBlock.labels` (per branch the label ranges), `Block.openLines` / `openEnds`, `Detail` (states, computed in
-`details()`).
+The last value of a match arm can be on the line where the arm ends. The final turn then ends half a line lower, so that
+there is room for it. The turns are very small in this situation, which is accepted (user decision).
+
+### States of the parts
+
+With the caret in a case group, the plugin shows which case may have led to the caret. Each opening arc therefore has
+its own state, and so does each section of the shared line between two openings (user decision).
+
+The table uses the example above. "Section a" is the shared line from the opening of `'a'` to the opening of `'b'`, and
+so on. The last section includes the final turn.
+
+| Caret | Opening a | Opening b | Opening c | Section a | Section b | Section c |
+|---|---|---|---|---|---|---|
+| in `do_a();` | active | excluded | excluded | active | active | active |
+| on `case 'b':` | excluded | active | excluded | excluded | active | active |
+| in `do_b();` | undecided | undecided | excluded | undecided | active | active |
+
+The rules behind the table are:
+
+- With the caret on a case label, the code was entered at that case. All other openings are excluded.
+- With the caret in the code below a case, the code was entered at that case or at an earlier one. These openings are
+  undecided, unless only the first case is possible. Later openings are excluded.
+- From the opening at or above the caret downwards, the shared line is active, because the code runs on to the end of
+  the group.
+
+In a match arm, a line with values counts as a case label, and the result counts as the code below the last one.
+
+In the default drawing, each line with case labels has an arc of its own and no shared line. Only the states of the
+openings are used there. The arc to a match arm has the state of the whole arm.
+
+## Rejected ideas
+
+These ideas were compared in the prototype. The details are in `curve-shapes.prototype.md` and
+`curve-shapes.history.md`.
+
+- For `}` and `else` on separate lines: a small arc that bulges to the left, a counter arc that is cut off where it
+  meets the other arcs, no joint at all, and an arc of the `if` that runs on to the `else` line.
+- For a case group with several cases: a single opening arc for the whole group, a separate arc from each case to the
+  end of the group, and "side rivers", where the later cases flow into the arc of the first case.
+
+## Where to find it in the code
+
+Start reading in `curves()` in `CodeBlockArcsHighlighter`. It decides which shape each branch gets and calls the method
+for that shape:
+
+| Shape | Method |
+|---|---|
+| Arc with a counter arc at one or both ends | `outlineXY()` |
+| Counter arc | `counterPath()` |
+| Arc that ends in the point of a heart | `outlineHeart()` |
+| Case group with several openings | `outlineMulti()` and `multiCurves()` |
+
+`details()` computes the states of the openings and sections.
+
+The language adapters report the lines that the arcs connect. The fields `anchors`, `endAnchors`, `heads` and `labels`
+of `ArcsBlock` are documented in its Javadoc. `ArcsHeads.find()` finds the parentheses of a head, and
+`PhpBlocks.declarationBlock()` handles the attributes.
+
+The settings are `headArcs`, `attributes` and `caseJoints` in `CodeBlockArcsSettings`.
+
+Tests:
+
+- `CodeBlockArcsShapesTest` checks the geometry of single shapes, including the tangential joints.
+- `CodeBlockArcsHeadsTest` covers parameter lists and conditions over several lines.
+- `CodeBlockArcsHighlighterTest` covers the joints, the attributes and the parallel opening arcs. See
+  `testFallThroughOpeningStates` for the states in the table.
