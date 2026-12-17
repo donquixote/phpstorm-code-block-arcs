@@ -8,18 +8,12 @@ intentional: they let the reader tell the constructs apart at a glance. The colo
 
 | Construct | Line |
 |---|---|
-| `if`, `elseif`, `else` | Round dots. The dots of an active branch are larger and closer together. |
-| `catch` | Round dots, like an `if`. |
-| `try`, `finally` | Thin, faint solid line, see "Non-conditional blocks and parts". |
-| Loops | Double line by default, see "Loops as a double line". |
-| Functions, methods, closures | Thin solid line. Optionally a glow and teeth, both on the outside (left). |
+| `if`, `elseif`, `else`, `catch`; in Twig also blocks with `else` and the `else` of `for ... else` | Round dots. The dots of an active branch are larger and closer together. |
+| `try`, `finally`, `switch` and `match` as a whole; in Twig other blocks such as `block` | Thin, faint solid line, see "Non-conditional blocks and parts". |
+| Loops, Twig `for` | Double line by default, see "Loops as a double line". |
+| Functions, methods, closures, Twig `macro` | Thin solid line. Optionally a glow and teeth, both on the outside (left). |
 | Classes | Thin, very faint solid line. Optionally teeth that point inward, towards the methods. |
-| `switch`, `match` as a whole | Thin, faint solid line. |
 | Cases and arms | Depends on the setting "Switch and Match", see `switch-match.md`. With "One arc per case" (default): a solid line that grows thicker towards the case. With "One arc per case group": round dots. |
-| Twig: `if`, and blocks with `else` | Round dots. |
-| Twig: `for` | Like a loop. The `else` part of `for ... else` has dots. |
-| Twig: `macro` | Like a function. |
-| Twig: other blocks, such as `block` | Thin, faint solid line. |
 
 Some arcs follow the style of the branch they belong to:
 
