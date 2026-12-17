@@ -196,10 +196,10 @@ A ternary `a ? b : c` has two branches, `b` and `c`. With the caret in one branc
 an excluded branch (user decision). The branch with the caret keeps its normal colors. Ternaries get no arcs.
 
 ```php
-$label = $node ? $node->label() : t('Untitled');
+$title = $node ? $node->label() : 'Untitled';
 ```
 
-With the caret in `t('Untitled')`, `$node->label()` is greyed out, and the other way round. With the caret in the
+With the caret in `'Untitled'`, `$node->label()` is greyed out, and the other way round. With the caret in the
 condition `$node` or outside the ternary, nothing is greyed.
 
 - The short ternary `a ?: b` has only one branch, so nothing is greyed.

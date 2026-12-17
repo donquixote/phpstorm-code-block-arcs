@@ -56,7 +56,8 @@ Topics:
 - `adapter-php`, `adapter-twig`, `adapter-javascript`: block detection per language, PSI facts, how to dump a PSI tree.
 
 Other files: `spec/prototype.md` (`prototype/index.html`, the browser mockup for trying visual variants: how it works,
-samples, headless screenshots, settings without their own topic file), `spec/future-work.md` (ideas not started),
+samples, headless screenshots, settings without their own topic file), `spec/examples.md` (rules for the samples' code,
+so that the IDE shows no inspection problems in them, and how to check that), `spec/future-work.md` (ideas not started),
 `spec/history.md` (project timeline).
 
 ## After every commit or tag (user rule)

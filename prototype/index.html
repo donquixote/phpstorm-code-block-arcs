@@ -79,7 +79,7 @@ const SAMPLE = `<?php
 /**
  * Drupal style: } and else on separate lines.
  */
-function mymodule_preprocess_node(array &$variables) {
+function mymodule_preprocess_node(array &$variables): void {
   $node = $variables['node'];
   if ($node->isPublished()) {
     $variables['status'] = 'published';
@@ -108,9 +108,9 @@ function mymodule_preprocess_node(array &$variables) {
   }
 }
 
-function label($item) {
+function label($item): string {
   if ($item->isNew()) {
-    $label = t('New');
+    $label = 'New';
   }
   // Other option:
   // Bla bla
@@ -120,50 +120,54 @@ function label($item) {
   return $label;
 }
 
-function status_label($status, $featured) {
+function status_label($status, $featured): string {
+  $label = 'Archived';
+  $class = '';
   switch ($status) {
     case 'draft':
     case 'review':
-      $label = t('Unpublished');
+      $label = 'Unpublished';
       break;
 
     case 'published':
-      $label = t('Published');
+      $label = 'Published';
       if ($featured) {
         $label .= ' *';
       }
-      // Falls through.
+      // no break
     case 'archived':
-      $class = 'is-old';
+      $class = ' (old)';
       break;
 
     default:
-      $label = t('Unknown');
+      $label = 'Unknown';
   }
-  return $label;
+  return $label . $class;
 }
 
-function steps($step) {
+function steps($step): void {
   switch ($step) {
     case 'a':
-      do_a();
+      print 'a';
+      // no break
     case 'b':
-      do_b();
+      print 'b';
+      // no break
     case 'c':
-      do_c();
+      print 'c';
       break;
 
     default:
-      do_nothing();
+      print 'nothing';
   }
 }
 
-function status_color(string $status): string {
+function status_color(string $status, bool $old): string {
   return match ($status) {
     'draft',
     'review' => 'grey',
     'published' => 'green',
-    'archived' => $this->isOld()
+    'archived' => $old
       ? 'brown'
       : 'yellow',
     default => 'red',
@@ -171,7 +175,7 @@ function status_color(string $status): string {
 }
 
 // Same-line style for comparison.
-function compare($a, $b) {
+function compare($a, $b): int {
   if ($a > $b) {
     return 1;
   } elseif ($a < $b) {
@@ -181,27 +185,26 @@ function compare($a, $b) {
   }
 }
 
-function load($id) {
+function load($storage, $id): ?Closure {
   try {
-    $entity = storage()->load($id);
+    $entity = $storage->load($id);
   }
-  catch (NotFoundException $e) {
+  catch (OutOfBoundsException) {
     $entity = NULL;
   }
-  catch (\\Exception $e) {
-    watchdog_exception('mymodule', $e);
+  catch (Exception $e) {
+    error_log($e->getMessage());
     $entity = NULL;
   }
   finally {
-    $loaded = TRUE;
+    $storage->close();
   }
   if (!$entity) {
     return NULL;
   }
-  $callback = function ($x) use ($entity) {
+  return function ($x) use ($entity) {
     return $entity->get($x);
   };
-  return $callback;
 }
 
 // Two classes in one file: both get an arc (one class alone, or classes outside a braced namespace, would not).
@@ -209,20 +212,20 @@ function load($id) {
 /**
  * Says hello.
  */
-#[AsService(id: 'greeter')]
-class Greeter {
+#[AllowDynamicProperties]
+class Greeter implements Stringable {
 
   /**
    * @param string $name
    *   Who to greet.
    */
-  #[Inject]
-  public function __construct(private string $name) {
+  #[ReturnTypeWillChange]
+  public function __construct(private readonly string $name) {
   }
 
   /** Builds the greeting. */
-  #[\\Override]
-  #[Pure] public function greet(): string {
+  #[Override]
+  #[ReturnTypeWillChange] public function __toString(): string {
     if ($this->name === '') {
       return 'Hello';
     }
@@ -233,8 +236,8 @@ class Greeter {
 
 final class Shouter extends Greeter {
 
-  public function greet(): string {
-    return strtoupper(parent::greet());
+  public function __toString(): string {
+    return strtoupper(parent::__toString());
   }
 
 }
@@ -329,14 +332,14 @@ function shipping_cost_6(string $type, string $size): int {
 // several blocks opened or closed on one line, or missing indentation.
 
 // 1. Two ifs opened on one line and closed on one line.
-function both($a, $b) {
+function both($a, $b): void {
   if ($a) { if ($b) {
-    do_ab();
+    print 'ab';
   } }
 }
 
 // 2. A loop and an if opened on one line.
-function loop_if($items) {
+function loop_if($items): void {
   foreach ($items as $item) { if ($item->isActive()) {
     $item->save();
   } }
@@ -344,34 +347,34 @@ function loop_if($items) {
 
 // 3. An else whose only content is an if, inside braces ("else { if"). The inner if covers the same
 //    lines as the else branch, but is split into two branches: one curve against two.
-function else_brace_if($a, $b) {
+function else_brace_if($a, $b): void {
   if ($a) {
-    do_a();
+    print 'a';
   } else { if ($b) {
-    do_b();
+    print 'b';
   } else {
-    do_c();
+    print 'c';
   } }
 }
 
 // 4. For comparison: "else if" (two words). PSR-12 and Drupal want "elseif", but the plugin
 //    already treats "else if" like "elseif" (one block with three branches), so no overlap.
-function else_if($a, $b) {
+function else_if($a, $b): void {
   if ($a) {
-    do_a();
+    print 'a';
   } else if ($b) {
-    do_b();
+    print 'b';
   } else {
-    do_c();
+    print 'c';
   }
 }
 
 // 5. Missing indentation: nested blocks start at the same column.
-function no_indent($a, $items) {
+function no_indent($a, $items): void {
 if ($a) {
 foreach ($items as $item) {
 if ($item) {
-do_c();
+print 'c';
 }
 }
 }
@@ -384,7 +387,7 @@ do_c();
 // the outer arc of match and switch, try, finally, and the body of do ... while (runs at least once).
 // For comparison at the end: while, for and foreach may skip their body.
 
-function always_run($type, $items) {
+function always_run($type, $items, $storage): array {
   $label = match ($type) {
     'a' => 'A',
     default => 'other',
@@ -392,38 +395,39 @@ function always_run($type, $items) {
 
   switch ($type) {
     case 'a':
-      $x = 1;
+      $items[] = $label;
       break;
 
     default:
-      $x = 0;
+      print 'other';
   }
 
   try {
-    $result = load($items);
+    $result = $storage->load($items);
   }
   catch (Exception $e) {
-    $result = NULL;
+    $result = $e->getMessage();
   }
   finally {
-    cleanup();
+    $storage->close();
   }
 
   do {
     $item = array_shift($items);
   } while ($item && !$item->isValid());
 
-  while ($items) {
+  while (count($items) > 10) {
     array_pop($items);
   }
 
   for ($i = 0; $i < 3; $i++) {
-    retry();
+    print $i;
   }
 
   foreach ($items as $item) {
     $item->save();
   }
+  return [$label, $result];
 }
 `,
 
@@ -440,13 +444,13 @@ function create_node(
   array $fields = [],
   ?int $uid = NULL,
   bool $published = TRUE,
-): Node {
-  return Node::create(['type' => $type, 'title' => $title] + $fields);
+): array {
+  return ['type' => $type, 'title' => $title, 'uid' => $uid, 'status' => $published] + $fields;
 }
 
 // 2. The body is longer than the parameter list.
 function render_teaser(
-  Node $node,
+  object $node,
   string $view_mode = 'teaser',
 ): array {
   $build = ['#theme' => 'node', '#node' => $node];
@@ -463,7 +467,7 @@ function render_teaser(
 }
 
 // 3. Conditions over several lines: if / elseif (Drupal style, else on its own line) ...
-function access($node, $account) {
+function access($node, $account): string {
   if (
     $node->isPublished()
     && $node->access('view', $account)
@@ -474,9 +478,9 @@ function access($node, $account) {
     $account->hasPermission('bypass node access')
     || $node->getOwnerId() === $account->id()
   ) {
-    log_access($node, $account);
+    error_log('Access without check: ' . $account->id());
     $result = 'allowed';
-    notify($account);
+    print $result;
     return $result;
   }
   else {
@@ -485,18 +489,18 @@ function access($node, $account) {
 }
 
 // ... and loops; also "} elseif (" on one line.
-function process(array $items, int $limit) {
+function process(array $items, int $limit): void {
   foreach (
     array_slice($items, 0, $limit, TRUE) as $key => $item
   ) {
-    $item->save();
+    $item->save($key);
   }
   for (
     $i = 0;
     $i < $limit;
     $i++
   ) {
-    tick($i);
+    print $i;
   }
   while (
     ($item = array_shift($items)) !== NULL
@@ -505,30 +509,30 @@ function process(array $items, int $limit) {
     $item->delete();
   }
   if ($limit > 10) {
-    warn($limit);
+    print 'Many left: ' . $limit;
   } elseif (
     $limit < 0
     || empty($items)
   ) {
-    reset_all();
+    print 'Nothing left';
   }
 }
 
 // 4. Methods: an attribute above, and a constructor whose body "{}" is on the parameters' last line (one arc).
-final class TeaserBuilder {
+final readonly class TeaserBuilder {
 
   public function __construct(
-    private EntityTypeManager $entityTypeManager,
-    private Renderer $renderer,
+    private ArrayAccess $storage,
+    private string $prefix,
   ) {}
 
-  #[Pure]
+  #[ReturnTypeWillChange]
   public function build(
     array $ids,
     string $view_mode,
   ): array {
-    $nodes = $this->entityTypeManager->load($ids);
-    return array_map(fn($node) => render_teaser($node, $view_mode), $nodes);
+    $nodes = array_map(fn($id) => $this->storage[$id], $ids);
+    return array_map(fn($node) => render_teaser($node, $view_mode) + ['#prefix' => $this->prefix], $nodes);
   }
 
 }
@@ -564,7 +568,7 @@ function loop_kinds(array $items, int $n): void {
   do {
     $n--;
     if ($n < -10) {
-      throw new \\RuntimeException('Counted too far.');
+      throw new RuntimeException('Counted too far.');
     }
   } while ($n > 0);
 }
@@ -579,7 +583,7 @@ function nested_loops(array $matrix): array {
       for ($k = 0; $k < $cell; $k++) {
         while ($cell > 10) {
           if ($cell > 1000) {
-            throw new \\InvalidArgumentException('Cell too large.');
+            throw new InvalidArgumentException('Cell too large.');
           }
           $cell = intdiv($cell, 2);
         }
@@ -641,7 +645,7 @@ function loops_with_try(array $queue): void {
     try {
       foreach ($job->steps as $step) {
         if (!$step) {
-          throw new \\LogicException('Empty step.');
+          throw new LogicException('Empty step.');
         }
         $step->run();
       }
@@ -649,7 +653,7 @@ function loops_with_try(array $queue): void {
         return;
       }
     }
-    catch (\\Exception $e) {
+    catch (Exception) {
       $queue[] = $job;
       continue;
     }
@@ -685,7 +689,7 @@ function loops_in_closures(array $groups): array {
 // a return inside an if, match arms with values on several lines, heads over several lines.
 // Move the caret through the cases: fall-through (no break) puts cases into one group.
 
-function render_status($status, $user) {
+function render_status($status, $user): ?array {
   switch ($status) {
     case 'draft':
       $label = 'Draft';
@@ -693,10 +697,10 @@ function render_status($status, $user) {
 
     case 'review':
       // A long case that falls through into the next one.
-      notify_editor($user);
-      log_review($status, $user);
-      $reviewed = TRUE;
-      // falls through
+      $user->notify('editor');
+      error_log('Review: ' . $status);
+      $user->setReviewed(TRUE);
+      // no break
     case 'pending':
       $label = 'Waiting';
       break;
@@ -705,8 +709,8 @@ function render_status($status, $user) {
       if (!$user) {
         return NULL;
       }
-      notify($user);
-      // falls through
+      $user->notify('subscribers');
+      // no break
     case 'archived':
       if ($user->isAdmin()) {
         $label = 'Visible';
@@ -736,22 +740,22 @@ function render_status($status, $user) {
   };
 
   // A head over several lines, ")" and "{" on one line
-  switch (compute_status(
-    $user,
-    $status,
+  switch (max(
+    $user->level,
+    $user->minLevel,
   )) {
     case 1:
-      $x = 'one';
+      print 'one';
       break;
 
     case 2:
-      $x = 'two';
+      print 'two';
       break;
   }
 
   // A head over several lines, ")" and "{" on separate lines
   $size = match (strlen(
-    $label
+    $user->name
   ))
   {
     0 => 'empty',
@@ -759,7 +763,7 @@ function render_status($status, $user) {
     default => 'long',
   };
 
-  return [$label, $color, $x, $size];
+  return [$label, $color, $size];
 }
 `,
 
@@ -770,7 +774,7 @@ function render_status($status, $user) {
 
 // A stray "}" (its opening line was deleted): the arc comes down from the first code line
 // (here: the first line after "<?php"), or from the line after the previous stray "}".
-$items = load_items();
+$items = json_decode(file_get_contents('items.json'));
 foreach ($items as $item) {
   $item->prepare();
 }
@@ -779,17 +783,17 @@ foreach ($items as $item) {
 
 // The "}" of the else is missing: the parser lets the else take the function's "}", so the function is
 // the block without its end. Its arc runs open to the end of the last code in the file.
-function save($item) {
+function save($item): void {
   if ($item->isNew()) {
     $item->create();
   }
   else {
     $item->update();
 
-  log_save($item);
+  print 'Saved ' . $item->id();
 }
 
-function after() {
+function after(): int {
   // Everything after it is inside the unclosed function too.
   return 1;
 }
@@ -999,9 +1003,10 @@ export async function loadOrders(api, user, options = {}) {
   switch (options.format) {
     case 'csv':
     case 'tsv':
-      return toTable(orders, options.format);
+      return api.toTable(orders, options.format);
     case 'json':
       console.log('json');
+      // falls through
     default:
       return orders;
   }
@@ -1013,6 +1018,7 @@ class Cart {
     return new Cart([]);
   }
 
+  /** @param {{price: number}[]} items */
   constructor(items) {
     this.items = items;
   }
@@ -1030,7 +1036,7 @@ class Cart {
 class Checkout {
   submit = async (cart) => {
     if (cart.total > 0) {
-      await send(cart);
+      await fetch('/checkout', { method: 'POST', body: JSON.stringify(cart) });
     }
   };
 }
@@ -1040,6 +1046,9 @@ const handlers = {
     event.preventDefault();
   },
 };
+
+// Uses everything above, so that the IDE doesn't mark it as unused.
+console.log(loadOrders, new Checkout().submit, handlers.onClick);
 `,
 
   'JavaScript: nested classes': `// Classes inside classes: a class as a static field, a class declared inside a method, and a class
@@ -1080,13 +1089,23 @@ function withLogging(Base) {
     }
   };
 }
+
+// Uses everything above, so that the IDE doesn't mark it as unused.
+const LoggingShop = withLogging(Shop);
+const shop = new LoggingShop();
+shop.log(new Shop.Item('Pen', 2).label());
+shop.createCart().add(new Shop.Item('Ink', 5));
 `,
 
   'JavaScript: TypeScript': `// TypeScript: decorators are not part of the arc; the arc starts at the first modifier.
 
+declare function Component(options: { selector: string }): ClassDecorator;
+declare function Input(): PropertyDecorator;
+declare function HostListener(event: string): MethodDecorator;
+
 interface Order {
   id: number;
-  items: Item[];
+  items: { price: number }[];
 }
 
 enum Status {
@@ -1098,17 +1117,20 @@ enum Status {
 export class OrderList {
   @Input() orders: Order[] = [];
 
+  constructor(private service: { load(): Promise<Order[]> }) {}
+
   @HostListener('click')
   protected async reload(): Promise<void> {
     if (this.orders.length) {
       this.orders = await this.service.load();
+      console.log(this.orders.map(order => this.statusOf(order)));
     }
     else {
       this.orders = [];
     }
   }
 
-  private statusOf(order: Order): Status {
+  protected statusOf(order: Order): Status {
     if (order.items.length) {
       return Status.Paid;
     }
@@ -1215,13 +1237,14 @@ function* walk(tree) {
   }
 }
 
+/** @param {{steps: {run: function(): Promise}[], last: boolean, release: function()}[]} queue */
 async function runQueue(queue) {
   while (queue.length) {
     const job = queue.shift();
     try {
       for (const step of job.steps) {
         if (!step) {
-          throw new Error('Empty step.');
+          break;
         }
         await step.run();
       }
@@ -1230,10 +1253,12 @@ async function runQueue(queue) {
       }
     } catch (e) {
       queue.push(job);
+      console.error(e);
       continue;
     } finally {
       job.release();
     }
+    console.log('done', job);
   }
 }
 
@@ -1260,6 +1285,11 @@ function loopsInCallbacks(groups) {
     return sum;
   });
 }
+
+// Uses everything above, so that the IDE doesn't mark it as unused.
+loopKinds(['a', null], 3);
+console.log(nestedLoops([[1, 2], [0]]), loopsAndConditions([], true), [...walk({ children: [] })]);
+runQueue([]).then(() => console.log(loopsInCallbacks([[1, 2]])));
 `,
 
   'JavaScript: nested closures': `// Closures inside closures: callbacks, functions returning functions, a module wrapped in a function,
@@ -1319,6 +1349,11 @@ const counter = (function () {
   return { up: step(1), down: step(-1) };
 })();
 
+/**
+ * @param {HTMLInputElement} input
+ * @param {{find: function(string): Promise<{type: string, rank: number}[]>}} api
+ * @param {function(Array): void} render
+ */
 export function bindSearch(input, api, render) {
   const search = debounce(query => {
     if (!query) {
@@ -1362,6 +1397,7 @@ export class Poller {
   }
 
   start(onData) {
+    clearTimeout(this.timer);
     const tick = async () => {
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
@@ -1377,40 +1413,48 @@ export class Poller {
       }
       this.timer = setTimeout(tick, this.interval);
     };
-    tick();
+    void tick();
   }
 }
+
+// Uses everything above, so that the IDE doesn't mark it as unused.
+const store = createStore((state, action) => state + action, 0);
+store.subscribe(console.log);
+store.dispatch(1);
+console.log(store.getState(), counter.up(), counter.down());
+bindSearch(document.querySelector('input'), { find: query => fetch('/search?q=' + query).then(r => r.json()) }, console.log);
+new Poller(() => fetch('/status'), 5000).start(console.log);
 `,
   'Ternaries': `<?php
 
 // Ternaries get no arcs. With the caret in one branch, the other branch is greyed out; the branch with the caret keeps
 // its style. Nothing changes with the caret in the condition or outside the ternary.
 
-function label(?Node $node, array $items): string {
-  $title = $node ? $node->label() : t('Untitled');
+function label(?object $node, array $items): string {
+  $title = $node ? $node->label() : 'Untitled';
   $count = count($items) > 1
-    ? format_plural(count($items), '1 item', '@count items')
-    : t('Single item');
+    ? sprintf('%d items', count($items))
+    : 'Single item';
   $status = $node?->isPublished() ? 'published' : ($node ? 'unpublished' : 'missing');
-  $class = $node->isPromoted() ? ($node->isSticky() ? 'promoted sticky' : 'promoted') : 'regular';
+  $class = $node?->isPromoted() ? ($node->isSticky() ? 'promoted sticky' : 'promoted') : 'regular';
   // Not ternaries: the short ternary, null coalescing, nullable types.
   $name = $node?->getOwner()?->getDisplayName() ?: 'Anonymous';
-  $fallback = $title ?? 'none';
-  return sprintf('%s (%s, %s, %s)', $title, $count, $status, $class);
+  $fallback = $items['fallback'] ?? 'none';
+  return sprintf('%s (%s, %s, %s) by %s or %s', $title, $count, $status, $class, $name, $fallback);
 }
 
-function pick(array $options, bool $flag) {
+function pick(array $options, bool $flag): array {
   return array_map(fn($o) => $flag ? $o['on'] : $o['off'], $options);
 }
 `,
 
   'Twig: ternaries': `{# Ternaries get no arcs. With the caret in one branch, the other branch is greyed out. #}
 <div class="{{ node.isPromoted ? 'promoted' : 'regular' }}">
-  {{ label is empty ? 'Untitled'|t : label }}
+  {{ label is empty ? 'Untitled'|upper : label }}
   {% set classes = [
     'node',
     node.isSticky ? 'node--sticky' : 'node--normal',
-    view_mode ? 'node--view-mode-' ~ view_mode|clean_class : 'node--default',
+    view_mode ? 'node--view-mode-' ~ view_mode|lower : 'node--default',
   ] %}
   {# Not ternaries: the short ternary and null coalescing. #}
   {{ title ?: 'none' }} {{ author ?? 'Anonymous' }}
@@ -1431,12 +1475,15 @@ function describe(user, items) {
     : 'large';
   const onClick = user?.admin
     ? () => {
-      openAdmin(user);
+      window.open('/admin/' + user.id);
     }
     : () => alert('No access');
   const total = items.reduce((sum, item) => sum + (item.free ? 0 : item.price), 0);
   return { name, size, onClick, total };
 }
+
+// Uses everything above, so that the IDE doesn't mark it as unused.
+console.log(describe(null, []));
 `,
 };
 // Samples whose name starts with "Twig" are parsed as Twig templates, "JavaScript" as JavaScript / TypeScript, the

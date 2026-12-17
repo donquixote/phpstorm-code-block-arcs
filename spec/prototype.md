@@ -43,6 +43,7 @@ them:
 
 `prototype/export-examples.js` writes the samples to files in `examples/`, which is not tracked by git, so they can be
 opened in the IDE. Its comment explains how it treats files that were edited by hand. When to run it is in `AGENTS.md`.
+The code of the samples must not cause inspection problems in the IDE, see `examples.md`.
 
 ## Horizontal scrolling
 
