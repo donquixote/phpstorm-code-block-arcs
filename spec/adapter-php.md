@@ -1,45 +1,104 @@
-# PHP adapter (`php/PhpBlocks.java`)
+# PHP adapter
 
-Kinds: `If` CONDITIONAL, loops LOOP, `Function` and `PhpClass` SCOPE, try/switch/match OTHER. Conditions:
-`getCondition()` with `ParenthesizedExpression` and `!` (`UnaryExpression` with `opNOT`) unwrapped; key = leaf tokens
-joined by spaces (so whitespace differences don't matter); variables = names of `Variable`s in it. A CONDITIONAL with
-a missing condition (broken code) becomes OTHER. Assignments: `Variable.isWriteAccess()`, `AssignmentExpression` /
-`MultiassignmentExpression` targets, `++`/`--`, `unset()`, each recorded as its base variable (`$a->b = ` → `a`).
-Highlights: `}` closing the previous branch, the keywords (`else` + `if` for `else if`), `{` or `:`, the last `}` or
-`endif`; switch: `switch`, `{`, every `case`/`default`, `}` (the groups' terminators are exits); match: `match`, `{`,
-every `=>`, `}`. The outer block of a switch / match has the matching rules (`matching-keywords.md`), the inner one
-none.
+The PHP adapter finds the blocks in PHP files, including templates in the alternative syntax such as
+`<?php if ($a): ?> ... <?php endif; ?>`. It is `PhpBlocks`, registered through `PhpArcsLanguage`. This file describes
+which constructs get an arc, what the adapter reports for them, and how to work with the PHP syntax tree (PSI, the
+IDE's tree of the elements in a file).
 
-Blocks: `If` (+ `ElseIf`, `Else`; `else if` = an `Else` whose statement is an `If` without braces/colon, flattened
-into one chain; the nested `If` gives no block of its own), `For`/`ForeachStatement`/`While`, `DoWhile`, `Try` (+
-`Catch`, `Finally`; all `fallsThrough` = true; `alternatives` = the catches; `alsoActive` = the try for every catch
-and the finally; `alwaysRuns` = the try and the finally), `PhpSwitch` and `PhpMatchExpression`: two blocks each (user
-design): an outer one-branch block from the header (`switch (...) {` / `match (...) {`) to `}`, and an inner exclusive
-block (`fallsThrough` null) with one branch per **case group** / **arm**. A case group starts at its first `case` and
-ends at the break / continue / return / throw / exit that is the case's last *direct* statement (not inside an if); a
-case that may fall through belongs to the next group (so fall-through needs no special state handling). Group tags:
-first `case` through its colon; later groups from the previous group's terminating statement through the colon of
-their first case; end tag = the last group's terminating statement (or last statement). A match arm starts at its
-first condition and ends at the comma after it, or a virtual (empty) comma at its end; arm tags: previous arm's comma
-through `=>`. So the last arm's arc typically ends one line before the closing `}`. One-line arms are branches on a
-single line: the engine draws a small half circle for them (like a single-line block). `PhpDefaultMatchArm` is a
-`PhpMatchArm`; arms are collected from `getMatchArms()` + `getDefaultMatchArm()`, deduplicated, sorted. `PhpClass`
-(class / interface / trait / enum, not anonymous): only when the file has more than one, or the class is in a braced
-`namespace Foo { }` (user rule; one class per file is the norm and its arc would add nothing). Tags keyword through
-`{`, `}`. Namespaces themselves get no arc. `Function` (functions, methods, closures; abstract methods have no body →
-none). Skipped: a single class outside a braced namespace, anonymous classes, namespaces, declare, unbraced bodies
-(`if ($a) foo();`), single-line blocks (anchors of first and last tag on one line). Incomplete code: see
-missing-tags.md.
+The concepts used here, such as tags, branches and kinds of block, are explained in `branches-and-states.md`.
 
-Tags: braced syntax: from the `}` closing the previous branch (or the keyword) through the `{`; end tag = last `}`.
-Alternative syntax: keyword through `:`, end tag `endif` through `;`. A `<?php` before / `?>` after on the same
-line is included. Any RuntimeException for one construct is swallowed (no arc for it, not none for the file).
+## Which constructs get an arc
 
-PHP PSI facts (verified by `PhpBlocksTest`, PS 2026.1.4): braces are the first/last children of a `GroupStatement`
-body (`ControlStatement.getStatement()`, `Else.getStatement()`; for functions a `GroupStatement` child); the
-alternative syntax `:` is a direct child of `If`/`ElseIf`/`Else`/loop; `endif`/`endforeach`/... is a direct child of
-the construct (`PhpTokenTypes.ALT_SYNTAX_END_KEYWORDS`); a switch's `{`/`}` are direct children of `PhpSwitch`; a
-case's `:` is a direct child of `PhpCase`. `PhpThrow` is deprecated (throw is an expression, `PhpThrowExpression`).
-Sources of the PHP OpenAPI are in the IDE download: `plugins/php/lib/php-openapi-src.jar` (in the Gradle cache under
-`~/.gradle/caches/<gradle>/transforms/*/transformed/extracted/`). For an unknown shape, run
-`./gradlew test -Dcodeblockarcs.dumpPsi=true` with a sample in `PhpBlocksTest` to print the PSI tree.
+| Construct | Kind | Notes |
+|---|---|---|
+| `if`, `elseif`, `else`, `else if` | conditional | One block for the whole chain. `else if` in two words continues the chain. |
+| `for`, `foreach`, `while`, `do ... while` | loop | |
+| `try`, `catch`, `finally` | other | See "try, catch and finally" in `branches-and-states.md`. |
+| `switch`, `match` | other | Two blocks each, see below. |
+| Functions, methods, closures | scope | Abstract methods have no body and no arc. |
+| Classes, interfaces, traits, enums | scope | Only if the file has more than one, or if the class is in a `namespace Foo { }` with braces. |
+
+The **kind** decides how the block takes part in condition inference: a loop or a function (scope) limits it, and
+only conditional blocks are decided by it.
+
+These constructs get no arc:
+
+- A block on a single line, such as `if ($a) { return; }`. The IDE's brace matching is enough there.
+- A branch without braces or a colon, such as `if ($a) foo();`.
+- A single class outside a namespace with braces. One class per file is the norm, and an arc around the whole file
+  adds nothing (user decision).
+- Anonymous classes, namespaces and `declare`.
+
+If the adapter fails on an unexpected shape of the syntax tree, that construct gets no arc, but the rest of the file
+does.
+
+## Tags
+
+A tag reaches from the keyword, or from the `}` that closes the previous branch, up to the `{` or `:` that opens the
+body. The end tag is the last `}`, or the end keyword such as `endif;`. In a template, a `<?php` before and a `?>` after
+a tag on the same line belong to it.
+
+A function or class starts at its first modifier, such as `public` or `final`. See "Functions and classes" in
+`branches-and-states.md`. Attributes above it depend on a setting, see "Attributes" in `curve-shapes.md`.
+
+## switch and match
+
+A `switch` or `match` gives two blocks (user design). The **outer block** has a single branch, from the keyword to the
+`}`. The **inner block** has one branch per case group or arm. See `switch-match.md` for how they are drawn.
+
+A **case group** starts at its first `case` and ends at the statement that leaves it: `break`, `continue`, `return`,
+`throw` or `exit`. This statement must be the last direct statement of the case. A `return` inside an `if` does not
+end the group, because the code can still fall through. A case that falls through belongs to the group of the next
+case.
+
+A **match arm** starts at its first value and ends at the comma after it. The last arm may have no comma. Its arc then
+ends at the end of the arm, usually one line above the `}`.
+
+## Conditions and assignments
+
+For condition inference, the adapter reports the condition of each `if` and `elseif`. Outer parentheses and a `!` that
+negates the whole condition are removed. The rest is compared token by token, so differences in whitespace don't
+matter.
+
+The adapter also reports the writes to variables, for example plain assignments, `[$a, $b] = ...`, `$a++` and
+`unset($a)`. For `$a->b = ...` or `$a[] = ...`, the variable `$a` counts as assigned. The limits of this are listed under
+"Limits" in `branches-and-states.md`.
+
+## Matching keywords
+
+The keywords, braces, colons and end keywords of a block are its matching keywords, but not its conditions. For
+`else if`, both words count. The rules for `switch`, `match`, functions and loops are in `matching-keywords.md`. In a
+`switch` or `match`, only the outer block has rules.
+
+## Incomplete code
+
+An unclosed block and a stray `}` or `endif;` are described in `missing-tags.md`.
+
+## Working with the PHP syntax tree
+
+The tests in `PhpBlocksTest` confirm these facts about the PSI of PhpStorm 2026.1.4:
+
+- The braces of a body are the first and last children of a `GroupStatement`. For control structures, this is
+  `ControlStatement.getStatement()` or `Else.getStatement()`. For functions, the `GroupStatement` is a child.
+- In the alternative syntax, the `:` is a direct child of `If`, `ElseIf`, `Else` or the loop. The end keyword, such as
+  `endif`, is a direct child of the construct. The end keywords are in `PhpTokenTypes.ALT_SYNTAX_END_KEYWORDS`.
+- The braces of a `switch` are direct children of `PhpSwitch`. The `:` of a case is a direct child of `PhpCase`.
+- `else if` in two words is an `Else` whose statement is an `If` without braces or colon.
+- A default arm of a `match` is a `PhpDefaultMatchArm`, which is also a `PhpMatchArm`. The adapter collects the arms
+  from `getMatchArms()` and `getDefaultMatchArm()`.
+- `throw` is an expression, `PhpThrowExpression`. The class `PhpThrow` is deprecated.
+
+The sources of the PHP API are in the IDE download, in `plugins/php/lib/php-openapi-src.jar`. In the Gradle cache, they
+are under `~/.gradle/caches/<gradle>/transforms/*/transformed/extracted/`.
+
+To see the tree of an unknown construct, add a sample to `PhpBlocksTest` and run
+`./gradlew test -Dcodeblockarcs.dumpPsi=true`. The test then prints the PSI tree of each sample.
+
+## Where to find it in the code
+
+`PhpBlocks.collect()` walks the syntax tree. Its class Javadoc summarizes the rules of this file. The methods for each
+construct are `ifBlock()`, `tryBlock()`, `switchBlocks()`, `matchBlocks()`, `declarationBlock()` and `classBlock()`.
+`strayBlock()` handles stray end tags.
+
+`PhpBlocksTest` checks the tags, matching keywords, conditions and assignments that the adapter reports for code
+samples.
