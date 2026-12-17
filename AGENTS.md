@@ -59,6 +59,20 @@ Other files: `spec/prototype.md` (`prototype/index.html`, the browser mockup for
 samples, headless screenshots, settings without their own topic file), `spec/future-work.md` (ideas not started),
 `spec/history.md` (project timeline).
 
+## After every commit or tag (user rule)
+
+- Whenever you commit or create a tag, also run `./gradlew buildPlugin`, so that `build/distributions/` has the zip of
+  the new state. If another process holds Gradle's lock on `.gradle/`, add
+  `--offline --project-cache-dir <a temporary directory>`.
+- Whenever you commit, also re-export the files in `examples/`: run `node prototype/export-examples.js`. The directory
+  is not tracked by git. It holds the prototype's samples as files to open in the IDE, plus a few files of the user's
+  own, such as `php/showcase.php`, which the script does not touch.
+- The script overwrites an example only if it is missing or equals a version of its sample from the prototype, now or
+  in an earlier commit. A file that matches no version was edited by hand: the script keeps it and lists it. Then ask
+  the user, for each such file, whether to copy the edit into the prototype's sample or to overwrite the file
+  (`--overwrite <file>`).
+- A new sample in the prototype needs an entry in `FILES` in the script. The script stops with a message otherwise.
+
 ## Open questions (next session)
 
 None at the moment.

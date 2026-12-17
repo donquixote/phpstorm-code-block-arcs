@@ -41,6 +41,9 @@ them:
 - "Ternaries", "Twig: ternaries" and "JavaScript: ternaries": the greying of ternary branches, see
   `branches-and-states.prototype.md`.
 
+`prototype/export-examples.js` writes the samples to files in `examples/`, which is not tracked by git, so they can be
+opened in the IDE. Its comment explains how it treats files that were edited by hand. When to run it is in `AGENTS.md`.
+
 ## Horizontal scrolling
 
 The canvas shows only the visible part. It is sticky inside `#inner`, which is as wide as the content, so the browser
