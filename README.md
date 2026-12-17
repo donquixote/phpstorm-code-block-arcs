@@ -22,7 +22,9 @@ For backgrounds on Twig's `{% %}`, `{{ }}` and `{# #}` tags, see
   arcs use the indentation and the gutter, and nest. Single-line blocks get no arc.
 - **Branch highlighting:** put the caret in a branch and it turns green; the branches that cannot run together with
   it turn red and their content is greyed out. Switch cases that fall through (no `break`/`return`/...) into or from
-  the caret's case are not excluded; neither are the parts of try/catch/finally.
+  the caret's case are not excluded. With the caret in a `catch`, the other catches are excluded. Blocks without a
+  condition (functions, loops, `try` / `finally`) are green only while the caret is inside them, so the green arcs
+  show where the code around the caret ends.
   Comment lines directly above a block or branch (no blank line in between) count as part of it: the caret in a
   function's doc comment makes the function active, a comment above `} else {` belongs to the `else` branch.
 - **Same condition elsewhere:** other `if` blocks with the same condition are decided too. Branches that cannot run
