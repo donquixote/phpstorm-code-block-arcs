@@ -12,8 +12,8 @@ intentional: they let the reader tell the constructs apart at a glance. The colo
 | `catch` | Round dots, like an `if`. |
 | `try`, `finally` | Thin, faint solid line, see "Non-conditional blocks and parts". |
 | Loops | Double line by default, see "Loops as a double line". |
-| Functions, methods, closures | Thin solid line, optionally with glow and teeth. |
-| Classes | The same line as functions, but fainter, optionally with teeth. |
+| Functions, methods, closures | Thin solid line. Optionally a glow and teeth, both on the outside (left). |
+| Classes | Thin, very faint solid line. Optionally teeth that point inward, towards the methods. |
 | `switch`, `match` as a whole | Thin, faint solid line. |
 | Cases and arms | Solid line that grows thicker towards the case, see `switch-match.md`. |
 | Cases and arms, drawn with one arc per case group | Round dots. |
