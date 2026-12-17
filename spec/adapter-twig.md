@@ -1,20 +1,39 @@
-# Twig adapter (`twig/TwigBlocks.java`)
+# Twig adapter
 
-Tests: `TwigBlocksTest` (detection), `CodeBlockArcsHighlighterTwigTest` (engine with Twig samples). Only the Twig PSI
-(`getViewProvider().getPsi(TwigLanguage.INSTANCE)`) is used. PSI shape: `IF_STATEMENT`: `IF_TAG`, content,
-`ELSEIF_STATEMENT` (`ELSEIF_TAG`, content, and the *following* elseif / else statements nested inside it),
-`ELSE_STATEMENT`, `ENDIF_TAG`; `for ... else` the same; other statements: opening tag, content, structural end tag. A
-block = an element whose first child is a tag (composite starting with `STATEMENT_BLOCK_START`) and that ends with a
-structural end tag (`TwigTag.isStructural()`, name `end...`); no end tag (incomplete code: see missing-tags.md).
-**Tags the Twig plugin doesn't know by name** (`apply`, `cache`, `guard`, Drupal `trans`, project tags): the Twig
-parser pairs any `{% x %}` with a later `{% endx %}` into a generic `TWIG_STATEMENT` (debug name `TWIG_STATEMENT_TAG`)
-with the in-between tags as children (generic `TAG` type, or `ELSE_TAG`); `genericBlock()` makes a block of it. Branch
-tags inside: `else` / `elseif` and the names in `MIDDLE_TAGS` (`plural`); other tags inside are content (can't tell a
-branch tag from a single tag without the tag's PHP token parser). An unpaired unknown tag is a single `TAG`. Tags =
-whole `{% %}` tags = highlights; anchors = tag starts; `fallsThrough` null (also `for ... else`: exclusive). Kinds:
-`IF_STATEMENT` CONDITIONAL (an if / elseif without condition → OTHER), `FOR_STATEMENT` LOOP, `MACRO_STATEMENT` SCOPE,
-rest OTHER (`block`, `embed`, `set ... endset`, `with`, ...). Conditions: text after the tag name up to `%}`,
-whitespace-normalized, outer parentheses removed, `not X` a negation only if X is a single operand; variables = all
-word tokens (incl. `and`, `is`: harmless). Assignments: `SET_TAG`, `{% set a, b = ... %}` gives both. Comments:
-`COMMENT_BLOCK`. Single-line blocks (first and last tag on one line) get no arc, like PHP (user decision). Settings id
-`twig`, file type `TwigFileType`.
+The Twig adapter finds the blocks in Twig templates (`TwigBlocks`, registered through `TwigArcsLanguage`). It uses only
+the Twig syntax tree and ignores the HTML, see "Twig" in `decisions.md`.
+
+## Which tags form blocks
+
+Every Twig tag with an end tag forms a block, such as `{% if %}`, `{% for %}`, `{% block %}` or
+`{% set %} ... {% endset %}`. A single tag such as `{% include %}` forms none. A block whose first and last tag are on
+the same line gets no arc, as in PHP (user decision).
+
+`if` is conditional, `for` is a loop, `macro` is a scope like a function, and all other blocks have the kind "other".
+
+Tags that the Twig plugin does not know by name, such as `apply`, `trans` in Drupal or a project's own tags, form
+blocks too. The Twig parser pairs any `{% x %}` with a later `{% endx %}`. Inside such a block, `else`, `elseif` and
+`plural` start a branch, and any other tag is content. Twig cannot tell whether an unknown tag starts a branch, so
+`plural` is listed by name, for Drupal's `{% trans %} ... {% plural n %} ... {% endtrans %}`.
+
+## Tags and conditions
+
+A tag is the whole `{% ... %}`, and the tags are also the matching keywords. Twig has no exit points.
+
+A leading `not` negates the whole condition only if it applies to a single operand. `not a and b` means
+`(not a) and b`, so the adapter keeps it as one opaque condition. The other details are in the class Javadoc of
+`TwigBlocks`.
+
+Incomplete code, such as an `{% if %}` without `{% endif %}`, is described in `missing-tags.md`.
+
+## Where to find it in the code
+
+The class Javadoc of `TwigBlocks` summarizes the rules and shows the shape of the syntax tree. `toBlock()` handles the
+known tags, `genericBlock()` the unknown ones, and `looseTags()` the incomplete code.
+
+To see the syntax tree of a template, add a sample to `TwigBlocksTest` and run
+`./gradlew test -Dcodeblockarcs.dumpPsi=true`.
+
+Tests: `TwigBlocksTest` checks what the adapter reports, and `CodeBlockArcsHighlighterTwigTest` runs the engine with
+Twig samples. The adapter was ported from Twig Arcs, which had no tests, so the tests were written from its documented
+behaviour.
