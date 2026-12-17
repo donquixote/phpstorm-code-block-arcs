@@ -36,7 +36,7 @@ and why goes into `<topic>.history.md` (create it if needed). No dates or "befor
 
 Follow `spec/spec-writing-style.md` when writing or changing these files. The topic files are being rewritten one by
 one; these already follow it: `switch-match`, `curve-shapes`, `branches-and-states`, `matching-keywords`,
-`exit-points`, `line-styles`.
+`exit-points`, `line-styles`, `class-background`.
 
 Topics:
 
