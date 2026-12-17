@@ -33,6 +33,9 @@ Read only the files that concern the task. A topic has up to three files:
 When changing behaviour, update `<topic>.md` in the same commit, so it describes only the new state; what it replaces
 and why goes into `<topic>.history.md` (create it if needed). No dates or "before: ..." in `<topic>.md`.
 
+Follow `spec/spec-writing-style.md` when writing or changing these files. Most of them do not follow it yet;
+`spec/switch-match.md` is the sample for the new style.
+
 Topics:
 
 - `decisions`: general decisions (one plugin for all languages, settings model, Java, no folding), the Twig split (Twig

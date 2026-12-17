@@ -1,59 +1,161 @@
 # Switch and match
 
-PHP switch and match, JavaScript / TypeScript switch: same rules, settings shared by all languages. The adapters report
-two blocks: an outer one-branch block from the header to `}` and an inner block (`caseGroups`) with one exclusive branch
-per **case group** (cases that fall through belong to one group) / **arm**.
+This file describes how the plugin draws a `switch` or `match`, and which parts of it are greyed out. It covers `switch`
+and `match` in PHP, and `switch` in JavaScript and TypeScript. The rules and settings are the same for all of them.
 
-## Two drawings
+The following example is used throughout this file:
 
-Setting "Switch and Match" (`CodeBlockArcsSettings.switchArcs`, user decision; one of the two may be removed later):
+```php
+switch ($status) {
+  case 'draft':
+  case 'review':
+    notify();
+    break;
+  case 'published':
+    publish();
+    break;
+}
+```
 
-- `cases` (default): **one arc per case / arm**, fanning out from the switch / match line ("the fan", below).
-- `groups`: one arc per case group / arm, inside the outer block's own arc. See "Parallel opening arcs" and "Joints"
-  (sub-option `caseJoints`) in `curve-shapes.md`.
+## Case groups and arms
 
-## The fan
+A **case group** is a run of cases that share code because they fall through into each other. It ends at the statement
+that leaves it, such as `break;` or `return`. The example has two case groups: `'draft'` with `'review'`, and
+`'published'`.
 
-One arc from the keyword's line to every case label line (two labels on one line share one) or to every arm's first
-value, and a thin outer arc to `}`. All overlap with the same nesting limit: every arc has its own shape, short ones
-are half circles, long ones share the top turn and the vertical line. No sub-settings (user decision).
+A `match` has no fall-through. Each of its **arms** (`value => result`) stands alone, although one arm can list several
+values.
 
-- **Neutral parts** (start, top turn, vertical line, outer arc; user decision): one PLAIN path, so overlaps don't add
-  up, in the outer block's state. They are not conditional, like try / finally.
-- **The turn into each case** is a solid line **growing thicker and stronger** (user decision; `Line.GROW`,
-  `paintGrowing`): per flattened segment, width `PLAIN_LINE` → `DOT` / `DOT_ACTIVE`, opacity `PLAIN_ALPHA(_ACTIVE)` → 1,
-  color from the switch's (`Curve.from`) to the case's. Where it still runs on a longer arc's vertical line
-  (`Curve.trunkX`), it only adds the missing opacity; otherwise the start looks stronger than the vertical line.
-- **States**: the group's state; in the caret's group with several label lines per label (`Detail.opens`, see "States of
-  the parts" in `curve-shapes.md`); match: the arm's.
-- **A head over several lines** (`switch (` … `)`) always has its own arc and a counter arc, not controlled by
-  `headArcs`. The head's arc has the same radius in both turns (user), so its joint with the counter arc may be
-  diagonal; the case arcs start where the counter arc ends. The per-group drawing has no head arc.
-- **A match arm with values on several lines**: the arm's arc ends at its first value, then an inverse S leads to the
-  last value's line, also with only two lines. It is drawn with the growing line's end width and full opacity, in the
-  arm's color (`Line.GROWN`).
+Only one case group or arm is chosen when the code runs. The plugin therefore treats them like the branches of an `if` /
+`else`: when the caret is in one of them, the others are excluded. Excluded branches have red arcs and greyed text.
 
-Rejected: rivers, nested arcs, one trunk with branch-offs, dots for the turn into the case, no outer arc.
+## The two drawings
 
-Engine: adapters mark the outer block with `ArcsBlock.withCases(SWITCH / MATCH)`. The inner block is then not drawn
-itself: `CodeBlockArcsHighlighter.fan`, called from `curves()` for the outer block, draws both and sets the inner
-block's per-group lefts / radii for the blocks inside (the arc to the next group's first case, or the outer arc).
-Ends: `openLines`, or the group's tag line; `outline` per end. Head: adapters report it as the outer block's `Head`;
-`buildModel` keeps it as `Block.fanHead` (`Block.heads` stays null); `headFits` / `headCenterY`, `fromCounter`. Arm:
-`armS`, record `ArmS`, `armFits`.
+The setting "Switch and Match" offers two drawings (user decision):
 
-Tests: `CodeBlockArcsFanTest` (`CodeBlockArcsHighlighterTest` pins `groups`); render: `CodeBlockArcsRenderTest`
-`testRenderSwitch` / `testRenderSwitchHeads` / `testRenderMatch` (one file per test method: the fixture reuses the
-editor, whose painters keep the first file's state). Sample file: the untracked `examples/php/switch-and-match.php`.
+- **One arc per case** is the default. Arcs fan out from the `switch` line to every case, so the code calls this drawing
+  the "fan".
+- **One arc per case group** draws a separate arc around each case group or arm, inside one arc around the whole
+  `switch`. See "Parallel opening arcs" and "Joints" in `curve-shapes.md`.
+
+One of the two drawings may be removed later. The greying rules at the end of this file apply to both.
+
+## One arc per case
+
+### Where the arcs go
+
+Every arc starts at the line of the `switch` or `match` keyword. In a `switch`, one arc goes to each line that has case
+labels. Two labels on the same line share an arc. In a `match`, one arc goes to the first value of each arm.
+
+One more arc, the **outer arc**, goes to the closing `}`. The example therefore has four arcs: three to the cases and
+the outer arc.
+
+All arcs have the same limit for how far left they may reach. A short arc is a half circle. Longer arcs reach the limit
+and continue as a vertical line, so they lie on top of each other there and look like one shared line.
+
+There are no settings for the details of this drawing (user decision).
+
+### Neutral and conditional parts
+
+Most of each arc is **neutral**, because it says nothing about which case runs. This includes the start, the upper turn,
+the vertical line and the whole outer arc (user decision). These parts are a thin, faint solid line in the color of the
+`switch` as a whole. `try` and `finally` use the same line style, see "Non-conditional blocks and parts" in
+`line-styles.md`.
+
+Draw all neutral parts as a single path. Otherwise the transparent lines would look darker where they overlap.
+
+Only the last turn, which leads into the case, is **conditional**. It is a solid line that grows thicker and stronger
+towards the case (user decision). It starts with the width, opacity and color of the neutral line. It ends with the
+width of the dots that other branches are drawn with, at full opacity and in the color of the case.
+
+At its start, the turn can still lie on the vertical line of a longer arc. There it must add only the missing opacity,
+because otherwise its start would look stronger than the line it comes from.
+
+### States of the cases
+
+The turn into a case has the state of its case group. In a `match`, it has the state of its arm. The state decides the
+color: green is active (contains the caret), red is excluded, and blue is undecided.
+
+There is one exception. If the case group that contains the caret has case labels on several lines, each of these lines
+has its own state:
+
+- With the caret on `case 'review':`, only `'review'` is green. `'draft'` is red, because the caret stands for a status
+  that matched `'review'`.
+- With the caret in `notify();`, both `'draft'` and `'review'` are blue, because either of them may have led there.
+
+In both situations `'published'` is red. The complete rule is in "States of the parts" in `curve-shapes.md`.
+
+### A head over several lines
+
+The **head** is the part from the keyword to the closing parenthesis. If it spans several lines, it has its own arc from
+the `switch` line to the line with the `)`. The arcs to the cases then start at the line with the `{`.
+
+A **counter arc** connects the two. This is a small arc that bulges to the right, while all others bulge to the left. It
+is also used when `)` and `{` are on the same line.
+
+The upper and lower turn of the head's arc have the same radius (user decision). As a result, the head's arc and the
+counter arc can meet at a slanted angle instead of horizontally. They still meet without a corner.
+
+The setting for parameter lists and conditions over several lines does not affect this arc: in this drawing, it is
+always there. The drawing with one arc per case group has no arc for the head.
+
+### Match arms with values on several lines
+
+An arm can list its values on several lines. Its arc from the `match` line ends at the first value. From there, a line
+in the shape of a mirrored S leads down to the line with the last value and the `=>`. This also applies if there are
+only two such lines.
+
+The S continues the growing line. It keeps the width and opacity that the line has at its end, and the color of the arm.
+
+### Blocks inside a case
+
+An `if` or a loop inside a case has arcs of its own. They must stay to the right of the arc that passes them on its way
+down. This is the arc to the first case of the next case group, or the outer arc if there is no next group.
 
 ## Greying of cases
 
-Setting `CodeBlockArcsSettings.caseGrey`, for both drawings:
+The setting "Greying out cases that are excluded" has two values and applies to both drawings.
 
-- `excluded` (default, user decision): a case label / match value is greyed when it is excluded itself, the code under
-  it unless it can be reached by falling through; `=>` only with the arm's result.
-- `never`: labels and values are never greyed, only the code between them.
+**Grey out the case and the code under it** is the default (user decision). Labels and code are decided separately:
 
-In both, an excluded group's `break;` / `return ...;` and an arm's comma are greyed with the content: adapters report
-where a group's content ends (`ArcsBlock.branchEnds`). `excludedText` / `caseText` (per label line of a group / arm; a
-match's values are labels). Test hook `describeGreyed`.
+- A case label is greyed if that case is excluded.
+- The code under a label is greyed only if it cannot be reached. With the caret on `case 'draft':`, the label `'review'`
+  is greyed, but `notify();` is not, because `'draft'` falls through into it.
+- In a `match`, each line with values is treated like a case label. The `=>` is greyed only together with the result of
+  the arm, so it stays readable as long as any value of the arm can match.
+
+**Grey out only the code** never greys case labels, match values or the `=>`. It greys the code of excluded case groups
+and the results of excluded arms.
+
+With both values, the statement that ends an excluded case group, such as `break;`, is greyed with the code. The same
+applies to the comma after an excluded arm.
+
+## Rejected ideas
+
+These ideas were tried in the prototype. The details are in `switch-match.history.md` and `switch-match.prototype.md`.
+
+- "Rivers": the arcs of a case group flow together into one line that runs next to the group's code.
+- Nested arcs that do not share a vertical line, with the arc to the last case outermost.
+- A single vertical line with a branch to each case, where every turn has the same small radius.
+- A dotted line for the turn into a case.
+- Leaving out the outer arc.
+
+## Where to find it in the code
+
+A language adapter reports two blocks (`ArcsBlock`) for a `switch` or `match`:
+
+- The **outer block** reaches from the keyword to the `}` and has a single branch. It is marked with
+  `withCases(SWITCH)` or `withCases(MATCH)`.
+- The **inner block** lies directly inside and has one branch per case group or arm. Its `caseGroups` flag is set.
+
+Start reading in `CodeBlockArcsHighlighter`:
+
+- `fan()` draws both blocks with one arc per case. Its Javadoc describes the geometry.
+- `details()` computes the separate states in the caret's case group.
+- `caseText()` applies the greying rules.
+
+The settings are `switchArcs`, `caseGrey` and `caseJoints` in `CodeBlockArcsSettings`. `caseJoints` only affects the
+drawing with one arc per case group.
+
+`CodeBlockArcsFanTest` covers the drawing with one arc per case and the greying, with more caret positions than the
+examples above. `CodeBlockArcsHighlighterTest` covers the drawing with one arc per case group.
