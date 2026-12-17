@@ -38,6 +38,8 @@ them:
 - "JavaScript: nested closures": callbacks in callbacks, functions that return functions, a module wrapped in a
   function, and promise chains, up to five levels deep;
 - "JavaScript: nested classes": a class as a static field, a class in a method, and a mixin.
+- "Ternaries", "Twig: ternaries" and "JavaScript: ternaries": the greying of ternary branches, see
+  `branches-and-states.prototype.md`.
 
 ## Horizontal scrolling
 
