@@ -79,5 +79,5 @@ Engine, painting, settings; where the code and tests are.
   assignments) and `src/test/java/io/github/donquixote/codeblockarcs/CodeBlockArcsHighlighterTwigTest.java` (engine
   with Twig samples; in the engine's package because `describe` is package-private).
 - `src/test/java/io/github/donquixote/codeblockarcs/`, per topic: `CodeBlockArcsShapesTest` and `CodeBlockArcsHeadsTest`
-  (`curve-shapes.md`), `CodeBlockArcsFanTest` (`switch-match.md`), `CodeBlockArcsExitsTest` (`matching-keywords.md`),
+  (`curve-shapes.md`), `CodeBlockArcsFanTest` (`switch-match.md`), `CodeBlockArcsExitsTest` (`exit-points.md`),
   `CodeBlockArcsRenderTest` (PNGs for a look, `line-styles.md`).

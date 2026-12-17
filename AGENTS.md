@@ -33,8 +33,9 @@ Read only the files that concern the task. A topic has up to three files:
 When changing behaviour, update `<topic>.md` in the same commit, so it describes only the new state; what it replaces
 and why goes into `<topic>.history.md` (create it if needed). No dates or "before: ..." in `<topic>.md`.
 
-Follow `spec/spec-writing-style.md` when writing or changing these files. Most of them do not follow it yet;
-`spec/switch-match.md` is the sample for the new style.
+Follow `spec/spec-writing-style.md` when writing or changing these files. The topic files are being rewritten one by
+one; these already follow it: `switch-match`, `curve-shapes`, `branches-and-states`, `matching-keywords`,
+`exit-points`.
 
 Topics:
 
@@ -42,9 +43,10 @@ Topics:
   Tag Backgrounds is a separate plugin), naming (never change the plugin id), icon.
 - `architecture`: engine, painting, caching, horizontal scrolling, settings UI rules, `ArcsBlock` fields; list of source
   and test files.
-- `branches-and-states`: curves (feature 1), states and greying incl. try / catch / finally (2), condition inference
-  (4), caret-sensitive areas (5).
-- `matching-keywords`: matching keywords and their triggers (3), exit points (6).
+- `branches-and-states`: blocks and their arcs, states and greying incl. try / catch / finally, condition inference,
+  caret areas.
+- `matching-keywords`: matching keywords and braces under the caret, and what triggers them.
+- `exit-points`: `return`, `break` etc. highlighted with the keyword or brace of a function, loop or switch.
 - `curve-shapes`: tangential joints, counter-arc joints (`}` / `else` on separate lines), parameter lists / conditions
   over several lines (heart), attributes, parallel opening arcs.
 - `line-styles`: function / method / class arcs, glow, teeth, non-conditional blocks, loops as a double line, radius
