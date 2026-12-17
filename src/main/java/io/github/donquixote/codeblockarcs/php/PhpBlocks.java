@@ -39,6 +39,7 @@ import com.jetbrains.php.lang.psi.elements.PhpSwitch;
 import com.jetbrains.php.lang.psi.elements.PhpYield;
 import com.jetbrains.php.lang.psi.elements.PhpThrowExpression;
 import com.jetbrains.php.lang.psi.elements.PhpUnset;
+import com.jetbrains.php.lang.psi.elements.TernaryExpression;
 import com.jetbrains.php.lang.psi.elements.Try;
 import com.jetbrains.php.lang.psi.elements.UnaryExpression;
 import com.jetbrains.php.lang.psi.elements.Variable;
@@ -49,6 +50,7 @@ import io.github.donquixote.codeblockarcs.ArcsBlock.Kind;
 import io.github.donquixote.codeblockarcs.ArcsCondition;
 import io.github.donquixote.codeblockarcs.ArcsHeads;
 import io.github.donquixote.codeblockarcs.ArcsStructure;
+import io.github.donquixote.codeblockarcs.ArcsTernary;
 import io.github.donquixote.codeblockarcs.CodeBlockArcsSettings;
 import com.intellij.openapi.util.text.StringUtil;
 import org.jetbrains.annotations.NotNull;
@@ -120,6 +122,7 @@ final class PhpBlocks {
         List<ArcsBlock> out = new ArrayList<>();
         List<ArcsAssignment> assignments = new ArrayList<>();
         List<TextRange> comments = new ArrayList<>();
+        List<ArcsTernary> ternaries = new ArrayList<>();
         String attributes = CodeBlockArcsSettings.getInstance().getAttributes();
         long classes = PsiTreeUtil.findChildrenOfType(root, PhpClass.class).stream().filter(c -> !c.isAnonymous()).count();
         root.accept(new PsiRecursiveElementWalkingVisitor() {
@@ -141,6 +144,10 @@ final class PhpBlocks {
                         blocks = List.of(stray);
                     }
                     collectAssignment(e, assignments);
+                    ArcsTernary ternary = ternary(e);
+                    if (ternary != null) {
+                        ternaries.add(ternary);
+                    }
                 } catch (RuntimeException ex) {
                     if (ex instanceof com.intellij.openapi.progress.ProcessCanceledException pce) {
                         throw pce;
@@ -155,7 +162,17 @@ final class PhpBlocks {
                 super.visitElement(e);
             }
         });
-        return new ArcsStructure(out, assignments, comments);
+        return new ArcsStructure(out, assignments, comments, ternaries);
+    }
+
+    /** A ternary {@code a ? b : c} with both branches (not the short {@code a ?: b}, not while typing), or null. */
+    private static @Nullable ArcsTernary ternary(PsiElement e) {
+        if (!(e instanceof TernaryExpression t) || t.isShort()) {
+            return null;
+        }
+        PsiElement yes = t.getTrueVariant();
+        PsiElement no = t.getFalseVariant();
+        return yes == null || no == null ? null : new ArcsTernary(yes.getTextRange(), no.getTextRange());
     }
 
     /**

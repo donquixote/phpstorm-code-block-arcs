@@ -102,7 +102,7 @@ The details are in `architecture.history.md`.
 
 Main code in `src/main/java/io/github/donquixote/codeblockarcs/`:
 
-- `ArcsLanguage`, `ArcsStructure`, `ArcsBlock`, `ArcsCondition`, `ArcsAssignment`: the interface between the adapters
+- `ArcsLanguage`, `ArcsStructure`, `ArcsBlock`, `ArcsCondition`, `ArcsAssignment`, `ArcsTernary`: the interface between the adapters
   and the engine. `ArcsHeads` helps the adapters find the parentheses of a head over several lines.
 - `CodeBlockArcsHighlighter`: the engine. `CodeBlockArcsEditorListener`: the listeners.
 - `CodeBlockArcsSettings` and `CodeBlockArcsConfigurable`: the settings and their page.
@@ -120,7 +120,8 @@ Tests in `src/test/java/io/github/donquixote/codeblockarcs/`:
   `CodeBlockArcsHighlighterTwigTest` and `CodeBlockArcsHighlighterJsTest` do the same with a few Twig and JavaScript
   samples. They are in the engine's package, because its test hooks are package-private.
 - Per topic: `CodeBlockArcsShapesTest` and `CodeBlockArcsHeadsTest` (`curve-shapes.md`), `CodeBlockArcsFanTest`
-  (`switch-match.md`), `CodeBlockArcsExitsTest` (`exit-points.md`).
+  (`switch-match.md`), `CodeBlockArcsExitsTest` (`exit-points.md`), `CodeBlockArcsTernaryTest`
+  (`branches-and-states.md`).
 - `CodeBlockArcsRenderTest` writes images of rendered samples when it runs with `-Dcodeblockarcs.render=<dir>`.
 
 The test hooks of the engine start with `describe`, such as `describe()` for the states and `describeCurves()` for the

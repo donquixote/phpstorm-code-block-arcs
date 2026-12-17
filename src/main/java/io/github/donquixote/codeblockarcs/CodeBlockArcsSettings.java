@@ -88,6 +88,12 @@ public final class CodeBlockArcsSettings implements PersistentStateComponent<Cod
          * of switch / match).
          */
         public String loopLines = LOOPS_DOUBLE;
+
+        /**
+         * With the caret in one branch of a ternary {@code a ? b : c}, grey out the other branch (default on, user
+         * decision). Ternaries get no arcs.
+         */
+        public boolean ternaries = true;
     }
 
     public static final String LOOPS_DOUBLE = "double";
@@ -166,6 +172,14 @@ public final class CodeBlockArcsSettings implements PersistentStateComponent<Cod
 
     public void setHeadArcs(boolean value) {
         data.headArcs = value;
+    }
+
+    public boolean isTernaries() {
+        return data.ternaries;
+    }
+
+    public void setTernaries(boolean value) {
+        data.ternaries = value;
     }
 
     public @NotNull String getLoopLines() {

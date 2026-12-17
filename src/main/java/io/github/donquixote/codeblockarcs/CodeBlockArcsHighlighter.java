@@ -289,9 +289,10 @@ final class CodeBlockArcsHighlighter {
 
     /**
      * {@code blocks} in pre-order: a parent always comes before its children. {@code assignments} sorted by offset.
+     * {@code ternaries} as the adapter reports them (no arcs, only greying, see {@link #ternaryText}).
      */
     private record Model(long stamp, ArcsLanguage language, List<Block> blocks, int maxDepth,
-                         List<ArcsAssignment> assignments) {
+                         List<ArcsAssignment> assignments, List<ArcsTernary> ternaries) {
     }
 
     /**
@@ -331,7 +332,9 @@ final class CodeBlockArcsHighlighter {
      * {@code states}: branch states of every block that is not entirely DEFAULT. {@code matched}: what the matching
      * rule under the caret highlights (see {@link #matchedAt}).
      */
-    private record Result(Model model, Map<Block, Branch[]> states, List<TextRange> matched, Map<Block, Detail> details) {
+    /** {@code ternaries}: the ternary branches that the caret greys out, see {@link #ternaryText}. */
+    private record Result(Model model, Map<Block, Branch[]> states, List<TextRange> matched, Map<Block, Detail> details,
+                          List<TextRange> ternaries) {
     }
 
     /** A matching rule of a {@link Block}: the caret on a trigger highlights {@code shows} (see {@link ArcsBlock.Match}). */
@@ -481,7 +484,8 @@ final class CodeBlockArcsHighlighter {
         }
         int offset = Math.min(caretOffset, document.getTextLength());
         Map<Block, Branch[]> states = branchStates(model, offset);
-        return new Result(model, states, matchedAt(model, offset), details(model, document, offset));
+        return new Result(model, states, matchedAt(model, offset), details(model, document, offset),
+                ternaryText(model, offset));
     }
 
     /**
@@ -543,12 +547,7 @@ final class CodeBlockArcsHighlighter {
      */
     private static Set<Block> aroundFunction(Model model, int offset) {
         List<Block> blocks = model.blocks();
-        Block home = null;
-        for (Block b : blocks) {
-            if (b.kind() == ArcsBlock.Kind.SCOPE && b.holds(offset)) {
-                home = b; // pre-order: the last one is the innermost
-            }
-        }
+        Block home = innermostScope(model, offset);
         Set<Block> out = Collections.newSetFromMap(new IdentityHashMap<>());
         for (int p = home == null ? -1 : home.parent(); p >= 0; p = blocks.get(p).parent()) {
             out.add(blocks.get(p));
@@ -557,6 +556,46 @@ final class CodeBlockArcsHighlighter {
         // around it)
         if (home != null && !home.classLike() && home.parent() >= 0 && blocks.get(home.parent()).classLike()) {
             out.remove(blocks.get(home.parent()));
+        }
+        return out;
+    }
+
+    /** The innermost function / method / closure / class (SCOPE block) that holds the caret, or null. */
+    private static @Nullable Block innermostScope(Model model, int offset) {
+        Block home = null;
+        for (Block b : model.blocks()) {
+            if (b.kind() == ArcsBlock.Kind.SCOPE && b.holds(offset)) {
+                home = b; // pre-order: the last one is the innermost
+            }
+        }
+        return home;
+    }
+
+    /**
+     * The ternary branches to grey out (setting {@link CodeBlockArcsSettings#isTernaries}, default on): with the caret
+     * in one branch of {@code a ? b : c} (from its first to its last character), the other one. Nothing with the
+     * caret in the condition or outside. As with blocks, the states stop at the function: with the caret in a
+     * function that starts inside the ternary (a closure in a branch), nothing. Nested ternaries are independent: with
+     * the caret in {@code d} of {@code a ? b : c ? d : e}, both {@code b} and {@code e} are greyed.
+     */
+    private static List<TextRange> ternaryText(Model model, int offset) {
+        if (model.ternaries().isEmpty() || !CodeBlockArcsSettings.getInstance().isTernaries()) {
+            return List.of();
+        }
+        Block home = innermostScope(model, offset);
+        int homeStart = home == null ? -1 : home.range().getStartOffset();
+        List<TextRange> out = new ArrayList<>();
+        for (ArcsTernary t : model.ternaries()) {
+            TextRange yes = t.whenTrue();
+            TextRange no = t.whenFalse();
+            if (homeStart >= yes.getStartOffset() && homeStart < no.getEndOffset()) {
+                continue;
+            }
+            if (yes.containsOffset(offset)) {
+                out.add(no);
+            } else if (no.containsOffset(offset)) {
+                out.add(yes);
+            }
         }
         return out;
     }
@@ -977,7 +1016,7 @@ final class CodeBlockArcsHighlighter {
         }
         List<ArcsAssignment> assignments = new ArrayList<>(structure.assignments());
         assignments.sort(Comparator.comparingInt(ArcsAssignment::offset));
-        return new Model(stamp, language, blocks, maxDepth, assignments);
+        return new Model(stamp, language, blocks, maxDepth, assignments, structure.ternaries());
     }
 
     /**
@@ -1099,8 +1138,11 @@ final class CodeBlockArcsHighlighter {
         Map<Block, Branch[]> states = branchStates(model, offset);
         List<String> out = new ArrayList<>();
         CharSequence text = document.getCharsSequence();
-        for (TextRange r : excludedText(model, states, details(model, document, offset),
-                CodeBlockArcsSettings.getInstance().getCaseGrey())) {
+        List<TextRange> greyed = new ArrayList<>(excludedText(model, states, details(model, document, offset),
+                CodeBlockArcsSettings.getInstance().getCaseGrey()));
+        greyed.addAll(ternaryText(model, offset));
+        greyed.sort(Comparator.comparingInt(TextRange::getStartOffset));
+        for (TextRange r : greyed) {
             out.add(r.subSequence(text).toString().strip());
         }
         return out;
@@ -1374,6 +1416,7 @@ final class CodeBlockArcsHighlighter {
         List<TextRange> excluded = excludedText(result.model(), result.states(), result.details(),
                 CodeBlockArcsSettings.getInstance().getCaseGrey());
         addAll(markup, state.caretHighlighters, excluded, CodeBlockArcsColors.EXCLUDED_TEXT, EXCLUDED_TEXT_LAYER, length);
+        addAll(markup, state.caretHighlighters, result.ternaries(), CodeBlockArcsColors.EXCLUDED_TEXT, EXCLUDED_TEXT_LAYER, length);
 
         repaint(editor);
     }

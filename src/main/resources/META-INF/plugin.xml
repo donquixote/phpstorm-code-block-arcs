@@ -40,6 +40,9 @@
     <change-notes><![CDATA[
     <p>0.3.1</p>
     <ul>
+      <li>Grey out the other branch of a ternary <code>a ? b : c</code> with the caret in one of its branches, in
+          PHP, JavaScript / TypeScript and Twig. The branch with the caret keeps its colors, and ternaries get no
+          arcs. It can be switched off in Settings | Editor | Code Block Arcs.</li>
       <li>Show the matching keywords only with the caret on one of them: a keyword or a brace of the block, not
           anywhere on its lines (e.g. in a condition or the indentation), which made them light up on almost every
           click, e.g. every <code>case</code> and <code>break</code> of a <code>switch</code>.</li>

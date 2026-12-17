@@ -6,6 +6,7 @@ import com.intellij.lang.javascript.psi.JSBlockStatement;
 import com.intellij.lang.javascript.psi.JSBreakStatement;
 import com.intellij.lang.javascript.psi.JSCaseClause;
 import com.intellij.lang.javascript.psi.JSCatchBlock;
+import com.intellij.lang.javascript.psi.JSConditionalExpression;
 import com.intellij.lang.javascript.psi.JSContinueStatement;
 import com.intellij.lang.javascript.psi.JSDefinitionExpression;
 import com.intellij.lang.javascript.psi.JSDoWhileStatement;
@@ -49,6 +50,7 @@ import io.github.donquixote.codeblockarcs.ArcsBlock.Kind;
 import io.github.donquixote.codeblockarcs.ArcsCondition;
 import io.github.donquixote.codeblockarcs.ArcsHeads;
 import io.github.donquixote.codeblockarcs.ArcsStructure;
+import io.github.donquixote.codeblockarcs.ArcsTernary;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -97,6 +99,7 @@ final class JsBlocks {
         List<ArcsBlock> out = new ArrayList<>();
         List<ArcsAssignment> assignments = new ArrayList<>();
         List<TextRange> comments = new ArrayList<>();
+        List<ArcsTernary> ternaries = new ArrayList<>();
         long classes = PsiTreeUtil.findChildrenOfType(root, JSClass.class).stream().filter(c -> braces(c) != null).count();
         CharSequence text = root.getViewProvider().getContents();
         root.accept(new PsiRecursiveElementWalkingVisitor() {
@@ -113,6 +116,9 @@ final class JsBlocks {
                         blocks = List.of(stray);
                     }
                     collectAssignment(e, assignments);
+                    if (e instanceof JSConditionalExpression t && t.getThenBranch() != null && t.getElseBranch() != null) {
+                        ternaries.add(new ArcsTernary(t.getThenBranch().getTextRange(), t.getElseBranch().getTextRange()));
+                    }
                 } catch (RuntimeException ex) {
                     if (ex instanceof ProcessCanceledException pce) {
                         throw pce;
@@ -127,7 +133,7 @@ final class JsBlocks {
                 super.visitElement(e);
             }
         });
-        return new ArcsStructure(out, assignments, comments);
+        return new ArcsStructure(out, assignments, comments, ternaries);
     }
 
     private static List<ArcsBlock> toBlocks(PsiElement e, long classes) {

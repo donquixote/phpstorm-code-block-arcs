@@ -5,6 +5,7 @@ import com.intellij.openapi.progress.ProcessCanceledException;
 import com.intellij.openapi.util.TextRange;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
+import com.intellij.psi.impl.source.tree.TreeUtil;
 import com.intellij.psi.tree.IElementType;
 import com.jetbrains.twig.TwigTokenTypes;
 import com.jetbrains.twig.elements.TwigElementTypes;
@@ -14,6 +15,7 @@ import io.github.donquixote.codeblockarcs.ArcsBlock;
 import io.github.donquixote.codeblockarcs.ArcsBlock.Kind;
 import io.github.donquixote.codeblockarcs.ArcsCondition;
 import io.github.donquixote.codeblockarcs.ArcsStructure;
+import io.github.donquixote.codeblockarcs.ArcsTernary;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -60,7 +62,8 @@ import java.util.regex.Pattern;
  * {@code for} LOOP, {@code macro} SCOPE, anything else OTHER. Conditions: the text between the tag name and
  * {@code %}}, whitespace-normalized, outer parentheses removed; {@code not X} is a negation only if X is a single
  * operand ({@code not a and b} is {@code (not a) and b}: kept opaque); variables = its word tokens. Assignments:
- * {@code {% set a %}} and {@code {% set a, b = ... %}}. Comments: {@code {# #}}.
+ * {@code {% set a %}} and {@code {% set a, b = ... %}}. Comments: {@code {# #}}. Ternaries: by
+ * scanning the tokens of each tag, see {@link #ternaries}.
  */
 final class TwigBlocks {
 
@@ -91,7 +94,116 @@ final class TwigBlocks {
         List<ArcsAssignment> assignments = new ArrayList<>();
         List<TextRange> comments = new ArrayList<>();
         walk(root, blocks, assignments, comments);
-        return new ArcsStructure(blocks, assignments, comments);
+        List<ArcsTernary> ternaries = List.of();
+        try {
+            ternaries = ternaries(root);
+        } catch (RuntimeException ex) {
+            if (ex instanceof ProcessCanceledException pce) {
+                throw pce;
+            }
+            // Unexpected PSI shape: no greying of ternaries rather than nothing for the file.
+        }
+        return new ArcsStructure(blocks, assignments, comments, ternaries);
+    }
+
+    /** Opening and closing brackets in a Twig expression: ( ), [ ], { }. */
+    private static final Set<IElementType> OPENING = Set.of(TwigTokenTypes.LBRACE, TwigTokenTypes.LBRACE_SQ,
+            TwigTokenTypes.LBRACE_CURL);
+    private static final Set<IElementType> CLOSING = Set.of(TwigTokenTypes.RBRACE, TwigTokenTypes.RBRACE_SQ,
+            TwigTokenTypes.RBRACE_CURL);
+    /** Keywords that end an expression in a tag: {@code with} / {@code only} (include, embed), {@code as} (import), {@code if} (for). */
+    private static final Set<IElementType> EXPRESSION_END = Set.of(TwigTokenTypes.COMMA, TwigTokenTypes.WITH_KEYWORD,
+            TwigTokenTypes.ONLY_KEYWORD, TwigTokenTypes.AS_KEYWORD, TwigTokenTypes.IF_KEYWORD);
+
+    /**
+     * The ternaries {@code a ? b : c} in the {@code {{ }}} and {@code {% %}} tags. The Twig PSI has no element for
+     * them (an expression is a flat list of tokens, with a few elements such as literals and function calls), so this
+     * scans the tokens of each tag. A {@code ?} is a ternary if it is not next to another {@code ?} (null coalescing),
+     * not followed by {@code :} (the short ternary {@code a ?: b}) or {@code .}, and if its {@code :} comes before the
+     * end of the expression ({@code a ? b} without else, which Twig allows, has nothing to grey out). An expression
+     * part ends at a comma or one of {@link #EXPRESSION_END} outside brackets, at a closing bracket of an outer level,
+     * at the end of the tag, and at a {@code :} of the same level that belongs to no inner ternary. Chains nest to the
+     * right: in {@code a ? b : c ? d : e}, the else branch is {@code c ? d : e}.
+     */
+    private static List<ArcsTernary> ternaries(PsiElement root) {
+        List<ArcsTernary> out = new ArrayList<>();
+        List<ASTNode> tokens = new ArrayList<>();
+        boolean inside = false;
+        for (ASTNode leaf = TreeUtil.findFirstLeaf(root.getNode()); leaf != null; leaf = TreeUtil.nextLeaf(leaf)) {
+            IElementType type = leaf.getElementType();
+            if (type == TwigTokenTypes.PRINT_BLOCK_START || type == TwigTokenTypes.STATEMENT_BLOCK_START) {
+                inside = true;
+                tokens.clear();
+            } else if (type == TwigTokenTypes.PRINT_BLOCK_END || type == TwigTokenTypes.STATEMENT_BLOCK_END) {
+                if (inside) {
+                    ternariesInTag(tokens, out);
+                }
+                inside = false;
+            } else if (inside && type != TwigTokenTypes.WHITE_SPACE && !leaf.getText().isBlank()) {
+                tokens.add(leaf);
+            }
+        }
+        if (inside) {
+            ternariesInTag(tokens, out); // a tag without its end, while typing
+        }
+        return out;
+    }
+
+    private static void ternariesInTag(List<ASTNode> t, List<ArcsTernary> out) {
+        for (int i = 0; i < t.size(); i++) {
+            if (!ternaryQuestion(t, i)) {
+                continue;
+            }
+            int colon = expressionEnd(t, i + 1);
+            if (colon == i + 1 || colon >= t.size() || t.get(colon).getElementType() != TwigTokenTypes.COLON) {
+                continue;
+            }
+            int end = expressionEnd(t, colon + 1);
+            if (end == colon + 1) {
+                continue;
+            }
+            out.add(new ArcsTernary(
+                    new TextRange(t.get(i + 1).getStartOffset(), t.get(colon - 1).getTextRange().getEndOffset()),
+                    new TextRange(t.get(colon + 1).getStartOffset(), t.get(end - 1).getTextRange().getEndOffset())));
+        }
+    }
+
+    /** Whether token {@code i} is the {@code ?} of a ternary (see {@link #ternaries}). */
+    private static boolean ternaryQuestion(List<ASTNode> t, int i) {
+        if (t.get(i).getElementType() != TwigTokenTypes.QUESTION || i + 1 >= t.size()) {
+            return false;
+        }
+        IElementType next = t.get(i + 1).getElementType();
+        return (i == 0 || t.get(i - 1).getElementType() != TwigTokenTypes.QUESTION)
+                && next != TwigTokenTypes.QUESTION && next != TwigTokenTypes.COLON && next != TwigTokenTypes.DOT;
+    }
+
+    /** The index after the last token of the expression part that starts at {@code i} (see {@link #ternaries}). */
+    private static int expressionEnd(List<ASTNode> t, int i) {
+        int depth = 0;
+        int pending = 0; // inner ternaries waiting for their ":"
+        for (; i < t.size(); i++) {
+            IElementType type = t.get(i).getElementType();
+            if (OPENING.contains(type)) {
+                depth++;
+            } else if (CLOSING.contains(type)) {
+                if (--depth < 0) {
+                    return i;
+                }
+            } else if (depth > 0) {
+                continue;
+            } else if (EXPRESSION_END.contains(type)) {
+                return i;
+            } else if (ternaryQuestion(t, i)) {
+                pending++;
+            } else if (type == TwigTokenTypes.COLON) {
+                if (pending == 0) {
+                    return i;
+                }
+                pending--;
+            }
+        }
+        return i;
     }
 
     private static void walk(PsiElement parent, List<ArcsBlock> blocks, List<ArcsAssignment> assignments,

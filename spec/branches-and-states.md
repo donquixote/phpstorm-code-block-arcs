@@ -190,6 +190,26 @@ Some changes of a value are not noticed, so the plugin may draw a wrong conclusi
 - A method call in a condition, such as `$this->isOk()`. The plugin assumes that it returns the same value both times.
   Only an assignment such as `$this->x = ...` between the two blocks stops the inference.
 
+## Ternaries
+
+A ternary `a ? b : c` has two branches, `b` and `c`. With the caret in one branch, the other branch is greyed out like
+an excluded branch (user decision). The branch with the caret keeps its normal colors. Ternaries get no arcs.
+
+```php
+$label = $node ? $node->label() : t('Untitled');
+```
+
+With the caret in `t('Untitled')`, `$node->label()` is greyed out, and the other way round. With the caret in the
+condition `$node` or outside the ternary, nothing is greyed.
+
+- The short ternary `a ?: b` has only one branch, so nothing is greyed.
+- Ternaries nest. In `a ? b : (c ? d : e)` with the caret in `d`, both `b` and `e` are greyed out.
+- As with blocks, the states stop at the function. With the caret in a closure in a branch, nothing is greyed, because
+  the closure runs when it is called.
+- Ternaries do not take part in the condition inference, and a ternary does not decide other ternaries.
+
+The setting "Grey out the other branch of a ternary" switches this off. It is on by default (user decision).
+
 ## Caret areas
 
 These rules decide which block and branch the caret is in (user decision). They do not decide when matching keywords are
@@ -254,6 +274,9 @@ Start reading in `CodeBlockArcsHighlighter`:
 - `aroundFunction()` finds the blocks that get no states because the caret is in a function inside them.
 - `certainlyReached()` distinguishes active from inferred, and decides whether a `try` before the caret has run.
 - `excludedText()` collects the text to grey out. `EXCLUDED_TEXT_LAYER` is its level among the highlightings.
+- `ternaryText()` collects the greyed ternary branches. The adapters report the ternaries as `ArcsTernary`. PHP and
+  JavaScript take them from the syntax tree. The Twig syntax tree has no element for a ternary, so `TwigBlocks`
+  scans the tokens of each tag.
 - `buildModel()` computes the caret areas. The Javadoc of the `Block` record describes them.
 - `curves()` builds the arcs.
 
@@ -263,4 +286,4 @@ The language adapters report the blocks as `ArcsBlock` and the conditions as `Ar
 
 `CodeBlockArcsHighlighterTest` covers the states, the inference and the caret areas with PHP samples.
 `CodeBlockArcsHighlighterTwigTest` and `CodeBlockArcsHighlighterJsTest` do the same for a few samples in Twig and
-JavaScript.
+JavaScript. `CodeBlockArcsTernaryTest` covers the ternaries in all three languages.
