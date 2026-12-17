@@ -1,6 +1,8 @@
 # Prototype (`prototype/index.html`)
 
-The browser mockup for trying visual variants before porting them; its settings, samples and the variants tried.
+The browser mockup for trying visual variants before porting them: how it works, its samples, and the settings that
+have no topic file yet. The prototype details of a topic `spec/X.md` go into `spec/X.prototype.md` (so far:
+`line-styles.prototype.md`, `curve-shapes.prototype.md`).
 
 - `prototype/index.html` (defaults follow the decisions in spec/; settings stored under `codeBlockArcsPrototype2`):
   standalone browser mockup (canvas) of editor + gutter for trying visual variants before
@@ -32,15 +34,7 @@ The browser mockup for trying visual variants before porting them; its settings,
   left by the scroll, not past the text area's left edge; `curveShift` in `render`). User (2026-12-11): `scroll away`
   looks funny (arcs move into the gutter while their code disappears), `stay` is maybe still the best; `re-fit` only
   to look at, probably not for the plugin. Not decided.
-  Multi-line parameter lists and conditions (2026-12-11; the heart is in the plugin, see its section): sample "Multi-line
-  parameters and conditions", setting "Multi-line parameter list / condition" (functions, if / elseif, while / for /
-  foreach): `one arc` (default, what the plugin does), `own arc + joint` (the head, keyword through `(`, and the body,
-  `)` through `{`, are drawn as two arcs joined like `} else {`) or `own arcs meeting at 90° (heart)` (with `)` and
-  `{` on one line: both arcs cut where their circles cross, each arriving at 45°, so they form a sideways heart whose
-  point stays left of the code). Only drawing: the branch stays one branch (`tag.head` from `parse`; `drawCurves`
-  draws each tag with a head as two parts, `vk` maps them to the real branch, both parts in its state), so
-  exclusion / inference are unchanged; `(` and `)` join the matching highlights. No split when the body is on the `)`
-  line (`) {}`). `heartX` / `shapeHeart` in `drawCurves`.
+  Multi-line parameter lists and conditions: see `curve-shapes.prototype.md`.
   Switch / match rethought (user idea 2026-12-13; user decision 2026-12-13: the per-case fan is the new default, not
   yet in the plugin): section "Switch / match", setting "Arcs": `one arc per case / arm, from switch / match`
   (default) or `one arc per case group / arm` (what the plugin does now): one dotted arc from the keyword's line to every case line (two labels on one line share one) or to every
@@ -125,6 +119,6 @@ The browser mockup for trying visual variants before porting them; its settings,
   starts where its arc ends (it was missing after a counter arc). Code: `b.fan` (states, in `render`), `drawFan` in `drawCurves`; sample
   "Switch and match".
   Screenshots without a desktop browser: `npm i playwright` +
-  `npx playwright install --with-deps chromium` in a scratch directory, then load the file and screenshot `#c`. Settings "Joint" compare the `}`/`else` variants. Adapted from Twig Arcs' prototype
+  `npx playwright install --with-deps chromium` in a scratch directory, then load the file and screenshot `#c`. Adapted from Twig Arcs' prototype
   (which also holds the rejected Twig-era variants: gutter columns, directional connectors, ...). Not part of the
   build. Quick parser check without a browser: stub `document`/`localStorage` and run the script with Node.

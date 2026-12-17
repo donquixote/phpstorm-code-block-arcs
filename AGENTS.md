@@ -41,8 +41,11 @@ bold paragraph title: grep `spec/` for it.
 - `spec/missing-tags.md`: open arcs while typing (missing end / stray end tag).
 - `spec/adapter-php.md`, `spec/adapter-twig.md`, `spec/adapter-javascript.md`: block detection per language, PSI
   facts, how to dump a PSI tree.
-- `spec/prototype.md`: `prototype/index.html`, the browser mockup for trying visual variants (settings, samples,
-  variants tried and rejected, headless screenshots with Playwright).
+- `spec/prototype.md`: `prototype/index.html`, the browser mockup for trying visual variants (how it works, samples,
+  headless screenshots with Playwright, settings of topics without their own prototype file).
+- `spec/<topic>.prototype.md` (so far `line-styles`, `curve-shapes`): the prototype's settings and the variants tried
+  and rejected for that topic. Keep the plugin's rules in `<topic>.md` and prototype details here; read these only
+  when working on the prototype or reconsidering a decision.
 - `spec/future-work.md`: ideas not started.
 - `spec/history.md`: done log and old status notes.
 
