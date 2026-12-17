@@ -1,83 +1,127 @@
-# Architecture and files
+# Architecture
 
-Engine, painting, settings; where the code and tests are.
+This file describes how the plugin is built: how the parts work together, how the arcs are painted, and the rules for
+the settings page. It ends with a list of the source and test files.
 
-## Architecture
+The details of each class and method are in their Javadoc. This file gives the overview and the decisions behind it.
 
-- `ArcsLanguage` (extension point `io.github.donquixote.codeblockarcs.language`, dynamic): per-language adapter.
-  `id()` (settings key, never change), `displayName()`, `isApplicable(VirtualFile)` (UI thread, cheap, no PSI),
-  `root(PsiFile)` (the language's PSI tree from the view provider), `blocks(root)` (read action, background).
-- `ArcsLanguage.structure(root)` returns `ArcsStructure` (blocks + assignments + comment ranges).
-- `ArcsBlock` (record from adapters): `range` (whole construct, used for nesting by containment and "caret inside"),
-  `kind` (CONDITIONAL with `conditions` per branch, null = final else / LOOP / SCOPE / OTHER), `highlights` (matching
-  keywords), `alsoActive` (null, or per branch another branch that certainly ran too, -1 = none), `alwaysRuns` (null,
-  or per branch: runs whenever the block is reached, i.e. try and finally), `tags` (header of each branch + end;
-  branch k content = between tag k and k+1 = what gets greyed), `anchors` (per tag, the offset whose line the curve
-  meets, e.g. the `else` keyword when the tag starts at the `}` on the line above), `fallsThrough` (null = branches
-  exclude each other; else per branch whether it may continue into the next one: branches connected to the caret's
-  branch this way are not excluded), `endAnchors` (per tag the line where the previous branch's curve ends, for
-  joints), `labels` (per branch its case labels / conditions, for parallel opening arcs), `caseGroups` (switch case
-  groups / match arms: joints only with the setting), `openStart` / `openEnd` (missing start / end tag: the first /
-  last tag is an empty placeholder, see missing-tags.md), `alternatives` (per branch: one of several alternatives of
-  which at most one runs, among branches that fall through; the catches: with the caret in one, the others are
-  excluded), `matches` (null = any highlight shows them all; else the matching rules, see `matching-keywords.md`),
-  `classLike` (a class: fainter line), `heads` (per branch a parameter list / condition over several lines, see
-  `curve-shapes.md`), `nonConditional` (per branch: thin solid line, see `line-styles.md`), `cases` (the outer block
-  of a switch / match) and `branchEnds` (per branch where its greyed content ends, e.g. after the `break;`; both see
-  `switch-match.md`). Every component is documented in the Javadoc.
-- `CodeBlockArcsHighlighter`: language-neutral engine; conditions / scopes / assignments come from the adapter.
-  Builds the model (adapter blocks sorted start asc / end desc, parents by containment, pre-order, scope index),
-  branch states per caret, matched block, greying, painting. Caching per document modification stamp.
-  `describe(...)` is a test hook printing states / matched / conditions / part states for a caret offset;
-  `describeCurves(...)` builds the curves in a real test editor (style + top/bottom in line heights), so the drawing
-  geometry is covered by tests too.
-- `CodeBlockArcsEditorListener`: attaches caret + document listeners to editors of files any adapter handles (enabled or
-  not, so toggling works without reopening); work via `ReadAction.nonBlocking(...).withDocumentsCommitted(...)
-  .coalesceBy(...).finishOnUiThread(...)`.
-- Painting: curves in editor content coordinates (negative x = gutter). Whole-document greedy highlighters per editor:
-  `CustomHighlighterRenderer` (text area), `LineMarkerRendererEx` at `Position.CUSTOM` (gutter, translated by gutter
-  width), `AreaProbe` at `Position.LEFT` (paints nothing, makes the left free painters area appear and reports its x),
-  plus `TextTintPainter` / `GutterTintPainter` (see `class-background.md`) and `GlowPainter` (see `line-styles.md`).
-  Dots placed along each `Path2D` by `paintDots`; solid lines: see `line-styles.md`. Curves recomputed per paint, only
-  for blocks whose lines reach into the paint's clip (one line of margin, from the doc comment; exact, since a curve
-  depends only on its own lines and its parent's, and the parent contains the block; test
-  `testCurvesOutsideClipSkipped`); only connector x positions cached per line (`Layout.lineX`).
-- Horizontal scrolling (user decision: an option): setting "Horizontal Scrolling" on the settings page,
-  "Arcs stay in place" (default: the gutter painters draw at a fixed offset, so the gutter part of the arcs stays and
-  the text-area part scrolls away with the code) or "Arcs follow the code" (`CodeBlockArcsSettings.fitWhenScrolled`;
-  the prototype's "re-fit to the visible area"). Engine: `Layout.shift` = the visible area's x
-  (`horizontalShift`), `tagX` moves every line left by it but not past the text start, so the curves are laid out as
-  if the scrolled-out columns weren't there; the text-area painters translate by the shift. A `VisibleAreaListener`
-  in `CodeBlockArcsEditorListener` repaints text area + gutter when x changes (only with the option). Test hook
-  `describeCurveSpans`. Wording of the options (user): distinguishable but simple; users can try both.
-- Gutter width: the default (user decision). With deep nesting at the same column (unindented code, templates with
-  `<?php` at column 0) the arcs get squeezed. Rejected: widening the left free painters area, which needs internal API.
-  Don't use internal APIs.
-- `CodeBlockArcsSettings` / `CodeBlockArcsConfigurable` (Settings → Editor → Code Block Arcs; layout rules from the
-  user: choices as radio buttons each with a line on what it does, checkboxes only for self-explanatory on/off like a
-  language, language-specific options under that language's heading), `CodeBlockArcsColors` /
-  `CodeBlockArcsColorSettingsPage` (Editor → Color Scheme → Code Block Arcs).
+## Overview
+
+The plugin has a language-neutral **engine**, `CodeBlockArcsHighlighter`, and one **adapter** per language. The
+adapter finds the blocks in a file. The engine does everything else: it computes the states, greys out text,
+highlights matching keywords and paints the arcs.
+
+The work runs in these steps:
+
+1. When an editor opens, `CodeBlockArcsEditorListener` checks whether an adapter handles the file. If so, it adds
+   listeners for the caret, for changes of the document and for horizontal scrolling. This happens even if the language
+   is switched off, so that switching it on works without reopening the editor.
+2. After each change of the caret or the document, the engine schedules a computation in the background. A new change
+   replaces a computation that has not finished yet.
+3. The background computation asks the adapter for the blocks of the file and builds a **model** from them: the blocks
+   as a tree, ordered from outside to inside. The model is cached until the document changes. From the model and the
+   caret, the engine computes the states of the branches, the matching keywords and the text to grey out.
+4. On the UI thread, the engine adds highlighters for the matching keywords and the greyed text, and repaints the
+   editor.
+5. The arcs themselves are computed during painting, see "Painting".
+
+When a setting changes, `refreshAll()` clears the caches of all editors and starts over.
+
+## Adapters
+
+An adapter implements `ArcsLanguage` and is registered at the extension point
+`io.github.donquixote.codeblockarcs.language`. Each adapter is registered in its own configuration file, which
+`plugin.xml` loads only if the IDE has the plugin for that language. See "One plugin for all languages" in
+`decisions.md`.
+
+The adapter has an `id()`, which is the key of the language in the settings and must never change. `isApplicable()`
+decides whether an editor gets arcs. It runs on the UI thread when the editor opens, so it must be fast and must not
+use the syntax tree. `structure()` returns the blocks, the assignments of variables and the comments of a file. It
+runs in the background.
+
+Each block is an `ArcsBlock`. It describes a construct in terms that all languages share: its tags, its branches, its
+kind for condition inference, and further facts that the topics of the spec need. The Javadoc of `ArcsBlock` documents
+every field. The adapters themselves are described in `adapter-php.md`, `adapter-twig.md` and
+`adapter-javascript.md`.
+
+## Painting
+
+The arcs are not part of the text. They are painted by highlighters that cover the whole document and draw on their
+own:
+
+- `TextPainter` paints the arcs in the text area, and `GutterPainter` the parts in the gutter.
+- `AreaProbe` paints nothing. It makes the IDE show its area for drawings by plugins in the gutter, and reports where
+  that area starts.
+- `TextTintPainter` and `GutterTintPainter` paint the class background, see `class-background.md`.
+- `GlowPainter` paints the glow of function arcs, see `line-styles.md`.
+
+All arcs are computed in the coordinates of the editor's content. A negative x means that a point lies in the gutter.
+
+The arcs are computed again for each paint, but only for the blocks that reach into the painted area. This gives the
+same result as computing all of them, because an arc depends only on its own lines and on the arc of its parent, and
+the parent of a visible block is visible too. Only the horizontal positions of the lines are cached.
+
+Do not use internal APIs of the IDE. Experimental APIs are accepted where they are the only way, as for the order of
+painting of the class background and the glow (user decision).
+
+## Horizontal scrolling
+
+When the editor is scrolled to the right, the part of an arc in the text area would scroll away, while the part in the
+gutter stays. The setting "Horizontal Scrolling" offers two values (user decision):
+
+- **Arcs stay in place** is the default. The part in the text area scrolls away with the code.
+- **Arcs follow the code** draws the arcs again for the visible part of the code, as if the columns that are scrolled
+  out did not exist.
+
+The wording should make the two values easy to tell apart, without technical terms. Users can try both.
+
+## Gutter width
+
+The plugin uses the gutter as it is (user decision). With deep nesting at the same column, as in templates with
+`<?php` at the start of every line, the arcs get squeezed.
+
+## Settings page
+
+The settings are on the page "Code Block Arcs" under Editor, and the colors on the page "Code Block Arcs" under
+Editor | Color Scheme. The user defined these rules for the settings page:
+
+- A choice between several values is a group of radio buttons. Each value has a line that explains what it does.
+- A checkbox is only used for a plain on and off that needs no explanation, such as a language.
+- An option for some languages only is shown under the heading of that language, or of the languages it applies to.
+- The labels must make sense to a user who does not know the history of the design. Avoid terms such as "counter arc"
+  or "internal API".
+
+## Rejected ideas
+
+The details are in `architecture.history.md`.
+
+- Widening the gutter's area for plugins when the nesting is deep. It needs an internal API and only helps with nested
+  blocks at the same column.
 
 ## Files
 
-- `src/main/java/io/github/donquixote/codeblockarcs/`: `ArcsLanguage`, `ArcsStructure`, `ArcsBlock`, `ArcsCondition`,
-  `ArcsAssignment`, `ArcsHeads`, `CodeBlockArcsHighlighter`,
-  `CodeBlockArcsEditorListener`, `CodeBlockArcsColors`, `CodeBlockArcsColorSettingsPage`, `CodeBlockArcsSettings`,
-  `CodeBlockArcsConfigurable`.
-- `src/main/java/io/github/donquixote/codeblockarcs/php/`: `PhpArcsLanguage` (adapter), `PhpBlocks` (PSI → blocks).
-- `src/main/java/io/github/donquixote/codeblockarcs/twig/`: `TwigArcsLanguage` (adapter), `TwigBlocks` (PSI → blocks);
-  registered in `codeblockarcs-twig.xml` (optional `<depends>com.jetbrains.twig</depends>`).
-- `src/main/java/io/github/donquixote/codeblockarcs/javascript/`: `JsArcsLanguage` (adapter), `JsBlocks` (PSI →
-  blocks); registered in `codeblockarcs-javascript.xml` (optional `<depends>JavaScript</depends>`). Tests:
-  `javascript/JsBlocksTest`, `CodeBlockArcsHighlighterJsTest`.
-- `src/main/resources/META-INF/plugin.xml` (extension point, optional PHP and Twig dependencies),
-  `codeblockarcs-php.xml` / `codeblockarcs-twig.xml` (adapter registration), `pluginIcon.svg`.
-- `src/test/java/io/github/donquixote/codeblockarcs/php/PhpBlocksTest.java`: expected tags, highlights, conditions,
-  assignments per sample. `src/test/java/io/github/donquixote/codeblockarcs/CodeBlockArcsHighlighterTest.java`: engine
-  behaviour with `<caret>` samples.
-- `src/test/java/io/github/donquixote/codeblockarcs/twig/TwigBlocksTest.java` (Twig tags, kinds, conditions,
-  assignments) and `src/test/java/io/github/donquixote/codeblockarcs/CodeBlockArcsHighlighterTwigTest.java` (engine
-  with Twig samples; in the engine's package because `describe` is package-private).
-- `src/test/java/io/github/donquixote/codeblockarcs/`, per topic: `CodeBlockArcsShapesTest` and `CodeBlockArcsHeadsTest`
-  (`curve-shapes.md`), `CodeBlockArcsFanTest` (`switch-match.md`), `CodeBlockArcsExitsTest` (`exit-points.md`),
-  `CodeBlockArcsRenderTest` (PNGs for a look, `line-styles.md`).
+Main code in `src/main/java/io/github/donquixote/codeblockarcs/`:
+
+- `ArcsLanguage`, `ArcsStructure`, `ArcsBlock`, `ArcsCondition`, `ArcsAssignment`: the interface between the adapters
+  and the engine. `ArcsHeads` helps the adapters find the parentheses of a head over several lines.
+- `CodeBlockArcsHighlighter`: the engine. `CodeBlockArcsEditorListener`: the listeners.
+- `CodeBlockArcsSettings` and `CodeBlockArcsConfigurable`: the settings and their page.
+- `CodeBlockArcsColors` and `CodeBlockArcsColorSettingsPage`: the colors and their page.
+- `php/`, `twig/`, `javascript/`: one adapter each. `PhpArcsLanguage`, `TwigArcsLanguage` and `JsArcsLanguage`
+  implement `ArcsLanguage`. `PhpBlocks`, `TwigBlocks` and `JsBlocks` find the blocks.
+
+Resources in `src/main/resources/META-INF/`: `plugin.xml`, the configuration files `codeblockarcs-php.xml`,
+`codeblockarcs-twig.xml` and `codeblockarcs-javascript.xml`, and `pluginIcon.svg`.
+
+Tests in `src/test/java/io/github/donquixote/codeblockarcs/`:
+
+- `php/PhpBlocksTest`, `twig/TwigBlocksTest`, `javascript/JsBlocksTest`: what each adapter reports for code samples.
+- `CodeBlockArcsHighlighterTest`: the engine with PHP samples, such as states, caret areas and arcs.
+  `CodeBlockArcsHighlighterTwigTest` and `CodeBlockArcsHighlighterJsTest` do the same with a few Twig and JavaScript
+  samples. They are in the engine's package, because its test hooks are package-private.
+- Per topic: `CodeBlockArcsShapesTest` and `CodeBlockArcsHeadsTest` (`curve-shapes.md`), `CodeBlockArcsFanTest`
+  (`switch-match.md`), `CodeBlockArcsExitsTest` (`exit-points.md`).
+- `CodeBlockArcsRenderTest` writes images of rendered samples when it runs with `-Dcodeblockarcs.render=<dir>`.
+
+The test hooks of the engine start with `describe`, such as `describe()` for the states and `describeCurves()` for the
+arcs. They run in a real test editor, so the geometry of the arcs is tested too.

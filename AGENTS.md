@@ -37,14 +37,14 @@ and why goes into `<topic>.history.md` (create it if needed). No dates or "befor
 Follow `spec/spec-writing-style.md` when writing or changing these files. The topic files are being rewritten one by
 one; these already follow it: `switch-match`, `curve-shapes`, `branches-and-states`, `matching-keywords`,
 `exit-points`, `line-styles`, `class-background`, `missing-tags`,
-`decisions`.
+`decisions`, `architecture`.
 
 Topics:
 
 - `decisions`: general decisions (one plugin for all languages, settings model, Java, no folding), the Twig split (Twig
   Tag Backgrounds is a separate plugin), naming (never change the plugin id), icon.
-- `architecture`: engine, painting, caching, horizontal scrolling, settings UI rules, `ArcsBlock` fields; list of source
-  and test files.
+- `architecture`: how engine and adapters work together, painting, caching, horizontal scrolling, settings page rules;
+  list of source and test files.
 - `branches-and-states`: blocks and their arcs, states and greying incl. try / catch / finally, condition inference,
   caret areas.
 - `matching-keywords`: matching keywords and braces under the caret, and what triggers them.
