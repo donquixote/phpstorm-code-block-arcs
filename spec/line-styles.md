@@ -15,8 +15,7 @@ intentional: they let the reader tell the constructs apart at a glance. The colo
 | Functions, methods, closures | Thin solid line. Optionally a glow and teeth, both on the outside (left). |
 | Classes | Thin, very faint solid line. Optionally teeth that point inward, towards the methods. |
 | `switch`, `match` as a whole | Thin, faint solid line. |
-| Cases and arms | Solid line that grows thicker towards the case, see `switch-match.md`. |
-| Cases and arms, drawn with one arc per case group | Round dots. |
+| Cases and arms | Depends on the setting "Switch and Match", see `switch-match.md`. With "One arc per case" (default): a solid line that grows thicker towards the case. With "One arc per case group": round dots. |
 | Twig: `if`, and blocks with `else` | Round dots. |
 | Twig: `for` | Like a loop. The `else` part of `for ... else` has dots. |
 | Twig: `macro` | Like a function. |
