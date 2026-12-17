@@ -123,6 +123,8 @@ Tests in `src/test/java/io/github/donquixote/codeblockarcs/`:
   (`switch-match.md`), `CodeBlockArcsExitsTest` (`exit-points.md`), `CodeBlockArcsTernaryTest`
   (`branches-and-states.md`).
 - `CodeBlockArcsRenderTest` writes images of rendered samples when it runs with `-Dcodeblockarcs.render=<dir>`.
+- `ExamplesInspectionTest` lists the inspection problems of the exported prototype samples when it runs with
+  `-Dcodeblockarcs.inspectExamples=<dir>` (`examples.md`).
 
 The test hooks of the engine start with `describe`, such as `describe()` for the states and `describeCurves()` for the
 arcs. They run in a real test editor, so the geometry of the arcs is tested too.

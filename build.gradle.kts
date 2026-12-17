@@ -59,6 +59,15 @@ tasks.test {
     systemProperty("codeblockarcs.dumpPsi", System.getProperty("codeblockarcs.dumpPsi") ?: "false")
     // ./gradlew test --tests '*RenderTest' -Dcodeblockarcs.render=<directory> writes PNGs of rendered samples.
     System.getProperty("codeblockarcs.render")?.let { systemProperty("codeblockarcs.render", it) }
+    // ./gradlew test --tests '*ExamplesInspectionTest' -Dcodeblockarcs.inspectExamples=<directory> [-Dcodeblockarcs.inspectReport=<file>]
+    // prints the inspection problems of the exported prototype samples (see spec/examples.md).
+    for (p in listOf("codeblockarcs.inspectExamples", "codeblockarcs.inspectReport")) {
+        System.getProperty(p)?.let { systemProperty(p, it) }
+    }
+    // The examples are not inputs of the task, so Gradle would skip it as up to date.
+    if (System.getProperty("codeblockarcs.inspectExamples") != null) {
+        outputs.upToDateWhen { false }
+    }
     testLogging {
         showStandardStreams = true
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
