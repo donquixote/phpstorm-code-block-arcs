@@ -3,7 +3,7 @@ _Note: This is totally vibe-coded (Claude), and will continue to be. Use at your
 # Code Block Arcs
 
 A plugin for PhpStorm (and other JetBrains IDEs with the PHP, Twig or JavaScript plugin) that shows the block structure of
-code as dotted arcs left of the code, and which branch of an `if` / `elseif` / `else` the code under the caret is in.
+code as arcs left of the code, and which branch of an `if` / `elseif` / `else` the code under the caret is in.
 For PHP, including templates with the alternative syntax (`<?php if ($a): ?> ... <?php endif; ?>`), and for Twig
 templates (`{% if %}`, `{% for %}`, `{% block %}`, `{% macro %}`, `{% apply %}`, ...: every tag with an end tag,
 also tags from Drupal, Symfony or your own project, like `{% trans %}`). In Twig only the Twig tags count, so Twig and
@@ -17,8 +17,9 @@ For backgrounds on Twig's `{% %}`, `{{ }}` and `{# #}` tags, see
 
 - **Arcs for every block:** if/elseif/else (also `else if`), switch cases, try/catch/finally, for/foreach/while/do,
   functions, methods and closures (JavaScript: also arrow functions with a `{ }` body), classes (only in files with
-  more than one). One arc per branch, so if/elseif/else reads like an inverted "3". The arcs use
-  the indentation and the gutter, and nest. Single-line blocks get no arc.
+  more than one). One arc per branch, so if/elseif/else reads like an inverted "3". Each construct has its own line
+  style: dots for if/else and catch, thin solid lines for functions and classes, a double line for loops, ... The
+  arcs use the indentation and the gutter, and nest. Single-line blocks get no arc.
 - **Branch highlighting:** put the caret in a branch and it turns green; the branches that cannot run together with
   it turn red and their content is greyed out. Switch cases that fall through (no `break`/`return`/...) into or from
   the caret's case are not excluded; neither are the parts of try/catch/finally.
