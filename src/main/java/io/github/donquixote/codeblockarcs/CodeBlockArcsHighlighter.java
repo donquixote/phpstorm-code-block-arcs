@@ -754,8 +754,9 @@ final class CodeBlockArcsHighlighter {
     /**
      * Whether the code always reaches {@code b} when it reaches the caret's line: going up, every enclosing block
      * is a conditional whose branch around it is ACTIVE (certainly taken), up to the top level or to the first block
-     * that contains the caret, whose branch around it must be the caret's branch. An undecided conditional, or any
-     * other block without the caret (a loop may run zero times, a function may never be called) makes it uncertain.
+     * that contains the caret, whose branch around it must be the caret's branch. At the top level, the caret must not
+     * be in a function or class. An undecided conditional, or any other block without the caret (a loop may run zero
+     * times, a function may never be called) makes it uncertain.
      */
     private static boolean certainlyReached(List<Block> blocks, Map<Block, Branch[]> states, Block b, int offset) {
         for (Block c = b; c.parent() >= 0; ) {
@@ -770,6 +771,13 @@ final class CodeBlockArcsHighlighter {
                 return false;
             }
             c = p;
+        }
+        // a top-level block: passed on the way to the caret only if the caret is at top level too, not in a function
+        // or class (its code runs when called, not where it is declared)
+        for (Block s : blocks) {
+            if (s.kind() == ArcsBlock.Kind.SCOPE && s.holds(offset)) {
+                return false;
+            }
         }
         return true;
     }

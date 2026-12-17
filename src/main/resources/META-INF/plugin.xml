@@ -58,6 +58,8 @@
           still show it.</li>
       <li>Fix code in excluded branches not being greyed out where the IDE colors it by meaning, such as
           <code>$this</code> and method calls in PHP.</li>
+      <li>Fix a <code>try</code> at the top level of a file being shown as active (green) with the caret in a function
+          or class below it. That code runs when it is called, so the <code>try</code> may not have run before.</li>
     </ul>
     <p>0.3.0</p>
     <ul>

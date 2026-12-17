@@ -939,6 +939,25 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 matched:""");
     }
 
+    public void testTryBeforeAFunctionStaysDefault() {
+        // the function's code runs when it is called, not where it is declared: the try may not have run before it
+        assertStates("""
+                <?php
+                try {
+                  connect();
+                }
+                catch (E $e) {
+                  log($e);
+                }
+                function report() {
+                  <caret>echo 'done';
+                }
+                """, """
+                2: -
+                8: ACTIVE
+                matched:""");
+    }
+
     public void testFinallyAfterTryInLoopOrUndecidedIfStaysDefault() {
         assertStates("""
                 <?php

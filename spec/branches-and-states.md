@@ -120,7 +120,8 @@ so the others are excluded.
 
 The last row applies only if the code must have passed the `try` on its way to the caret. If the `try` is inside a loop
 or an undecided `if` that ends before the caret, its branches are undecided. They are also undecided if the caret is
-before the `try`, because the code could return before it gets there.
+before the `try`, because the code could return before it gets there. The same applies if the caret is in a function
+declared after the `try`, because the function runs when it is called, not where it is declared.
 
 The last row also applies to a `try` without a `finally`. It is an accepted simplification that the whole `try` is shown
 as active, although an exception may have ended it early.
