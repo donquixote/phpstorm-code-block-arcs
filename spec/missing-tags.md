@@ -1,29 +1,77 @@
 # Missing tags
 
-While typing, a block often lacks its end (`if (...) {` without `}`, `{% if %}` without `{% endif %}`) or there is a
-stray end tag (`}`, `endif;`, `{% endif %}`). Such blocks still get an arc, open on one side (user idea):
+While the user types, a block is often incomplete. An `if (...) {` may not have its `}` yet, or a `{% if %}` its
+`{% endif %}`. The other way round, an end tag such as `}`, `endif;` or `{% endif %}` may be left over after a deletion.
+The plugin still draws an arc for such a block, which is open on the side of the missing tag (user idea).
 
-- **Missing end**: the last branch's curve has its top quarter circle and then a vertical line down to the bottom of
-  the line where the block's content ends, open there (no closing quarter, no connector).
-- **Missing start**: the mirror image, from the top of the line where the enclosing content starts down to the stray
-  tag.
+A **tag** is the part of the code that starts or ends a branch, for example `if ($a) {` or the final `}`. See
+`branches-and-states.md`.
 
-`ArcsBlock.openStart` / `openEnd` (`withOpen(...)`): the missing tag is an empty placeholder tag (anchor = its offset)
-that has no tag area (the caret there is not "on" a tag; highlights contain only the real tags) and doesn't count for
-the block's alignment (`blockX`). Engine: `outlineOpen`, `y0`/`y1` extended by half a line. Test hook
-`describeCurveEnds` ("turn" / "open" per end).
+## Missing end
 
-**PHP**: the parser keeps an unclosed construct (body `{` without `}`, error element "Expected: }"; alternative syntax
-without `endif`) and lets it run to the end of the file; when nested, the inner block takes the outer block's `}`, so
-the outer one is the open one. Placeholder at the end of its content (`contentEnd`, trailing whitespace trimmed). Not
-for switch / match (still no arc). Stray `}` / `endif` = a leaf directly in a `GroupStatement` that it doesn't close
-(`strayBlock`); from the first code of the group statement (after `<?php`) or after the previous stray end tag.
+```php
+if ($a) {
+  foo();
+} else {
+  bar();
+```
 
-**Twig**: the parser builds no statement without an end tag: opening, else and elseif tags become loose children of the
-enclosing statement (`looseTags`). Only tags that always need an end count (`NEEDS_END`, `NEEDS_END_NAMES`;
-`{% block name %}` only without a value): an unclosed `{% trans %}` looks like a single tag otherwise. Loose tags pair
-within a segment of the parent (between its own tags); a loose `{% endx %}` closes a loose `{% x %}` (the parser gives
-up on a block containing a stray end tag, e.g. `{% block %}…{% endif %}…{% endblock %}`), any other `{% end… %}` is
-stray (open start from the first content of the segment).
+The arc of the last branch starts as usual. It then runs down as a vertical line to the bottom of the line where the
+content of the block ends, here the line with `bar();`. It stays open there, without a turn back to the code.
 
-**JavaScript**: see `adapter-javascript.md`.
+The caret at the end of this content is still inside the block. Nothing marks the end, so there is no matching keyword
+for it either.
+
+## Missing start
+
+```php
+function f() {
+  foo();
+}
+bar();
+}
+```
+
+The second `}` closes nothing. Its arc is the mirror image of a missing end. It comes down as a vertical line and
+turns into the `}`. The line starts at the top of the first line of code in the block or file around it, here the line
+with `function f() {`. A second stray
+end tag starts below the first one.
+
+The arc of a stray end tag has dots, because it is not known what kind of block it ends. The stray tag is its only
+matching keyword.
+
+## Which block is open
+
+The language plugins of the IDE decide which tags belong together. The plugin follows their decision, so the result
+differs between the languages:
+
+- In PHP, an inner block takes the `}` that was meant for the block around it. The outer block is then the open one.
+  A missing end keyword of the alternative syntax, such as `endif;`, also gives an open end.
+- In JavaScript, both the inner and the outer block are open.
+- In Twig, an opening tag without its end tag is open up to the next tag of the block around it, for example up to
+  `{% endblock %}`. An end tag without its opening tag reaches up to the previous tag of the block around it.
+
+A `switch` or `match` without its `}` gets no arc in PHP.
+
+In Twig, an unclosed opening tag counts only if the tag always needs an end tag. A `{% trans %}` without
+`{% endtrans %}`, for example, counts. A `{% block title 'Title' %}` does not, because a `block` tag with a value has
+no end tag.
+
+## Where to find it in the code
+
+The language adapters report an incomplete block as a normal `ArcsBlock` with an empty placeholder in place of the
+missing tag. `withOpen()` marks it with the fields `openStart` or `openEnd`. The placeholder is not a tag for the caret
+and does not count when the arcs of the block are aligned.
+
+- `outlineOpen()` in `CodeBlockArcsHighlighter` draws the open arcs.
+- PHP: `strayBlock()` and `contentEnd()` in `PhpBlocks`.
+- JavaScript: `strayBlock()` and `contentEnd()` in `JsBlocks`.
+- Twig: `looseTags()` in `TwigBlocks`. Its class Javadoc describes how the Twig parser handles tags without a partner.
+  The tags that always need an end tag are in `NEEDS_END` and `NEEDS_END_NAMES`.
+
+Tests:
+
+- `testCurvesMissingEnd`, `testCurvesMissingStart` and `testMissingEndIsNoTag` in `CodeBlockArcsHighlighterTest`. The
+  test hook `describeCurveEnds()` tells whether each end of an arc turns or stays open.
+- `testMissing...` and `testStray...` in `PhpBlocksTest`, `TwigBlocksTest` and `JsBlocksTest`.
+- `testMissingEndTag` in `CodeBlockArcsHighlighterTwigTest`.
