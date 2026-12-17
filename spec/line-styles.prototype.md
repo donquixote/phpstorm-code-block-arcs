@@ -1,6 +1,7 @@
 # Line styles: prototype
 
-The prototype's settings and the variants tried for the topics of `line-styles.md` (the plugin's rules are there).
+The prototype's settings, including rejected variants that can still be selected, for the topics of `line-styles.md`
+(the plugin's rules are there; removed variants: `line-styles.history.md`).
 
 ## Function / method / class arcs
 
@@ -9,33 +10,29 @@ alternatives tried: thin dots, dots (same), dashes, sparse dots, faint dots.
 
 ## Glow
 
-Prototype: the user wants try / finally to look like ordinary code
-(idea: a straight bracket instead of a bulge, like option "C"), which would clash with function arcs; so function arcs
-may get a glow on their outside (left): setting "Glow on the outside (left) of" (`glowFor`, user request
-2026-12-13): `no glow` (default), `only functions` (not methods; closures count as functions, also inside a method)
-or `functions and methods`; setting "Glow: color" (`scopeGlow`): `arc color` (the branch's color, so it changes with
-the caret; opacity next to the arc default 0.25) or `class background color` (opaque at the arc, never changes with
-the caret). Old saved settings: `none` → no glow, a color → functions and methods. (Before: one setting with `none`,
-and in `class background color` methods got no glow while class backgrounds were on.) Setting "Glow: fade": `soft (squared)` (default; opacity × (1 − d/width)², user: clearly
-better than linear, which was removed) or `S-curve (cosine)` ((1 + cos(π·d/width)) / 2: flat at the arc, so the
-class-background glow really has the class background's intensity next to the arc; user request); width 1, 1.5 or 2
-line heights (setting "Glow: width", default 1). Overlapping glows (wide glows between two methods) combine by their
-maximum, not by adding up (that made a saturated block between methods): `paintGlows` collects the glows of a pass,
-groups them into clusters that overlap vertically and paints each cluster on an offscreen layer, band by band (widest
-first, bands of ~1.5px; 8 bands showed as rings), where each glow's band stroke first erases the layer and then paints
-the band's opacity. Slow in the headless test browser (software rendering): ~75 ms per render at 1 line height, ~150 ms
-at 2 (3-4 ms without glow); the prototype paints the whole document, not just the visible lines. A plugin version
-would paint only the visible part.
+Setting "Glow on the outside (left) of" (`glowFor`, user request 2026-12-13): `no glow` (default), `only functions`
+(not methods; closures count as functions, also inside a method) or `functions and methods`; setting "Glow: color"
+(`scopeGlow`): `arc color` (the branch's color, so it changes with the caret; opacity next to the arc default 0.25) or
+`class background color` (opaque at the arc, never changes with the caret). Old saved settings: `none` → no glow, a
+color → functions and methods. Setting "Glow: fade": `soft (squared)` (default; opacity × (1 − d/width)²) or
+`S-curve (cosine)` ((1 + cos(π·d/width)) / 2: flat at the arc, so the class-background glow really has the class
+background's intensity next to the arc; user request); width 1, 1.5 or 2 line heights (setting "Glow: width", default
+1). Overlapping glows (wide glows between two methods) combine by their maximum, not by adding up: `paintGlows`
+collects the glows of a pass, groups them into clusters that overlap vertically and paints each cluster on an
+offscreen layer, band by band (widest first, bands of ~1.5px), where each glow's band stroke first erases the layer
+and then paints the band's opacity. Slow in the headless test browser (software rendering): ~75 ms per render at 1
+line height, ~150 ms at 2 (3-4 ms without glow); the prototype paints the whole document, not just the visible lines.
 `drawGlow` in `drawCurves` (strokes of growing width, clipped to the left of the curve), painted before the text in a
 `glowPass` run; one glow per block along its whole outline, counter arcs included (their concave left side glows too,
-no seam at a joint) and the connectors at the outline's open ends (the glow reaches the code there). The try arc is unchanged for now (user). Glow and teeth can be combined (the glow is painted in its own pass, `glowPass`).
+no seam at a joint) and the connectors at the outline's open ends (the glow reaches the code there). The try arc is
+unchanged for now (user). Glow and teeth can be combined (the glow is painted in its own pass, `glowPass`).
 
 ## Non-conditional blocks and parts
 
 Prototype setting section
 "Non-conditional blocks and parts": `dots (as conditional)` or `thin solid line` (default), width 0.75px (1px with the
 caret inside; function arcs 1 / 1.5px), opacity 40% (`ncAlpha`; function arcs 60%; user asked for less intense:
-opacity rather than an even thinner width, see "Width vs opacity" above); a counter arc between two
+opacity rather than an even thinner width, see "Width vs opacity" in `line-styles.md`); a counter arc between two
 non-conditional parts is thin solid too (try → catch stays dotted). Code: `nonCond`, `ncLine` in `drawCurves`.
 
 ## Loops as a double line
@@ -51,13 +48,11 @@ lines, loops around try, loops in a closure.
 
 ## Teeth
 
-Prototype: user idea (first called "crown"): function arcs get teeth on
-the outer (left) side. Prototype setting "Function arcs: teeth on the outside (left)": `none` (default), `dots` (at
+Setting "Function arcs: teeth on the outside (left)": `none` (default), `dots` (at
 `teethOffset` 3.5px from the arc, every `teethSpacing` 4px, size `teethDot` 1.25px), `rays` (short ticks pointing
 outward, length `teethRay` 3px), `rays, fading` (the same rays, full color at the inner end fading linearly to
 nothing at the outer end; a longer length, e.g. 6px, shows the fade better) or `triangles` (like a shark's teeth:
-base as wide as the spacing at the distance, tip `teethRay` further out; the base-width setting `teethBase` was
-removed 2026-12-13: it only applied to floating triangles). With triangles, by default (user, checkbox
+base as wide as the spacing at the distance, tip `teethRay` further out). With triangles, by default (user, checkbox
 `teethJaw` "bases touch and replace the arc line") they sit on the curve itself (distance 0) with bases as wide as
 the spacing (+0.3px overlap, all filled as one path so overlaps don't darken), and the function's line, connectors
 and joints are not drawn (`hideLine`): the row of triangles is the arc. Without the checkbox: floating triangles
@@ -87,9 +82,7 @@ Prototype: checkbox under "Curves" (`radiusLimit`, default off there), also done
 
 ## Classes vs functions
 
-Tried in the prototype and rejected: corners
-of one line height with horizontal ends (also square / smaller radii; square: the arcs' curves were added to stand out
-from the editor's straight lines; a class inside a function would also cross its round curve, since a nested curve
-only keeps right of its parent's *leftmost* x), dashes, double line, an own color for class arcs, side hooks
-(`__|__|__` along the class arc), a `)` / `]` curve along a doc comment, arcs ending between lines instead of in the
-middle of the first / last line.
+Setting "Class arcs (vs functions)" (`classLine`): `same as functions` (as the plugin), and rejected: `corner radius =
+line height` (with horizontal ends; a class inside a function would cross its round curve, since a nested curve only
+keeps right of its parent's *leftmost* x), `dashes`, `double line`. Setting "Class arcs: color" (`classColorMode`):
+`state colors` (as the plugin), and rejected: an own color, always or when not active.

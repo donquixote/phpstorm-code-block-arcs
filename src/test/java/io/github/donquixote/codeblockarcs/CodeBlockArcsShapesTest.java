@@ -11,7 +11,7 @@ import static org.junit.Assert.assertTrue;
 
 /**
  * Geometry of single curve outlines (no editor needed): every piece stays within the curve's height, the pieces
- * follow each other downwards, and they meet tangentially (see "Tangential joints" in AGENTS.md).
+ * follow each other downwards, and they meet tangentially (see "Tangential joints" in spec/curve-shapes.md).
  */
 public class CodeBlockArcsShapesTest {
 

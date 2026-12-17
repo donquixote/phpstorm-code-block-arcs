@@ -21,33 +21,39 @@ teeth, class background, double lines for loops). One multi-language plugin: a s
 
 ## Specification (`spec/`)
 
-The detailed rules and the user's decisions are in `spec/*.md`. Read only the files that concern the task; when
-changing behaviour, update the matching file in the same commit. A reference like `see "Glow"` names a heading or a
-bold paragraph title: grep `spec/` for it.
+Read only the files that concern the task. A topic has up to three files:
 
-- `spec/decisions.md`: general decisions (one plugin for all languages, settings model, Java, no folding), the Twig
-  split (Twig Tag Backgrounds is a separate plugin), naming (plugin id, package, repo; never change the id).
-- `spec/architecture.md`: engine, painting, caching, horizontal scrolling, settings UI rules, `ArcsBlock` fields;
-  list of source and test files.
-- `spec/branches-and-states.md`: curves (feature 1), states and greying incl. try / catch / finally (2), condition
-  inference (4), caret-sensitive areas (5).
-- `spec/matching-keywords.md`: matching keywords and their triggers (3), exit points (6).
-- `spec/curve-shapes.md`: tangential joints, counter-arc joints (`}` / `else` on separate lines), parameter lists /
-  conditions over several lines (heart), attributes, parallel opening arcs.
-- `spec/line-styles.md`: function / method / class arcs, glow, teeth, non-conditional blocks, loops as a double line,
-  radius limited by the parent, classes vs functions.
-- `spec/class-background.md`: the tint inside class arcs.
-- `spec/switch-match.md`: one arc per case (the fan), per-group drawing, greying of cases.
-- `spec/missing-tags.md`: open arcs while typing (missing end / stray end tag).
-- `spec/adapter-php.md`, `spec/adapter-twig.md`, `spec/adapter-javascript.md`: block detection per language, PSI
-  facts, how to dump a PSI tree.
-- `spec/prototype.md`: `prototype/index.html`, the browser mockup for trying visual variants (how it works, samples,
-  headless screenshots with Playwright, settings of topics without their own prototype file).
-- `spec/<topic>.prototype.md` (so far `line-styles`, `curve-shapes`): the prototype's settings and the variants tried
-  and rejected for that topic. Keep the plugin's rules in `<topic>.md` and prototype details here; read these only
-  when working on the prototype or reconsidering a decision.
-- `spec/future-work.md`: ideas not started.
-- `spec/history.md`: done log and old status notes.
+- `spec/<topic>.md`: exactly what the plugin does now, with the reasons. "(user decision)" / "(user)" means: ask
+  before changing it. "Rejected: ..." lists ideas not to suggest again without a new argument.
+- `spec/<topic>.history.md`: superseded behaviour, old defaults, and discarded ideas with the reasons. Read it only
+  when reconsidering a decision.
+- `spec/<topic>.prototype.md`: the prototype's settings for the topic, including rejected variants that can still be
+  selected there. Read it only when working on the prototype.
+
+When changing behaviour, update `<topic>.md` in the same commit, so it describes only the new state; what it replaces
+and why goes into `<topic>.history.md` (create it if needed). No dates or "before: ..." in `<topic>.md`.
+
+Topics:
+
+- `decisions`: general decisions (one plugin for all languages, settings model, Java, no folding), the Twig split (Twig
+  Tag Backgrounds is a separate plugin), naming (never change the plugin id), icon.
+- `architecture`: engine, painting, caching, horizontal scrolling, settings UI rules, `ArcsBlock` fields; list of source
+  and test files.
+- `branches-and-states`: curves (feature 1), states and greying incl. try / catch / finally (2), condition inference
+  (4), caret-sensitive areas (5).
+- `matching-keywords`: matching keywords and their triggers (3), exit points (6).
+- `curve-shapes`: tangential joints, counter-arc joints (`}` / `else` on separate lines), parameter lists / conditions
+  over several lines (heart), attributes, parallel opening arcs.
+- `line-styles`: function / method / class arcs, glow, teeth, non-conditional blocks, loops as a double line, radius
+  limited by the parent.
+- `class-background`: the tint inside class arcs.
+- `switch-match`: one arc per case (the fan), per-group drawing, greying of cases.
+- `missing-tags`: open arcs while typing (missing end / stray end tag).
+- `adapter-php`, `adapter-twig`, `adapter-javascript`: block detection per language, PSI facts, how to dump a PSI tree.
+
+Other files: `spec/prototype.md` (`prototype/index.html`, the browser mockup for trying visual variants: how it works,
+samples, headless screenshots, settings without their own topic file), `spec/future-work.md` (ideas not started),
+`spec/history.md` (project timeline).
 
 ## Open questions (next session)
 

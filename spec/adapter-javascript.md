@@ -1,8 +1,6 @@
-# JavaScript / TypeScript adapter
+# JavaScript / TypeScript adapter (`javascript/JsBlocks.java`)
 
-## JavaScript / TypeScript adapter (`javascript/JsBlocks.java`, 2026-12-07)
-
-User decisions (2026-12-07): **every function with a `{ }` body** gets an arc (declarations, methods, function
+User decisions: **every function with a `{ }` body** gets an arc (declarations, methods, function
 expressions, arrow functions / callbacks; `x => x * 2` has no body → none); **TypeScript in the same adapter, one
 settings switch** "JavaScript and TypeScript" (id `javascript`; all `JSLanguageDialect`s: JS, TS, JSX, TSX, also
 Flow etc.); **no `<script>`** in HTML / Twig / PHP (injected JS; only files whose own language is a JS dialect, so
@@ -21,7 +19,7 @@ outside decorators (`ES6Decorator` in the `JSAttributeList`): `export async func
 an arrow function starts at its parameters (`async (x) => {`, `x => {`); `const f = ` / `xs.map(` are not part of the
 tag (like PHP's `$f = static function`). Decorators get no arc of their own (PHP's attribute setting does not apply).
 An interface's braces are in its `TypeScriptObjectType` child. Highlights: keywords (`function`, `class`,
-`interface`, `enum`, `=>`), braces, `else` + `if`, `case` / `default`, terminators.
+`interface`, `enum`, `=>`), braces, `else` + `if`, `case` / `default` (the groups' terminators are exits).
 Conditions: `!` (`JSPrefixExpression` with `EXCL`) and parentheses unwrapped, key = leaf tokens; variables = unqualified
 reference names + `this`. Assignments: `JSAssignmentExpression` (also `+=`, destructuring `[a, b] = `), initialized
 `JSVariable`s and for-of / for-in variables, `++` / `--`; base name (`a.b = ` → `a`, `this.x = ` → `this`).

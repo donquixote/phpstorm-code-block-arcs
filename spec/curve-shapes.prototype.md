@@ -1,26 +1,25 @@
 # Curve shapes: prototype
 
-The prototype's settings and the variants tried for the topics of `curve-shapes.md` (the plugin's rules are there).
+The prototype's settings, including rejected variants that can still be selected, for the topics of `curve-shapes.md`
+(the plugin's rules are there; removed variants: `curve-shapes.history.md`).
 
 ## Joints
 
-Options compared in the prototype and
-rejected: small left-bulging arc, counter arc with cut arcs (tangent circle, `counterCircle`), separate arcs, the
-old "arc runs on to the `else` line". Settings "Joint" compare the `}`/`else` variants.
+Setting "Joint: shape" (`joint`): `counter arc (full 180°)` as the plugin, and rejected: `small arc` (left-bulging),
+`counter arc (cut arcs)` (tangent circle, `counterCircle`), `separate arcs`, `arc to else` (the arc runs on to the
+`else` line).
 
 ## Parameter lists and conditions over several lines
 
-Multi-line parameter lists and conditions (2026-12-11; the heart is in the plugin, see its section): sample "Multi-line
-parameters and conditions", setting "Multi-line parameter list / condition" (functions, if / elseif, while / for /
-foreach): `one arc` (default, what the plugin does), `own arc + joint` (the head, keyword through `(`, and the body,
-`)` through `{`, are drawn as two arcs joined like `} else {`) or `own arcs meeting at 90° (heart)` (with `)` and
-`{` on one line: both arcs cut where their circles cross, each arriving at 45°, so they form a sideways heart whose
-point stays left of the code). Only drawing: the branch stays one branch (`tag.head` from `parse`; `drawCurves`
-draws each tag with a head as two parts, `vk` maps them to the real branch, both parts in its state), so
-exclusion / inference are unchanged; `(` and `)` join the matching highlights. No split when the body is on the `)`
-line (`) {}`). `heartX` / `shapeHeart` in `drawCurves`.
-The setting "Multi-line parameter list / condition" has a third option `own arc + joint` (joint even on one line),
-not in the plugin.
+Multi-line parameter lists and conditions (2026-12-11): sample "Multi-line parameters and conditions", setting
+"Multi-line parameter list / condition" (functions, if / elseif, while / for / foreach): `one arc` (default here; the
+plugin with its setting off), `own arc + joint` (the head, keyword through `(`, and the body, `)` through `{`, are
+drawn as two arcs joined like `} else {`) or `own arcs meeting at 90° (heart)` (the plugin's default; with `)` and `{`
+on one line: both arcs cut where their circles cross, each arriving at 45°, so they form a sideways heart whose point
+stays left of the code). Only drawing: the branch stays one branch (`tag.head` from `parse`; `drawCurves` draws each
+tag with a head as two parts, `vk` maps them to the real branch, both parts in its state), so exclusion / inference
+are unchanged; `(` and `)` join the matching highlights. No split when the body is on the `)` line (`) {}`). `heartX`
+/ `shapeHeart` in `drawCurves`. `own arc + joint` (a joint even where `) {` are on one line) is not in the plugin.
 
 ## Attributes
 
@@ -39,7 +38,7 @@ almost 1); otherwise it meets a turn of the river (a circle inside it, touching 
 with `sideShrink` × R0 below it. The horizontal piece fills the rest up to the case keyword; fallback (nothing fits):
 smaller radii. Setting `sideLimit` chooses this (default) or the alternative tried: shrink, but the horizontal piece
 at most `sideHorizontal` × the radius (default 1), below the vertical part the smallest radius that allows (the
-earliest joint). Replaced a fixed cap of 1/2 line (setting `caseJoinR`, removed). States as with parallel opening arcs (`strokeSideRivers`): with the caret after case j the river is
+earliest joint). States as with parallel opening arcs (`strokeSideRivers`): with the caret after case j the river is
 green from case j's joint on, i.e. where all possible inflows (cases 0…j) have joined, even if that is only the last
 few px of the arc (user, 2026-12-13). Also
 `one arc per case to the group's end` (user idea 2026-12-13, to compare: each case its own arc down to the group's end,

@@ -2582,8 +2582,8 @@ final class CodeBlockArcsHighlighter {
     // ---------------------------------------------------------------- painting
 
     /**
-     * Class background (user design, see AGENTS.md): the area inside the arcs of classes, without the arcs of the
-     * functions directly in a class and without the doc comments of both (comment lines directly above; from the
+     * Class background (user design, see spec/class-background.md): the area inside the arcs of classes, without the
+     * arcs of the functions directly in a class and without the doc comments of both (comment lines directly above; from the
      * least indented of their lines to the right, down to the arc's top). In pre-order, so a class inside a method
      * is tinted again. Null if there is no class arc.
      */
