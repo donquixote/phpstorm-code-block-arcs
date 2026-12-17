@@ -1,9 +1,9 @@
 # Architecture: history
 
-- The engine `CodeBlockArcsHighlighter` was copied from Twig Arcs' `TwigArcsHighlighter` (2026-11-29): painting and
-  inference unchanged at first, Twig PSI and tag backgrounds removed.
-- 2026-11-30: widening the gutter's left free painters area for deep nesting was removed with its setting. It needed
-  `EditorGutterComponentEx.reserveLeftFreePaintersAreaWidth` (internal + experimental API, the only `verifyPlugin`
-  problem) and only helps with nested blocks at the same column.
-- 2026-12-11: painting skips blocks outside the painted area; before, every paint computed all curves of the file.
-- 2026-12-11: the option for horizontal scrolling. Variants compared: `prototype.md`.
+- 2026-11-29: The engine `CodeBlockArcsHighlighter` was copied from `TwigArcsHighlighter` in Twig Arcs. Painting and
+  inference stayed the same at first. The Twig syntax tree and the tag backgrounds were removed.
+- 2026-11-30: A setting that widened the gutter's area for plugins was removed. It was meant for deep nesting, but it
+  needed `EditorGutterComponentEx.reserveLeftFreePaintersAreaWidth`, an internal and experimental API, and was the only
+  problem that the plugin verifier reported. It also only helped with nested blocks at the same column.
+- 2026-12-11: Painting skips the blocks outside the painted area. Before, every paint computed all arcs of the file.
+- 2026-12-11: The setting for horizontal scrolling was added. The variants that were compared are in `prototype.md`.

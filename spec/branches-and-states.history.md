@@ -1,31 +1,32 @@
-# Branches, states, greying, inference, caret areas: history
+# Branches and states: history
 
-## Curves
+## Arcs
 
-- 2026-11-30: all branches of a block start at the same x. Before, the arc of a tag further right was shifted right.
+- 2026-11-30: All branches of a block start at the same horizontal position. Before, the arc of a tag that was indented
+  further was moved to the right.
 
 ## States and greyed text
 
-- Arcs inside excluded branches were red like the excluded branch itself (from Twig Arcs' inference commit `3b15fcc`,
-  never a user decision). Grey since 2026-12-12; low opacity was tried as well.
-- A text style of its own for unreachable code was considered 2026-12-13 and dropped: "Unused symbol" is also what the
-  debugger uses (`DfaAssistBase`, PHP debugger setting "Gray out blocks of code that are predicted to be
-  unreachable").
-- Until 2026-12-14 the greyed text was on layer `ADDITIONAL_SYNTAX`, so e.g. `$this->log(...)` in an excluded branch
-  stayed black.
-- 2026-12-12: states stop at function level; before, the enclosing function, class etc. were active too. 2026-12-13:
-  exception for the class of a method.
-- 2026-12-12: with the caret in a `catch`, the other catches are excluded; before, they stayed blue.
-- The user only specified that a catch makes the try green; finally follows the same logic.
-- Until 2026-12-17, the try and the finally were also active with the caret after the block, if the code must have
-  passed the block on its way to the caret (and the try after a try / catch without finally, an accepted
-  simplification). Dropped by the user: it told the reader little. The same day the user defined the meaning of green
-  for non-conditional blocks: the caret is inside, which shows where the caret's control flow hierarchy ends. A
-  variant that was postponed and then rejected: non-conditional parts always blue.
+- 2026-12-12: Arcs inside an excluded branch are grey. Before, they were red like the excluded branch. That came from
+  the inference commit `3b15fcc` in Twig Arcs and was never a user decision. A lower opacity was tried as well.
+- 2026-12-13: A text style of its own for unreachable code was considered and dropped. "Unused symbol" is the style
+  that the debugger uses for code it predicts to be unreachable (`DfaAssistBase`, and in the PHP debugger the setting
+  "Gray out blocks of code that are predicted to be unreachable").
+- 2026-12-14: The greyed text moved one level above `ADDITIONAL_SYNTAX`. On that level itself, code such as
+  `$this->log(...)` in an excluded branch stayed black.
+- 2026-12-12: States stop at the innermost function. Before, the enclosing function, class and so on were active too.
+  2026-12-13: The class of a method became the exception.
+- 2026-12-12: With the caret in a `catch`, the other catches are excluded. Before, they stayed blue.
+- The user only specified that a `catch` makes the `try` green. The rule for `finally` follows the same logic.
+- 2026-12-17: `try` and `finally` were also active with the caret after the block, if the code must have passed the
+  block on its way to the caret. After a `try` / `catch` without `finally`, the `try` was active too, as an accepted
+  simplification. The user dropped this, because it told the reader little. On the same day, the user defined the
+  meaning of green for non-conditional blocks: the caret is inside, so the green arcs show where the control flow
+  hierarchy of the caret ends. The variant that non-conditional parts are always blue was considered and rejected.
 
 ## Condition inference
 
-- Ported from Twig Arcs.
-- Until 2026-12-14 the conditions that decided another block had a pale yellow background (`MATCHED_CONDITION`,
-  "Condition that decided another block"). Removed with its color key and the `colorSchemes/*.xml` that only held its
-  default.
+- The inference was ported from Twig Arcs.
+- 2026-12-14: The conditions that decided another block lost their pale yellow background (color key
+  `MATCHED_CONDITION`, "Condition that decided another block"). The color key and the `colorSchemes/*.xml` files,
+  which only held its default, were removed with it.
