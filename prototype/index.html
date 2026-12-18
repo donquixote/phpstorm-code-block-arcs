@@ -830,7 +830,7 @@ function after(): int {
 <div>{% if footer %}
   {{ footer }}
 {% endif %}</div>
-{# One line: no arc. #}
+{# One line: no arc, but the tags still match. #}
 {% if compact %}<hr>{% endif %}
 {{ include('teaser.html.twig', {
   title: node.label,
@@ -1845,6 +1845,9 @@ function loadSample() {
 }
 loadSample();
 let text, lines, lineStarts, tokens, blocks, assignments, ternaries, caret = 0;
+// Matching keywords of constructs without a block (Twig: the tags of a block on one line, see parseTwig). Like the
+// plugin's ArcsStructure.matchOnly: no arc and no states, but the caret on one of the tags highlights all of them.
+let matchOnly = [];
 
 function setText(t) {
   text = t.replace(/\t/g, '    ');
@@ -1853,9 +1856,10 @@ function setText(t) {
   let o = 0;
   for (const l of lines) { lineStarts.push(o); o += l.length + 1; }
   JS = isJs(sampleName);
+  matchOnly = [];
   if (isTwig(sampleName)) {
     tokens = tokenizeTwig(text);
-    ({ blocks, assignments } = parseTwig(text));
+    ({ blocks, assignments, matchOnly } = parseTwig(text));
   } else if (JS) {
     tokens = tokenizeJs(text);
     ({ blocks, assignments } = parse(tokens));
@@ -2535,10 +2539,14 @@ function parseTwig(t) {
     }
   });
 
-  const blocks = [], assignments = [];
+  const blocks = [], assignments = [], matchOnly = [];
   const tagOf = (tg, cond, isElse) => ({ a: tg.a, b: tg.b, endLine: lineOfOffset(tg.a), startLine: lineOfOffset(tg.a), hl: [[tg.a, tg.b]], cond, isElse });
   const placeholder = o => ({ a: o, b: o, endLine: lineOfOffset(o), startLine: lineOfOffset(o), hl: [], cond: null, placeholder: true });
-  const add = block => { if (block.tags[0].startLine !== block.tags[block.tags.length - 1].endLine) blocks.push(block); };
+  // a block on one line gets no arc: only its tags match (the IDE doesn't match Twig tags itself)
+  const add = block => {
+    if (block.tags[0].startLine !== block.tags[block.tags.length - 1].endLine) blocks.push(block);
+    else if (!block.openStart && !block.openEnd) matchOnly.push(block.tags.flatMap(tg => tg.hl));
+  };
   // end of the last content (non-blank text) before offset o
   const contentBefore = o => { let j = o; while (j > 0 && /\s/.test(t[j - 1])) j--; return j; };
   // first content in [from, to), or -1
@@ -2615,7 +2623,7 @@ function parseTwig(t) {
     b.through = b.also = b.always = null;
   }
   nest(blocks);
-  return { blocks, assignments };
+  return { blocks, assignments, matchOnly };
 }
 
 /**
@@ -3046,6 +3054,14 @@ function render() {
       if (caret < ma || caret > mb) continue;
       const rank = !byToken ? 0 : ma < caret && caret < mb ? 0 : mb === caret ? 1 : 2;
       if (rank < bestRank || (rank === bestRank && mb - ma < best)) { matchedShows = rule.shows; bestRank = rank; best = mb - ma; }
+    }
+  }
+  for (const group of matchOnly) {
+    if (!byToken && (caret < group[0][0] || caret > group[group.length - 1][1])) continue;
+    for (const [ma, mb] of group) {
+      if (caret < ma || caret > mb) continue;
+      const rank = !byToken ? 0 : ma < caret && caret < mb ? 0 : mb === caret ? 1 : 2;
+      if (rank < bestRank || (rank === bestRank && mb - ma < best)) { matchedShows = group; bestRank = rank; best = mb - ma; }
     }
   }
   window.matchedShows = matchedShows; // read by headless checks
