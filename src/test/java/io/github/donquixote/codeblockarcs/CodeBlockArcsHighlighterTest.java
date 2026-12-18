@@ -235,6 +235,20 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
         String line = "if ($a > $b) {return 1;} elseif ($a < $b) {    return -1;  } else {    return <caret>0;  }";
         assertEquals(List.of("return 1;", "return -1;"), greyed("<?php\nfunction f($a, $b) {\n  " + line + "\n}\n"));
         assertEquals(List.of("return 1;", "return -1;"), greyed("<?php\n" + line + "\n"));
+        // the condition over several lines, both branches on the last line
+        assertEquals(List.of("print 'not both';"), greyed("""
+                <?php
+                if (
+                  $a > 0
+                ) { print '<caret>both'; } else { print 'not both'; }
+                """));
+        assertEquals(List.of("case 1:", "print 'one'; break;", "default:", "return 'many';"), greyed("""
+                <?php
+                function describe(int $code): string {
+                  switch ($code) { case 1: print 'one'; break; case 2: case 3: print '<caret>few'; break; default: return 'many'; }
+                  return 'known';
+                }
+                """));
     }
 
     private List<String> greyed(String php) {
