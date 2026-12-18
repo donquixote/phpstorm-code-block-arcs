@@ -1713,7 +1713,7 @@ const DEFAULTS = {
   teethJaw: true,
   teethLeaves: LEAVES_POINTED,
   teethCurve: 0.5,
-  teethCurveBumps: 0.5,
+  teethFullness: 0.5,
   teethLeafHeight: 0.75,
   classTeeth: false,
   glowFor: GLOW_OFF,
@@ -1803,9 +1803,9 @@ const CONTROLS = [
     ['teethRay', 'Rays, fading rays, triangles: length (px)', 'range', 1, 10, 0.5],
     ['teethJaw', 'Triangles: bases touch and replace the arc line', 'check'],
     ['teethLeaves', 'Triangles: on the arc of a parameter list or of attributes', 'select', [LEAVES_POINTED, LEAVES_ROUND, LEAVES_BUMPS, LEAVES_FLAT, LEAVES_NONE]],
-    ['teethCurve', 'Triangles, with flower leaves: sides curved inward (0 = straight)', 'range', 0, 1, 0.05],
-    ['teethCurveBumps', 'Triangles, with bumps: sides curved inward (0 = straight)', 'range', 0, 1, 0.05],
+    ['teethCurve', 'Triangles: sides curved inward (0 = straight)', 'range', 0, 1, 0.05],
     ['teethLeafHeight', 'Leaves / bumps: height, relative to the triangles', 'range', 0.4, 1, 0.05],
+    ['teethFullness', 'Leaves / bumps: fullness (leaves: how far the sides bulge; bumps with a head: waist / head; flat bumps: width of the top)', 'range', 0, 1, 0.05],
   ]],
   ['Function glow', [
     ['glowFor', 'On the outside (left) of', 'select', [GLOW_OFF, GLOW_FUNCTIONS, GLOW_METHODS]],
@@ -1875,6 +1875,7 @@ function load() {
       if (![GLOW_ARC, GLOW_BG].includes(s.scopeGlow)) s.scopeGlow = GLOW_ARC; // 'none', the old linear / soft fade
       if (![1, 1.5, 2].includes(+s.glowWidth)) s.glowWidth = 1; // the old free width
       if (s.teethLeaves === 'bumps (sides start along the arc)') s.teethLeaves = LEAVES_FLAT; // renamed
+      delete s.teethCurveBumps; // merged into teethCurve
       if (s.crown) { // renamed: crown -> teeth
         s.teeth = s.crown === 'rays' ? TEETH_RAYS : s.crown === 'dotted line' ? TEETH_DOTS : TEETH_NONE;
         for (const k of ['Offset', 'Spacing', 'Dot', 'Ray']) if (s['crown' + k] !== undefined) s['teeth' + k] = s['crown' + k];
@@ -3531,18 +3532,18 @@ function render() {
       : S.teeth === TEETH_RAYS || S.teeth === TEETH_FADING ? S.teethRay + S.teethDot / 2 : S.teethRay);
     /*
      * Bumps with a head (S.teethLeaves): the right half in a box of base width 1 and height 1, x from the axis.
-     * f scales the head (half width f, at 0.6 of the height) and the waist (half width f / 2, at 0.3); the base end
+     * f scales the head (half width f, at 0.6 of the height) and the waist (half width r × f, at 0.3); the base end
      * is at 0.5. pts: [A, c1, c2, W, c3, c4, H, c5, c6, T] of three cubic Béziers; hb: the length of the first
      * handle, along the curve at the base end.
      */
-    const bumpHalf = f => {
-      const wx = f / 2, hx = f, hw = 0.3, hh = 0.6, K = 0.5523, hb = (0.5 - wx) * 0.6;
+    const bumpHalf = (f, r) => {
+      const wx = r * f, hx = f, hw = 0.3, hh = 0.6, K = 0.5523, hb = (0.5 - wx) * 0.6;
       return { hb, pts: [[0.5, 0], [0.5 - hb, 0], [wx, hw * 0.5], [wx, hw], [wx, hw + (hh - hw) * 0.5], [hx, hh - (hh - hw) * 0.4],
                          [hx, hh], [hx, hh + (1 - hh) * K], [hx * K, 1], [0, 1]] };
     };
     // the bump's area (both halves) as a fraction of its box: the integral of x dy along the three curves
-    const bumpArea = f => {
-      const p = bumpHalf(f).pts;
+    const bumpArea = (f, r) => {
+      const p = bumpHalf(f, r).pts;
       let a = 0;
       for (const s of [0, 3, 6]) {
         const [P0, P1, P2, P3] = p.slice(s, s + 4);
@@ -3560,8 +3561,10 @@ function render() {
     // The head stays between 0.2 and 0.6 base widths wide (f in [0.1, 0.3]), so that neighbouring heads keep a gap
     // and the bumps don't read as a chain: then the bumps are lighter than the triangles (a taller bump,
     // S.teethLeafHeight, needs a smaller head for the same area).
-    const bumpA0 = bumpArea(0), bumpA1 = bumpArea(1);
-    const bumpScaleFor = area => Math.max(0.1, Math.min(0.3, (area - bumpA0) / (bumpA1 - bumpA0)));
+    const bumpScaleFor = (area, r) => {
+      const a0 = bumpArea(0, r), a1 = bumpArea(1, r);
+      return Math.max(0.1, Math.min(0.3, (area - a0) / (a1 - a0)));
+    };
     // inward (class arcs, S.classTeeth): on the right side of the curve instead of the left, at class-arc opacity
     const drawTeeth = (runs, style, inward = false) => {
       const step = S.teethSpacing, rays = S.teeth === TEETH_RAYS, tri = S.teeth === TEETH_TRIANGLES;
@@ -3575,12 +3578,13 @@ function render() {
       ctx.fillStyle = ctx.strokeStyle = own ? S.classColor : color;
       ctx.lineWidth = S.teethDot; ctx.lineCap = 'round'; ctx.setLineDash([]);
       const triangles = new Path2D(); // all triangles filled at once: overlapping bases don't get darker
-      // the triangles' sides curved inward, only when the parameter / attribute arcs have other teeth: by its own
-      // slider for leaves (S.teethCurve) and for bumps (S.teethCurveBumps)
-      const bumps = S.teethLeaves === LEAVES_BUMPS || S.teethLeaves === LEAVES_FLAT;
-      const curveK = !tri || S.teethLeaves === LEAVES_NONE ? 0 : bumps ? S.teethCurveBumps : S.teethCurve;
+      // the triangles' sides curved inward (S.teethCurve, user: always, also without leaves or bumps)
+      const curveK = tri ? S.teethCurve : 0;
+      // S.teethFullness (0..1, default 0.5), read by each shape in its own way (user): the handle length of the
+      // leaves' sides, the waist / head ratio of bumps with a head, the top width of flat bumps
+      const full = S.teethFullness, bumpWaist = 0.2 + 0.6 * full;
       // bumps with a head: as heavy as the triangle (with its curved sides) at its full height
-      const bumpScale = bumpScaleFor((1 - curveK / 3) / (2 * S.teethLeafHeight));
+      const bumpScale = bumpScaleFor((1 - curveK / 3) / (2 * S.teethLeafHeight), bumpWaist);
       for (const line of flattenRuns(runs)) {
         // 1. samples along the line every H px: position, outward normal, tangent, and the longest a tooth may be there
         const H = 0.5, samples = [];
@@ -3646,16 +3650,18 @@ function render() {
             // reaches the tip at the angle `tip` above the base's direction (control point `v` back from the tip).
             // Round: tip 0°, the controls of a quarter ellipse. Pointed: tip 30°, so the sides meet at 120°; a
             // sharper tip would make the sides bend back and forth (S-shaped), because the leaf is wider than high.
-            const K = 0.5523; // cubic Bézier approximation of a quarter circle / ellipse
             const pointed = S.teethLeaves === LEAVES_POINTED, tip = pointed ? Math.PI / 6 : 0;
-            const up = ray * (pointed ? 0.55 : K), v = (pointed ? 0.55 : K) / Math.cos(tip);
+            // fullness: the handles from 0.3 (thin) to 0.8 (full); 0.5 gives 0.55, about a quarter ellipse (K)
+            const hk = 0.3 + 0.5 * full, v = hk / Math.cos(tip);
             const cx = Math.cos(tip) * v, cy = Math.sin(tip) * v; // in half widths (tx, ty are w / 2 long)
+            // the base handle ends no higher than the tip handle, else a full, short leaf would bend back and forth
+            const up = Math.max(0, Math.min(ray * hk, ray - cy * w / 2));
             if (S.teethLeaves === LEAVES_BUMPS) {
               // A head wider than its waist (user): from each end of the base along the curve, in to the waist,
               // out to the head's widest point and round over the top. Local coordinates: x across (in base widths,
               // from the axis), y up (in the bump's height); the right half, mirrored for the left one.
               const at2 = (x, y) => [px + nx * (off + y * ray) + ux * x * w, py + ny * (off + y * ray) + uy * x * w];
-              const half = bumpHalf(bumpScale);
+              const half = bumpHalf(bumpScale, bumpWaist);
               const lt = n0.tx * half.hb * w, lu = n0.ty * half.hb * w, rt = n1.tx * half.hb * w, ru = n1.ty * half.hb * w;
               const L = half.pts.map(([x, y]) => at2(-x, y)), R = half.pts.map(([x, y]) => at2(x, y));
               // L / R: [A, (c1), c2, W, c3, c4, H, c5, c6, T]; c1 along the curve at the base end (its tangent)
@@ -3676,7 +3682,7 @@ function render() {
               // across and fills the fraction 1/2 - 3/10 * (hb - ht) / s of its s × height rectangle (exact for
               // these handles: hb along the base, ht level at the top), so with ht = 0.2 s, hb follows directly.
               // the area of the triangle (with its curved sides, curveK) at the bump's lower height ray
-              const p = 0.12 * w, sp = w / 2 - p, need = (tooth * w / 2 * (1 - curveK / 3) / ray / 2 - p) / sp;
+              const p = 0.24 * full * w, sp = w / 2 - p, need = (tooth * w / 2 * (1 - curveK / 3) / ray / 2 - p) / sp;
               const ht = 0.2 * sp, hb = Math.max(0, ht + (0.5 - need) * sp * 10 / 3); // >= 0: no loop at the base
               const sx = ex - ux * p, sy = ey - uy * p, qx = ex + ux * p, qy = ey + uy * p;
               triangles.moveTo(ax, ay);

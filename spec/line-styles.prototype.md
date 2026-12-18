@@ -85,18 +85,21 @@ How they are placed:
   keep their spacing.
 
 Teeth on the arc of a parameter list over several lines, or of attributes on their own lines (user): with triangles,
-the select `teethLeaves`, "Triangles: on the arc of a parameter list or of attributes", gives them another
-shape. The base stays that of the triangle, and the arc's body keeps its triangles. The counter arc below the
-attributes gets the shape of the attributes. Two sliders balance the two
-shapes, because with small teeth the difference was not strong enough (user):
+the select `teethLeaves`, "Triangles: on the arc of a parameter list or of attributes", gives them another shape. The
+base stays that of the triangle, and the arc's body keeps its triangles. The counter arc below the attributes gets the
+shape of the attributes. With small teeth the difference was not strong enough (user), so three sliders shape them:
 
-- `teethLeafHeight`, "Leaves / bumps: height, relative to the triangles" (default 0.75): leaves and
-  bumps are shorter than the triangles. The room reserved for the teeth stays that of the triangles.
-- `teethCurve`, "Triangles, with flower leaves: sides curved inward", and `teethCurveBumps`, "Triangles, with
-  bumps: sides curved inward" (both default 0.5; separate, user): while leaves or bumps are on, the triangles get
-  concave sides and look pointier, like thorns. Each side is a quadratic Bézier curve whose control point is the middle
-  of the straight side, moved towards the triangle's axis by the slider's value × 1/4 of the base. That takes the value
-  / 3 off the triangle's area. 0 gives straight sides.
+- `teethCurve`, "Triangles: sides curved inward" (default 0.5, 0 = straight): the triangles get concave sides and
+  look pointier, like thorns. It applies to all triangles, also without leaves or bumps (user: one slider; the plugin
+  might later couple the choices). Each side is a quadratic Bézier curve whose control point is the middle of the
+  straight side, moved towards the triangle's axis by `teethCurve` × 1/4 of the base. That takes `teethCurve` / 3 off
+  the triangle's area.
+- `teethLeafHeight`, "Leaves / bumps: height, relative to the triangles" (default 0.75): leaves and bumps are shorter
+  than the triangles. The room reserved for the teeth stays that of the triangles.
+- `teethFullness`, "Leaves / bumps: fullness" (default 0.5), read by each shape in its own way (user): for leaves, how
+  far the sides bulge (the handles of their Bézier curves, from 0.3 to 0.8 of the leaf); for bumps with a head, the
+  waist's width relative to the head (0.2 to 0.8); for flat bumps, the width of the top (0 to 0.48 of the base). A
+  full leaf's base handle ends no higher than its tip handle, else a short leaf's sides would bend back and forth.
 
 The values of `teethLeaves`:
 
@@ -107,25 +110,27 @@ The values of `teethLeaves`:
   and overlap the neighbouring leaf a little. Each side is one cubic Bézier curve. The sides meet at 120°. A sharper
   tip would make the sides bend back and forth, because a leaf is wider than it is high.
 - `flower leaves, round (half ellipse)`: the same, with a round top instead of a tip.
-- `bumps with a head (sides start along the arc)` (user): like a mushroom. Each side starts tangential to the curve
-  at the end of the base, goes in to a waist, out to the head's widest point and round over the top; three cubic Bézier
-  curves per side, mirrored. In a box of base width 1 and bump height 1: the waist is at 0.3 of the height and half as
-  wide as the head, the head is widest at 0.6. A factor f sets both widths (head f × 2 wide). The area is linear in f
-  (the heights are fixed), so `bumpScaleFor` gets f for the triangle's area (with its curved sides, at the triangle's
-  full height) from two areas computed once per frame (`bumpArea`, the integral of x dy along the curves), without
-  searching. f stays between 0.1 and 0.3, so a head is at most 0.6 of the base wide and neighbouring heads keep a gap:
-  at 0.75 the heads almost touched and the row looked like a chain. With the default height (0.75 of the triangle) the
-  cap applies, so the bumps are lighter than the triangles; a taller bump needs a smaller head. On a sharp curve the
-  base follows the curve, so the bump stands rotated and looks skewed, though it is symmetric about its axis.
+- `bumps with a head (sides start along the arc)` (user): like a mushroom. Each side starts tangential to the curve at
+  the end of the base, goes in to a waist, out to the head's widest point and round over the top; three cubic Bézier
+  curves per side, mirrored. In a box of base width 1 and bump height 1: the waist is at 0.3 of the height and as wide
+  as the head × the fullness ratio (half at the default), the head is widest at 0.6. A factor f sets both widths (head
+  f × 2 wide). The area is linear in f (the heights are fixed), so `bumpScaleFor` gets f for the triangle's area (with
+  its curved sides, at the triangle's full height) from two areas computed once per frame (`bumpArea`, the integral of
+  x dy along the curves), without searching. f stays between 0.1 and 0.3, so a head is at most 0.6 of the base wide
+  and neighbouring heads keep a gap: at 0.75 the heads almost touched and the row looked like a chain. With the
+  default height (0.75 of the triangle) the cap applies, so the bumps are lighter than the triangles; a taller bump
+  needs a smaller head. On a sharp curve the base follows the curve, so the bump stands rotated and looks skewed,
+  though it is symmetric about its axis.
 - `bumps with a flat top (tried before)`: the sides start tangential to the curve and rise to a flat top, so that a
-  bump does not look like a triangle (user). The top is a straight line of 0.24 of the base's width at the full
-  height. Each side is one cubic Bézier curve, an S from the end of the base (along the curve) to the end of the top
-  (level), so the sides join the top smoothly. A bump has the same area as the triangle (with its curved sides, at the
-  triangle's full height), so that the row has the same weight (user). For that, the sides stay low near the base and
-  rise steeply near the top: the handle along the base is longer than the one at the top. The area under such a side
-  is linear in the two handle lengths, so the base handle is computed directly from the top handle (0.2 of the side's
-  width), without searching. The user first called them pimples. A round top was tried first: it looked too much like
-  the triangles. Then a wider flat top with equal handles: heavier than the triangles.
+  bump does not look like a triangle (user). The top is a straight line of 0.24 × 2 × `teethFullness` (0.24 at the
+  default) of the base's width at the full height. Each side is one cubic Bézier curve, an S from the end of the base
+  (along the curve) to the end of the top (level), so the sides join the top smoothly. A bump has the same area as the
+  triangle (with its curved sides, at the triangle's full height), so that the row has the same weight (user). For
+  that, the sides stay low near the base and rise steeply near the top: the handle along the base is longer than the
+  one at the top. The area under such a side is linear in the two handle lengths, so the base handle is computed
+  directly from the top handle (0.2 of the side's width), without searching. The user first called them pimples. A
+  round top was tried first: it looked too much like the triangles. Then a wider flat top with equal handles: heavier
+  than the triangles.
 - `triangles, as on the body`.
 
 Cost: a leaf is two cubic Bézier curves, a bump with a head six, added to the path that already holds all triangles,
