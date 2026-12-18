@@ -1627,7 +1627,8 @@ const LOOP_AS_NC = 'single line (as other non-conditional blocks)', LOOP_DOUBLE 
 const TEETH_NONE = 'none', TEETH_DOTS = 'dots', TEETH_RAYS = 'rays', TEETH_FADING = 'rays, fading', TEETH_TRIANGLES = 'triangles';
 // Triangle teeth on the arc of a parameter list or of attributes (S.teethLeaves): flower leaves, or the same triangles
 const LEAVES_POINTED = 'flower leaves, pointed', LEAVES_ROUND = 'flower leaves, round (half ellipse)',
-  LEAVES_BUMPS = 'bumps (sides start along the arc)', LEAVES_NONE = 'triangles, as on the body';
+  LEAVES_BUMPS = 'bumps with a head (sides start along the arc)', LEAVES_FLAT = 'bumps with a flat top (tried before)',
+  LEAVES_NONE = 'triangles, as on the body';
 // Switch / match (S.switchArcs): one arc per case group / arm (from its first case to its break), or one arc per case /
 // arm from the switch / match keyword to the case keyword (the arm's first value), all fanning out from the keyword's
 // line, nested (the arc to the last case outermost). S.switchOuter: the outer arc (keyword to "}") as the outermost
@@ -1800,7 +1801,7 @@ const CONTROLS = [
     ['teethDot', 'Dot size / ray width (px)', 'range', 0.5, 3, 0.25],
     ['teethRay', 'Rays, fading rays, triangles: length (px)', 'range', 1, 10, 0.5],
     ['teethJaw', 'Triangles: bases touch and replace the arc line', 'check'],
-    ['teethLeaves', 'Triangles: on the arc of a parameter list or of attributes', 'select', [LEAVES_POINTED, LEAVES_ROUND, LEAVES_BUMPS, LEAVES_NONE]],
+    ['teethLeaves', 'Triangles: on the arc of a parameter list or of attributes', 'select', [LEAVES_POINTED, LEAVES_ROUND, LEAVES_BUMPS, LEAVES_FLAT, LEAVES_NONE]],
     ['teethCurve', 'Triangles, with leaves or bumps: sides curved inward (0 = straight)', 'range', 0, 1, 0.05],
     ['teethLeafHeight', 'Leaves / bumps: height, relative to the triangles', 'range', 0.4, 1, 0.05],
   ]],
@@ -1871,6 +1872,7 @@ function load() {
       if (s.switchArcs === SW_RIVERS + ' (switch)') s.switchArcs = SW_RIVERS; // renamed (match arms got rivers too)
       if (![GLOW_ARC, GLOW_BG].includes(s.scopeGlow)) s.scopeGlow = GLOW_ARC; // 'none', the old linear / soft fade
       if (![1, 1.5, 2].includes(+s.glowWidth)) s.glowWidth = 1; // the old free width
+      if (s.teethLeaves === 'bumps (sides start along the arc)') s.teethLeaves = LEAVES_FLAT; // renamed
       if (s.crown) { // renamed: crown -> teeth
         s.teeth = s.crown === 'rays' ? TEETH_RAYS : s.crown === 'dotted line' ? TEETH_DOTS : TEETH_NONE;
         for (const k of ['Offset', 'Spacing', 'Dot', 'Ray']) if (s['crown' + k] !== undefined) s['teeth' + k] = s['crown' + k];
@@ -3525,6 +3527,39 @@ function render() {
     const TEETH_GROWTH = 0.5; // how much longer a tooth may be than its neighbour, per px along the curve
     const teethExtent = () => (jaw() ? 0 : S.teethOffset) + (S.teeth === TEETH_DOTS ? S.teethDot / 2
       : S.teeth === TEETH_RAYS || S.teeth === TEETH_FADING ? S.teethRay + S.teethDot / 2 : S.teethRay);
+    /*
+     * Bumps with a head (S.teethLeaves): the right half in a box of base width 1 and height 1, x from the axis.
+     * f scales the head (half width f, at 0.6 of the height) and the waist (half width f / 2, at 0.3); the base end
+     * is at 0.5. pts: [A, c1, c2, W, c3, c4, H, c5, c6, T] of three cubic Béziers; hb: the length of the first
+     * handle, along the curve at the base end.
+     */
+    const bumpHalf = f => {
+      const wx = f / 2, hx = f, hw = 0.3, hh = 0.6, K = 0.5523, hb = (0.5 - wx) * 0.6;
+      return { hb, pts: [[0.5, 0], [0.5 - hb, 0], [wx, hw * 0.5], [wx, hw], [wx, hw + (hh - hw) * 0.5], [hx, hh - (hh - hw) * 0.4],
+                         [hx, hh], [hx, hh + (1 - hh) * K], [hx * K, 1], [0, 1]] };
+    };
+    // the bump's area (both halves) as a fraction of its box: the integral of x dy along the three curves
+    const bumpArea = f => {
+      const p = bumpHalf(f).pts;
+      let a = 0;
+      for (const s of [0, 3, 6]) {
+        const [P0, P1, P2, P3] = p.slice(s, s + 4);
+        let prev = P0;
+        for (let i = 1; i <= 64; i++) {
+          const t = i / 64, u = 1 - t, b = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
+          const q = [0, 1].map(c => b[0] * P0[c] + b[1] * P1[c] + b[2] * P2[c] + b[3] * P3[c]);
+          a += (q[0] + prev[0]) / 2 * (q[1] - prev[1]);
+          prev = q;
+        }
+      }
+      return 2 * a;
+    };
+    // The area is linear in f (the heights are fixed), so two evaluations give f for a wanted area directly.
+    // The head stays between 0.2 and 0.6 base widths wide (f in [0.1, 0.3]), so that neighbouring heads keep a gap
+    // and the bumps don't read as a chain: then the bumps are lighter than the triangles (a taller bump,
+    // S.teethLeafHeight, needs a smaller head for the same area).
+    const bumpA0 = bumpArea(0), bumpA1 = bumpArea(1);
+    const bumpScaleFor = area => Math.max(0.1, Math.min(0.3, (area - bumpA0) / (bumpA1 - bumpA0)));
     // inward (class arcs, S.classTeeth): on the right side of the curve instead of the left, at class-arc opacity
     const drawTeeth = (runs, style, inward = false) => {
       const step = S.teethSpacing, rays = S.teeth === TEETH_RAYS, tri = S.teeth === TEETH_TRIANGLES;
@@ -3540,6 +3575,8 @@ function render() {
       const triangles = new Path2D(); // all triangles filled at once: overlapping bases don't get darker
       // the triangles' sides curved inward (S.teethCurve), only when the parameter / attribute arcs have other teeth
       const curveK = tri && S.teethLeaves !== LEAVES_NONE ? S.teethCurve : 0;
+      // bumps with a head: as heavy as the triangle (with its curved sides) at its full height
+      const bumpScale = bumpScaleFor((1 - curveK / 3) / (2 * S.teethLeafHeight));
       for (const line of flattenRuns(runs)) {
         // 1. samples along the line every H px: position, outward normal, tangent, and the longest a tooth may be there
         const H = 0.5, samples = [];
@@ -3610,6 +3647,25 @@ function render() {
             const up = ray * (pointed ? 0.55 : K), v = (pointed ? 0.55 : K) / Math.cos(tip);
             const cx = Math.cos(tip) * v, cy = Math.sin(tip) * v; // in half widths (tx, ty are w / 2 long)
             if (S.teethLeaves === LEAVES_BUMPS) {
+              // A head wider than its waist (user): from each end of the base along the curve, in to the waist,
+              // out to the head's widest point and round over the top. Local coordinates: x across (in base widths,
+              // from the axis), y up (in the bump's height); the right half, mirrored for the left one.
+              const at2 = (x, y) => [px + nx * (off + y * ray) + ux * x * w, py + ny * (off + y * ray) + uy * x * w];
+              const half = bumpHalf(bumpScale);
+              const lt = n0.tx * half.hb * w, lu = n0.ty * half.hb * w, rt = n1.tx * half.hb * w, ru = n1.ty * half.hb * w;
+              const L = half.pts.map(([x, y]) => at2(-x, y)), R = half.pts.map(([x, y]) => at2(x, y));
+              // L / R: [A, (c1), c2, W, c3, c4, H, c5, c6, T]; c1 along the curve at the base end (its tangent)
+              triangles.moveTo(...L[0]);
+              triangles.bezierCurveTo(L[0][0] + lt, L[0][1] + lu, ...L[2], ...L[3]);
+              triangles.bezierCurveTo(...L[4], ...L[5], ...L[6]);
+              triangles.bezierCurveTo(...L[7], ...L[8], ...L[9]);
+              triangles.bezierCurveTo(...R[8], ...R[7], ...R[6]);
+              triangles.bezierCurveTo(...R[5], ...R[4], ...R[3]);
+              triangles.bezierCurveTo(...R[2], R[0][0] - rt, R[0][1] - ru, ...R[0]);
+              triangles.closePath();
+              continue;
+            }
+            if (S.teethLeaves === LEAVES_FLAT) {
               // A flat top (user), so that a bump doesn't look like a triangle: a straight plateau of 0.24 of the
               // width at the full height. Each side one cubic Bézier, an S from the base end (along the curve) to
               // the plateau's end (level). The same area as the triangle (user: the same weight): a side spans s
