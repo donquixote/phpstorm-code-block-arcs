@@ -1713,6 +1713,7 @@ const DEFAULTS = {
   teethJaw: true,
   teethLeaves: LEAVES_POINTED,
   teethCurve: 0.5,
+  teethCurveBumps: 0.5,
   teethLeafHeight: 0.75,
   classTeeth: false,
   glowFor: GLOW_OFF,
@@ -1802,7 +1803,8 @@ const CONTROLS = [
     ['teethRay', 'Rays, fading rays, triangles: length (px)', 'range', 1, 10, 0.5],
     ['teethJaw', 'Triangles: bases touch and replace the arc line', 'check'],
     ['teethLeaves', 'Triangles: on the arc of a parameter list or of attributes', 'select', [LEAVES_POINTED, LEAVES_ROUND, LEAVES_BUMPS, LEAVES_FLAT, LEAVES_NONE]],
-    ['teethCurve', 'Triangles, with leaves or bumps: sides curved inward (0 = straight)', 'range', 0, 1, 0.05],
+    ['teethCurve', 'Triangles, with flower leaves: sides curved inward (0 = straight)', 'range', 0, 1, 0.05],
+    ['teethCurveBumps', 'Triangles, with bumps: sides curved inward (0 = straight)', 'range', 0, 1, 0.05],
     ['teethLeafHeight', 'Leaves / bumps: height, relative to the triangles', 'range', 0.4, 1, 0.05],
   ]],
   ['Function glow', [
@@ -3573,8 +3575,10 @@ function render() {
       ctx.fillStyle = ctx.strokeStyle = own ? S.classColor : color;
       ctx.lineWidth = S.teethDot; ctx.lineCap = 'round'; ctx.setLineDash([]);
       const triangles = new Path2D(); // all triangles filled at once: overlapping bases don't get darker
-      // the triangles' sides curved inward (S.teethCurve), only when the parameter / attribute arcs have other teeth
-      const curveK = tri && S.teethLeaves !== LEAVES_NONE ? S.teethCurve : 0;
+      // the triangles' sides curved inward, only when the parameter / attribute arcs have other teeth: by its own
+      // slider for leaves (S.teethCurve) and for bumps (S.teethCurveBumps)
+      const bumps = S.teethLeaves === LEAVES_BUMPS || S.teethLeaves === LEAVES_FLAT;
+      const curveK = !tri || S.teethLeaves === LEAVES_NONE ? 0 : bumps ? S.teethCurveBumps : S.teethCurve;
       // bumps with a head: as heavy as the triangle (with its curved sides) at its full height
       const bumpScale = bumpScaleFor((1 - curveK / 3) / (2 * S.teethLeafHeight));
       for (const line of flattenRuns(runs)) {

@@ -92,10 +92,11 @@ shapes, because with small teeth the difference was not strong enough (user):
 
 - `teethLeafHeight`, "Leaves / bumps: height, relative to the triangles" (default 0.75): leaves and
   bumps are shorter than the triangles. The room reserved for the teeth stays that of the triangles.
-- `teethCurve`, "Triangles, with leaves or bumps: sides curved inward" (default 0.5): while
-  leaves or bumps are on, the triangles get concave sides and look pointier, like thorns. Each side is a quadratic
-  Bézier curve whose control point is the middle of the straight side, moved towards the triangle's axis by
-  `teethCurve` × 1/4 of the base. That takes `teethCurve` / 3 off the triangle's area. 0 gives straight sides.
+- `teethCurve`, "Triangles, with flower leaves: sides curved inward", and `teethCurveBumps`, "Triangles, with
+  bumps: sides curved inward" (both default 0.5; separate, user): while leaves or bumps are on, the triangles get
+  concave sides and look pointier, like thorns. Each side is a quadratic Bézier curve whose control point is the middle
+  of the straight side, moved towards the triangle's axis by the slider's value × 1/4 of the base. That takes the value
+  / 3 off the triangle's area. 0 gives straight sides.
 
 The values of `teethLeaves`:
 
