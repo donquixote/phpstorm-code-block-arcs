@@ -240,8 +240,8 @@ Some consequences:
 
 ### Cases and arms
 
-The case groups of a `switch` and the arms of a `match` have different areas, because the caret on a case label has a
-rule of its own, see "States of the cases" in `switch-match.md`:
+The case groups of a `switch` and the arms of a `match` keep different areas (user decision), because the caret on a
+case label has a rule of its own, see "States of the cases" in `switch-match.md`:
 
 - If only whitespace precedes a case label, it counts from the start of its line.
 - Between two case groups, as between `break;` and the next `case`, the line with the `break;` belongs to the group
