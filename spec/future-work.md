@@ -28,3 +28,18 @@ Ideas that have not been started.
     default => 5,
   };
   ```
+- **Evaluated conditions in `if` / `elseif`** (user idea, not to be built for now), the same thought as for the case
+  values above. With the caret in the first branch, the conditions of the later `elseif` parts are never evaluated, so
+  they could be greyed out too. Today only the content of the excluded branches is greyed. With the caret in the
+  condition of an `elseif`, the first branch has certainly not run, so it could be greyed out. Today the caret on a tag
+  gives the block no states, see "Caret areas" in `branches-and-states.md`.
+
+  ```php
+  if ($a) {
+    foo();
+  } elseif ($b) {
+    bar();
+  }
+  ```
+
+  With the caret in `foo();`, `$b` would be greyed as well. With the caret in `$b`, `foo();` would be greyed.
