@@ -2659,7 +2659,8 @@ function branchAt(b, offset) {
 }
 
 /*
- * Caret-sensitive areas (like the plugin): a tag preceded only by indentation counts from the start of its line, the
+ * Caret-sensitive areas (like the plugin), only for the case groups / arms of a switch / match (see stateBranch for
+ * the other blocks) and the matching keywords' variant "whole tags": a tag preceded only by indentation counts from the start of its line, the
  * end tag to the end of its line. tg.ta / tg.tb: where the caret is "on" the tag; b.cs / b.ce: where it is inside the
  * block; tg.bound: where the branch starts for the caret. Where the previous part ends on one line and the next
  * starts on another (} / else, break; / case, comma / next arm), the branch starts at its keyword line, so the caret
@@ -2668,6 +2669,17 @@ function branchAt(b, offset) {
  */
 const inGap = (b, o) => b.tags.some(tg => tg.gap && tg.gap[0] <= o && o < tg.gap[1]);
 const holds = (b, o) => b.cs <= o && o <= b.ce && !inGap(b, o);
+/*
+ * The branch whose content holds the caret, for the states (active / excluded, greying), or -1 (user decision
+ * 2026-12-18, like the plugin's Block.stateBranch): the caret must be between a branch's tag and the next tag (both
+ * ends included). On a tag, its condition included, it is in no branch. The matching keywords don't use this. The
+ * case groups / arms of a switch / match keep the areas above (their labels have rules of their own).
+ */
+function stateBranch(b, o) {
+  if (b.kind === 'cases' || b.kind === 'arms') return holds(b, o) ? branchAt(b, o) : -1;
+  for (let i = 0; i < b.tags.length - 1; i++) if (b.tags[i].b <= o && o <= b.tags[i + 1].a) return i;
+  return -1;
+}
 
 /*
  * Ternaries "a ? b : c" (PHP, JavaScript, Twig): no block and no arcs, only greying. Returns per ternary the ranges of
@@ -2833,15 +2845,14 @@ function render() {
   // caret get states; the blocks around that function (an enclosing function, class, or an if around a closure)
   // stay as if the caret were outside them: no active branch, nothing excluded, no facts.
   let home = null;
-  for (const b of blocks) if ((b.kind === 'scope' || b.kind === 'class') && holds(b, caret)) home = b; // pre-order: last = innermost
+  for (const b of blocks) if ((b.kind === 'scope' || b.kind === 'class') && stateBranch(b, caret) >= 0) home = b; // pre-order: last = innermost
   const outside = new Set();
   for (let p = home && home.parent; p; p = p.parent) outside.add(p);
   // except (user decision 2026-12-13): the class of a method is active with it (only that class, nothing around it)
   if (home && home.kind === 'scope' && home.parent && home.parent.kind === 'class') outside.delete(home.parent);
   for (const b of blocks) {
-    if (!holds(b, caret)) continue;
-    if (outside.has(b)) continue;
-    const br = branchAt(b, caret);
+    const br = stateBranch(b, caret);
+    if (br < 0 || outside.has(b)) continue;
     active.set(b, br);
     let lo = br, hi = br;
     if (b.through) {
