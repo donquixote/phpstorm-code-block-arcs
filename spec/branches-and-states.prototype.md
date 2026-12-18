@@ -2,6 +2,8 @@
 
 - The states are computed in `home` (states stop at the innermost function) and use the state `'unr'` for unreachable
   code.
+- `condStates` holds the states of the conditions of an `if`, as in the plugin. With the caret in a condition, the
+  block gets its states before the `stateBranch()` check in the main loop.
 - `stateBranch()` finds the branch that holds the caret. For all blocks other than an `if`, the areas are computed in
   `caretAreas()` and `holds()`.
 - The rejected background on the conditions that decided another block is the checkbox "Highlight the matching

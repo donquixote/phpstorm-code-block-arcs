@@ -2961,6 +2961,9 @@ function render() {
   // ---- branch states, like CodeBlockArcsHighlighter.branchStates: 'act' | 'exc' | 'inf' | 'def', and 'unr': inside
   // an excluded branch (unreachable), drawn in the grey of the greyed text (user decision 2026-12-12; before: red)
   const states = new Map();
+  // the states of the conditions of an if / elseif (user decisions 2026-12-18, like the plugin's States): 'act' where
+  // it is certainly evaluated, 'exc' where it is not evaluated (greyed); the final else: its branch's state
+  const condStates = new Map();
   const active = new Map();
   const facts = [];
   // Stop at function level (user decision 2026-12-12): only blocks up to the innermost function / class around the
@@ -2973,8 +2976,19 @@ function render() {
   // except (user decision 2026-12-13): the class of a method is active with it (only that class, nothing around it)
   if (home && home.kind === 'scope' && home.parent && home.parent.kind === 'class') outside.delete(home.parent);
   for (const b of blocks) {
+    if (outside.has(b)) continue;
     const br = stateBranch(b, caret);
-    if (br < 0 || outside.has(b)) continue;
+    if (br < 0) {
+      // the caret in condition k: the conditions before it were false (their branches excluded, facts), conditions
+      // 0..k evaluated, the caret's branch and the later ones undecided
+      const k = b.kind === 'if' ? b.tags.findIndex(t => t.cond && t.cond.a <= caret && caret <= t.cond.b) : -1;
+      if (k >= 0 && k < b.tags.length - 1) {
+        states.set(b, b.tags.slice(1).map((_, i) => i < k ? 'exc' : 'def'));
+        condStates.set(b, b.tags.slice(1).map((_, i) => i <= k ? 'act' : 'def'));
+        for (let i = 0; i < k; i++) { const c = b.tags[i].cond; if (c) facts.push({ c, value: c.neg, src: b }); }
+      }
+      continue;
+    }
     active.set(b, br);
     let lo = br, hi = br;
     if (b.through) {
@@ -3042,6 +3056,13 @@ function render() {
     b.always.forEach((on, i) => { if (on && st[i] !== 'exc' && st[i] !== 'unr') st[i] = 'act'; });
     states.set(b, st);
   }
+  // the conditions of the other if blocks with states: up to the taken branch ('act' / 'inf') in its state, the later
+  // ones not evaluated ('exc'); without a taken branch undecided; inside an excluded branch unreachable
+  for (const [b, st] of states) {
+    if (b.kind !== 'if' || condStates.has(b)) continue;
+    const taken = st.findIndex(x => x === 'act' || x === 'inf');
+    condStates.set(b, st.map((x, i) => !b.tags[i].cond ? x : x === 'unr' ? 'unr' : taken < 0 ? 'def' : i <= taken ? st[taken] : 'exc'));
+  }
   // Caret's case group / arm with several openings: state per opening and per segment of the shared curve
   // (segment j runs from where opening j joins to where opening j+1 joins; the last one includes the closing arc).
   // Caret on a case label / condition j: opening j taken, the others not; segments from j on taken, before j not.
@@ -3101,7 +3122,13 @@ function render() {
       // next tag: termEnd)
       const next = b.tags[i + 1], groupEnd = opens.length && next.termEnd !== undefined ? next.termEnd : next.a;
       const byCase = S.caseGrey === CASE_GREY_EXCLUDED && opens.length > 0; // also a single case: greyed when excluded
-      if (opens.length < 2 && !byCase) { if (st === 'exc') excluded.push([b.tags[i].b, groupEnd]); return; }
+      if (opens.length < 2 && !byCase) {
+        if (st === 'exc') excluded.push([b.tags[i].b, groupEnd]);
+        // a condition that is not evaluated (see condStates)
+        const c = b.tags[i].cond, cs = condStates.get(b);
+        if (c && cs && cs[i] === 'exc') excluded.push([c.a, c.b]);
+        return;
+      }
       // a case group with several cases / an arm with values on several lines (S.caseGrey): label j = its case's
       // range(s) on line j; code j = from label j (the tag for j = 0) to label j + 1 (the next tag)
       // match: values are no code; label j runs on to the next value line, the last one through "=>" (the tag's
@@ -4408,7 +4435,8 @@ function render() {
       }
       hideLine = (b.kind === 'scope' || (b.kind === 'class' && S.classTeeth)) && jaw(); // the teeth replace the line (drawn after the curves, see drawTeeth)
       // Drawn branches: with S.headArcs, a branch with a multi-line head (parameters / condition) is drawn as two:
-      // the head (from its keyword to the ")" line) and the body (from the "{" line); both in the branch's state.
+      // the head (from its keyword to the ")" line) and the body (from the "{" line). The body in the branch's state,
+      // the head of an if / elseif in its condition's state (condStates), else in the branch's state.
       // vk[k]: the real branch of drawn branch k.
       const tg = [], vk = [];
       b.tags.forEach((t, k) => {
@@ -4418,7 +4446,7 @@ function render() {
         if (t.head && S.headArcs !== 'one arc') { tg.push({ endLine: t.head.endLine, startLine: t.head.startLine, head: true }); vk.push(k); }
       });
       const n = tg.length;
-      const st = k => stateOf(b, vk[k]);
+      const st = k => tg[k + 1] && tg[k + 1].head === true && condStates.has(b) ? condStates.get(b)[vk[k]] : stateOf(b, vk[k]);
       let limit = limitFor(b);
       // teeth (S.teeth) stick out left of a function's curve: keep room for them, from the left edge of the arcs'
       // area and from the curve of the block it is nested in (the nest step stays between them)
