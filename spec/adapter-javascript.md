@@ -20,8 +20,8 @@ or PHP files gets no arcs, and neither do Vue or Svelte files (user decision for
   `x => x * 2` has no body and gets no arc.
 - Classes, interfaces and enums, but only if the file has more than one, as in PHP (user decision).
 
-These get no arc: blocks on a single line, bodies without braces, object literals, TypeScript namespaces and modules,
-and labeled statements. Decorators get no arc of their own, so the PHP setting for attributes does not apply.
+These get no arc: bodies without braces, object literals, TypeScript namespaces and modules, and labeled statements.
+A block on a single line is reported, but the engine draws no arc for it, see `branches-and-states.md`. Decorators get no arc of their own, so the PHP setting for attributes does not apply.
 
 A function or class starts at its first modifier, such as `export async function` or `private m()`. Decorators and
 code before the function on its line, such as `const f = ` or `xs.map(`, are not part of it. An arrow function starts

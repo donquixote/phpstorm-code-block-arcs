@@ -354,13 +354,14 @@ public class PhpBlocksTest extends BasePlatformTestCase {
                 "function f() { | }");
     }
 
-    public void testSingleLineAndUnbracedSkipped() {
+    /** A block on one line is reported like any other (the engine draws no arc for it); an unbraced body is skipped. */
+    public void testSingleLineReportedAndUnbracedSkipped() {
         assertBlocks("""
                 <?php
                 if ($a) { return; }
                 if ($b)
                   foo();
-                """);
+                """, "if ($a) { | }");
     }
 
     public void testHighlightsAndConditions() {

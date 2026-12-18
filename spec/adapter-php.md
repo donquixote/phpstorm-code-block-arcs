@@ -14,8 +14,8 @@ templates in the alternative syntax, such as `<?php if ($a): ?> ... <?php endif;
   `namespace Foo { }` with braces. One class per file is the norm, and an arc around the whole file adds nothing (user
   decision).
 
-These get no arc: blocks on a single line, branches without braces or a colon such as `if ($a) foo();`, anonymous
-classes, namespaces and `declare`.
+These get no arc: branches without braces or a colon such as `if ($a) foo();`, anonymous classes, namespaces and
+`declare`. A block on a single line is reported, but the engine draws no arc for it, see `branches-and-states.md`.
 
 ## switch and match
 

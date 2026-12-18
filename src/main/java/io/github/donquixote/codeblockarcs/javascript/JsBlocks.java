@@ -78,7 +78,7 @@ import java.util.Set;
  * compound assignments, {@code ++} / {@code --}, variable declarations with an initializer; recorded as the base name
  * ({@code a.b = 1} → {@code a}, {@code this.x = 1} → {@code this}).
  *
- * <p>Skipped: unbraced bodies ({@code if (a) f();}), single-line blocks, a single class in the file, namespaces /
+ * <p>Skipped: unbraced bodies ({@code if (a) f();}), a single class in the file, namespaces /
  * modules, object literals. Missing tags (while typing): a body {@code {} without {@code }} gives an open end at the
  * end of its content; a stray {@code }} gives an open start from the first code of the enclosing block or file (or
  * after the previous stray one).
@@ -101,7 +101,6 @@ final class JsBlocks {
         List<TextRange> comments = new ArrayList<>();
         List<ArcsTernary> ternaries = new ArrayList<>();
         long classes = PsiTreeUtil.findChildrenOfType(root, JSClass.class).stream().filter(c -> braces(c) != null).count();
-        CharSequence text = root.getViewProvider().getContents();
         root.accept(new PsiRecursiveElementWalkingVisitor() {
             @Override
             public void visitElement(@NotNull PsiElement e) {
@@ -125,11 +124,7 @@ final class JsBlocks {
                     }
                     // Unexpected PSI shape: no arc for this construct rather than none for the file.
                 }
-                for (ArcsBlock block : blocks) {
-                    if (!singleLine(text, block)) {
-                        out.add(block);
-                    }
-                }
+                out.addAll(blocks);
                 super.visitElement(e);
             }
         });
@@ -716,17 +711,6 @@ final class JsBlocks {
     }
 
     // ---------------------------------------------------------------- helpers
-
-    private static boolean singleLine(CharSequence text, ArcsBlock block) {
-        int from = block.anchors()[0];
-        int to = block.anchors()[block.anchors().length - 1];
-        for (int i = from; i < to && i < text.length(); i++) {
-            if (text.charAt(i) == '\n') {
-                return false;
-            }
-        }
-        return true;
-    }
 
     /** End of the last non-whitespace character of {@code e}. */
     private static int contentEnd(PsiElement e) {

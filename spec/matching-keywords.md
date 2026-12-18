@@ -16,7 +16,7 @@ With the caret on the `else`, the plugin highlights `if`, `else` and all four br
 For functions, loops and `switch`, the plugin also highlights the **exit points**, such as `return` or `break`, at the
 same time. Which ones these are is described in `exit-points.md`.
 
-All rules in this file are user decisions.
+All rules in this file are user decisions. They also apply to a block on one line, which gets no arc.
 
 ## Why the plugin does this
 
@@ -53,10 +53,6 @@ applies to loops.
 
 All Twig blocks follow the rule for `if`, including loops and macros. The whole tags are highlighted, for example
 `{% if user %}`, `{% else %}` and `{% endif %}`, and the caret can be anywhere in such a tag.
-
-A Twig block whose tags are all on one line, such as `{% if compact %}<hr>{% endif %}`, gets no arc, but its tags
-still match. The IDE does not match Twig tags itself, unlike the braces in PHP and JavaScript. In PHP and JavaScript, a
-block on one line gets neither an arc nor matching keywords, because the IDE's brace matching is enough there.
 
 ### Functions and loops
 
@@ -110,8 +106,7 @@ The details are in `matching-keywords.history.md` and `matching-keywords.prototy
 
 The language adapters report the keywords and braces of a block in `ArcsBlock.highlights`. If `ArcsBlock.matches` is
 null, each of them highlights all the others. Otherwise, `matches` contains the rules for the block. The Javadoc of
-`ArcsBlock.Match` describes such a rule. The tags of a Twig block on one line are not a block. `TwigBlocks` reports
-them in `ArcsStructure.matchOnly`, where each tag highlights all of them too.
+`ArcsBlock.Match` describes such a rule.
 
 - `ArcsBlock.withExits()` creates the rule for functions and loops, and `ArcsBlock.caseMatches()` creates the rules for
   a `switch`.
@@ -120,4 +115,4 @@ them in `ArcsStructure.matchOnly`, where each tag highlights all of them too.
 
 `CodeBlockArcsExitsTest` covers functions, loops, `switch` and `match`. `testMatchingKeywordsTrigger` and
 `testMatchingKeywordsAdjacentBraces` in `CodeBlockArcsHighlighterTest` cover the triggers of the other blocks.
-`testSingleLineBlockMatchesItsTags` in `CodeBlockArcsHighlighterTwigTest` covers Twig blocks on one line.
+`testOneLineBlocks` in `CodeBlockArcsExitsTest` covers blocks on one line.

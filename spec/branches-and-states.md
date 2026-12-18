@@ -36,6 +36,12 @@ icons). In the gutter, the arcs use only the area that the IDE reserves for draw
 An arc inside another block stays to the right of the arc of the branch that contains it. Its radius is also limited,
 see "Radius limited by the parent" in `line-styles.md`.
 
+A block whose first and last tag are on the same line gets no arc (user decision), as in
+`if ($a) { foo(); } else { bar(); }`. Arcs are decorations per line and look awkward on a single line. Everything else
+still works for such a block, because it is a decoration per token. Its excluded branch is greyed out, its matching
+keywords and exit points are highlighted, and it takes part in condition inference. So the adapters report blocks on
+one line like any other block, and only the painting skips them.
+
 All arcs of a block start at the same horizontal position (user decision). This is the position of the block's leftmost
 line among the lines where its arcs start or end. If another of these lines is indented further, a longer horizontal
 line leads to it. The arc itself is not moved to the right.
@@ -278,7 +284,7 @@ Start reading in `CodeBlockArcsHighlighter`:
   JavaScript take them from the syntax tree. The Twig syntax tree has no element for a ternary, so `TwigBlocks`
   scans the tokens of each tag.
 - `buildModel()` computes the caret areas. The Javadoc of the `Block` record describes them.
-- `curves()` builds the arcs.
+- `curves()` builds the arcs. It skips a block on one line (`Block.isSingleLine()`).
 
 The language adapters report the blocks as `ArcsBlock` and the conditions as `ArcsCondition`. The special rules for
 `try` come from the fields `fallsThrough`, `alsoActive`, `alwaysRuns` and `alternatives`. The colors are in
@@ -286,4 +292,5 @@ The language adapters report the blocks as `ArcsBlock` and the conditions as `Ar
 
 `CodeBlockArcsHighlighterTest` covers the states, the inference and the caret areas with PHP samples.
 `CodeBlockArcsHighlighterTwigTest` and `CodeBlockArcsHighlighterJsTest` do the same for a few samples in Twig and
-JavaScript. `CodeBlockArcsTernaryTest` covers the ternaries in all three languages.
+JavaScript. `CodeBlockArcsTernaryTest` covers the ternaries in all three languages. `testNoCurvesForSingleLineBlocks`
+and `testSingleLineBlock`, in the first two of these tests, cover blocks on one line.

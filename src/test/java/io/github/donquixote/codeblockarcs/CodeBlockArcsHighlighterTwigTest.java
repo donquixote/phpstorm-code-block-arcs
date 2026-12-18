@@ -37,23 +37,30 @@ public class CodeBlockArcsHighlighterTwigTest extends BasePlatformTestCase {
                 matched: {% if a %} {% else %} {% endif %}""");
     }
 
-    /** A block on one line gets no arc and no states, but its tags still match (the IDE doesn't match Twig tags). */
-    public void testSingleLineBlockMatchesItsTags() {
+    /**
+     * A block on one line gets no arc (arcs are per-line decorations), but states and matching tags like any other
+     * block.
+     */
+    public void testSingleLineBlock() {
         assertStates("""
                 {% if a %}
                   {% if b %}x{% el<caret>se %}y{% endif %}
                 {% endif %}
                 """, """
                 1: ACTIVE
+                2: EXCLUDED ACTIVE
                 matched: {% if b %} {% else %} {% endif %}""");
         assertStates("""
                 {% if b %}x{% else %}y{% endif %}
                 {% for i in items %}{{ i }}{% endfor<caret> %}
                 """, """
+                1: -
+                2: ACTIVE
                 matched: {% for i in items %} {% endfor %}""");
         assertStates("""
                 {% if b %}x{% else %}y<caret>y{% endif %}
                 """, """
+                1: EXCLUDED ACTIVE
                 matched:""");
     }
 

@@ -2,6 +2,13 @@
 
 ## Arcs
 
+- 2026-12-18: A block on one line gets no arc, but greying, matching keywords, exit points and inference work as for
+  any other block. Before, the adapters dropped such blocks, so none of that worked on one line. In Twig this was
+  noticed first, because the IDE does not match Twig tags itself. An intermediate version reported such blocks only for
+  the matching keywords (`ArcsStructure.matchOnly`). The user rejected it: the IDE's brace matching does not depend on
+  lines, and only the arcs, which are decorations per line, should be left out.
+- Before 2026-12-18, the engine could draw a small half circle for a block on one line. No adapter reported such
+  blocks, so it was never visible.
 - 2026-11-30: All branches of a block start at the same horizontal position. Before, the arc of a tag that was indented
   further was moved to the right.
 

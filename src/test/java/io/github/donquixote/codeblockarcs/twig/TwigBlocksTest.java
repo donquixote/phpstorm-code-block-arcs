@@ -57,7 +57,8 @@ public class TwigBlocksTest extends BasePlatformTestCase {
                 "{% for item in items %} | {% else %} | {% endfor %} (LOOP)",
                 "{% macro m(x) %} | {% endmacro %} (SCOPE)",
                 "{% set body %} | {% endset %} (OTHER)",
-                "{% embed 'a.twig' %} | {% endembed %} (OTHER)");
+                "{% embed 'a.twig' %} | {% endembed %} (OTHER)",
+                "{% block b %} | {% endblock %} (OTHER)");
     }
 
     public void testSingleTagsAreNoBlocks() {
@@ -81,12 +82,16 @@ public class TwigBlocksTest extends BasePlatformTestCase {
                 """, "{% if a %} | {% else %} | {% endif %} (CONDITIONAL)");
     }
 
-    public void testSingleLineBlocksGetNoArc() {
+    /** Blocks on one line are reported like any other (the engine draws no arc for them). */
+    public void testSingleLineBlocks() {
         assertBlocks("""
                 {% if a %}<div class="a">{% else %}<div class="b">{% endif %}
                 {% block title %}Title{% endblock %}
                 {% apply upper %}x{% endapply %}
-                """);
+                """,
+                "{% if a %} | {% else %} | {% endif %} (CONDITIONAL)",
+                "{% block title %} | {% endblock %} (OTHER)",
+                "{% apply upper %} | {% endapply %} (OTHER)");
     }
 
     public void testTagsUnknownToTheTwigPlugin() {

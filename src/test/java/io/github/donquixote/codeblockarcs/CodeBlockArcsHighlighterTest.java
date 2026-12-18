@@ -378,6 +378,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 2: ACTIVE
                 3: -
                 7: ACTIVE
+                11: -
                 matched:""");
     }
 
@@ -432,6 +433,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 3: -
                 4: ACTIVE
                 5: ACTIVE
+                11: -
                 matched:""");
     }
 
@@ -452,6 +454,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 2: -
                 3: -
                 5: ACTIVE
+                10: -
                 matched:""");
     }
 
@@ -476,6 +479,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                   public $x;
                 }
                 """, """
+                2: -
                 3: ACTIVE
                 matched:""");
     }
@@ -527,6 +531,19 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 ACTIVE 1.50-3.50
                 EXCLUDED 4.50-6.50
                 DEFAULT 3.50-4.50""");
+    }
+
+    /** A block on one line gets no arc (user decision), also not a switch or a closure; the block around it does. */
+    public void testNoCurvesForSingleLineBlocks() {
+        assertCurves("""
+                <?php
+                if ($a) {
+                  if ($b) { <caret>foo(); } else { bar(); }
+                  switch ($c) { case 1: break; default: baz(); }
+                  $f = function () { return 1; };
+                }
+                """, """
+                ACTIVE 1.50-5.50""");
     }
 
     public void testCurvesSwitchSeparateAndJoined() {

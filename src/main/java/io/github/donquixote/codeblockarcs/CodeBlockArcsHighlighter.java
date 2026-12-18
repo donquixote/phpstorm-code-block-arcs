@@ -292,7 +292,7 @@ final class CodeBlockArcsHighlighter {
      * {@code ternaries} as the adapter reports them (no arcs, only greying, see {@link #ternaryText}).
      */
     private record Model(long stamp, ArcsLanguage language, List<Block> blocks, int maxDepth,
-                         List<ArcsAssignment> assignments, List<ArcsTernary> ternaries, List<Rule> matchOnly) {
+                         List<ArcsAssignment> assignments, List<ArcsTernary> ternaries) {
     }
 
     /**
@@ -604,20 +604,14 @@ final class CodeBlockArcsHighlighter {
      * What the matching rule with a trigger under the caret highlights (see {@link ArcsBlock.Match}), or nothing. The
      * caret counts on a trigger inside it or right next to it; where two triggers qualify (e.g. {@code }}{@code }}),
      * as with the IDE's brace matching: the one the caret is inside, then the one right before the caret, then the one
-     * right after it; among those the shortest (the innermost block). Also the rules of constructs without a block
-     * ({@link ArcsStructure#matchOnly()}).
+     * right after it; among those the shortest (the innermost block).
      */
     private static List<TextRange> matchedAt(Model model, int offset) {
         List<TextRange> best = List.of();
         int bestRank = Integer.MAX_VALUE;
         long bestLength = Long.MAX_VALUE;
-        List<List<Rule>> ruleLists = new ArrayList<>();
         for (Block b : model.blocks()) {
-            ruleLists.add(b.matches());
-        }
-        ruleLists.add(model.matchOnly());
-        for (List<Rule> rules : ruleLists) {
-            for (Rule rule : rules) {
+            for (Rule rule : b.matches()) {
                 for (TextRange t : rule.triggers()) {
                     int s = t.getStartOffset();
                     int e = t.getEndOffset();
@@ -995,22 +989,7 @@ final class CodeBlockArcsHighlighter {
                 }
                 highlights.sort(Comparator.comparingInt(TextRange::getStartOffset));
             }
-            // matching rules (default: any highlight shows them all)
-            List<Rule> rules = new ArrayList<>();
-            if (b.matches() == null) {
-                if (!highlights.isEmpty()) {
-                    rules.add(new Rule(highlights, highlights));
-                }
-            } else {
-                for (ArcsBlock.Match m : b.matches()) {
-                    List<TextRange> shows = new ArrayList<>(m.shows());
-                    if (m.withHighlights()) {
-                        shows.addAll(highlights);
-                    }
-                    shows.sort(Comparator.comparingInt(TextRange::getStartOffset));
-                    rules.add(new Rule(m.triggers(), shows));
-                }
-            }
+            List<Rule> rules = rules(b, highlights);
             blocks.add(new Block(b.range(), b.kind(), parent, depth, scope, b.tags(), tagLines, b.fallsThrough(),
                     b.alsoActive(), b.alwaysRuns(), b.conditions(), highlights, caretRange, bounds, gaps,
                     endLines, openLines, openEnds, b.caseGroups(), b.openStart(), b.openEnd(), b.classLike(),
@@ -1022,16 +1001,27 @@ final class CodeBlockArcsHighlighter {
         }
         List<ArcsAssignment> assignments = new ArrayList<>(structure.assignments());
         assignments.sort(Comparator.comparingInt(ArcsAssignment::offset));
-        // keywords of constructs without a block (ArcsStructure#matchOnly): each highlights them all
-        List<Rule> matchOnly = new ArrayList<>();
-        for (List<TextRange> group : structure.matchOnly()) {
-            if (group.size() >= 2) {
-                List<TextRange> sorted = new ArrayList<>(group);
-                sorted.sort(Comparator.comparingInt(TextRange::getStartOffset));
-                matchOnly.add(new Rule(sorted, sorted));
+        return new Model(stamp, language, blocks, maxDepth, assignments, structure.ternaries());
+    }
+
+    /** A block's matching rules (default: any of its {@code highlights} shows them all), see {@link ArcsBlock#matches}. */
+    private static List<Rule> rules(ArcsBlock b, List<TextRange> highlights) {
+        List<Rule> rules = new ArrayList<>();
+        if (b.matches() == null) {
+            if (!highlights.isEmpty()) {
+                rules.add(new Rule(highlights, highlights));
+            }
+        } else {
+            for (ArcsBlock.Match m : b.matches()) {
+                List<TextRange> shows = new ArrayList<>(m.shows());
+                if (m.withHighlights()) {
+                    shows.addAll(highlights);
+                }
+                shows.sort(Comparator.comparingInt(TextRange::getStartOffset));
+                rules.add(new Rule(m.triggers(), shows));
             }
         }
-        return new Model(stamp, language, blocks, maxDepth, assignments, structure.ternaries(), matchOnly);
+        return rules;
     }
 
     /**
@@ -1630,6 +1620,11 @@ final class CodeBlockArcsHighlighter {
                     continue; // lefts[i] stays null; its children are outside the clip too
                 }
             }
+            if (b.isSingleLine()) {
+                // no arc on one line (user decision): arcs are per-line decorations and look awkward there. The block
+                // still has states and matching keywords. Blocks inside it are on that line too.
+                continue;
+            }
             if (fanned[i]) {
                 continue; // drawn with its switch / match (lefts and radii set there)
             }
@@ -1655,10 +1650,10 @@ final class CodeBlockArcsHighlighter {
             if (b.parent() >= 0 && blocks.get(b.parent()).classLike() && CodeBlockArcsSettings.TEETH_CLASSES.equals(teethMode)) {
                 limit += teethLength;
             }
-            // with teeth, they replace the line (also the counter arcs and connectors); not for a one-line block
-            boolean hide = teeth(b, teethMode) && !b.isSingleLine();
+            // with teeth, they replace the line (also the counter arcs and connectors)
+            boolean hide = teeth(b, teethMode);
             Branch[] st = states.get(b);
-            if (innerOf[i] >= 0 && !b.isSingleLine()) {
+            if (innerOf[i] >= 0) {
                 int in = innerOf[i];
                 float parentRadius = 0;
                 if (b.parent() >= 0 && radii[b.parent()] != null) {
@@ -1675,24 +1670,6 @@ final class CodeBlockArcsHighlighter {
             }
             Line lineStyle = b.kind() != ArcsBlock.Kind.SCOPE ? Line.DOTS : b.classLike() ? Line.CLASS : Line.SCOPE;
             boolean[] plain = b.kind() == ArcsBlock.Kind.SCOPE ? null : b.nonConditional();
-
-            if (b.isSingleLine()) {
-                float x = Float.MAX_VALUE;
-                for (int line : lines) {
-                    x = Math.min(x, layout.tagX(editor, line));
-                }
-                float y = lineY(editor, lines[0]);
-                Path2D path = new Path2D.Float();
-                path.moveTo(x, y - q);
-                lefts[i] = new float[]{appendCurve(path, x, y - q, y + q, limit)};
-                boolean allPlain = plain != null;
-                for (int k = 0; plain != null && k < plain.length; k++) {
-                    allPlain &= plain[k];
-                }
-                curves.add(new Curve(path, singleLineStyle(st), y - q, y + q,
-                        allPlain ? (doubleLoops && doubleLine(b, 0) ? Line.DOUBLE : Line.PLAIN) : lineStyle));
-                continue;
-            }
 
             int nb = b.branchCount();
             // Drawn parts: one per branch, two for a branch with a head (setting, see ArcsBlock.Head): the head from
@@ -2612,26 +2589,6 @@ final class CodeBlockArcsHighlighter {
         };
     }
 
-    /** A single-line block has one curve for all its branches. */
-    private static Style singleLineStyle(Branch @Nullable [] st) {
-        if (st == null) {
-            return Style.DEFAULT;
-        }
-        boolean allExcluded = true;
-        boolean allUnreachable = true;
-        for (Branch b : st) {
-            if (b == Branch.ACTIVE) {
-                return Style.ACTIVE;
-            }
-            if (b == Branch.INFERRED) {
-                return Style.INFERRED;
-            }
-            allExcluded &= b == Branch.EXCLUDED;
-            allUnreachable &= b == Branch.UNREACHABLE;
-        }
-        return allExcluded ? Style.EXCLUDED : allUnreachable ? Style.UNREACHABLE : Style.DEFAULT;
-    }
-
     // ---------------------------------------------------------------- painting
 
     /**
@@ -2898,7 +2855,7 @@ final class CodeBlockArcsHighlighter {
             if (edges != null) {
                 float reach = JBUIScale.scale(TEETH_LENGTH);
                 for (Edge e : edges) {
-                    if (!teeth(e.block(), teethMode) || e.block().isSingleLine() || clip != null
+                    if (!teeth(e.block(), teethMode) || clip != null
                             && (e.bottom() < clip.y - reach || e.top() > clip.y + clip.height + reach)) {
                         continue;
                     }

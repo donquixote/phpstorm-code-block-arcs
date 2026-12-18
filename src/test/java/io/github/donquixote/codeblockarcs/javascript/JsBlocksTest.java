@@ -33,14 +33,15 @@ public class JsBlocksTest extends BasePlatformTestCase {
                 """, "if (a) { | } else if (b) { | }\nelse { | }");
     }
 
-    public void testUnbracedAndSingleLineSkipped() {
+    /** A block on one line is reported like any other (the engine draws no arc for it); unbraced bodies are skipped. */
+    public void testUnbracedSkippedSingleLineReported() {
         assertBlocks("test.js", """
                 if (a) f();
                 if (b) { g(); }
                 if (c) {
                   h();
                 } else i();
-                """);
+                """, "if (b) { | }");
     }
 
     public void testLoops() {

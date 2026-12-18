@@ -85,9 +85,8 @@ import java.util.Set;
  * of variables (also {@code $a->b = }, {@code $a[] = }, {@code ++}, {@code unset()}: the base variable counts). Not
  * detected: writes through references ({@code preg_match($p, $s, $m)}), side effects of calls in conditions.
  *
- * <p>Skipped: blocks whose branches have no braces and no colon ({@code if ($a) foo();}), single-line blocks
- * ({@code if ($a) { return; }}: brace matching is enough), a single class outside a braced namespace (an arc
- * around the whole file adds nothing), anonymous classes, namespaces, declare.
+ * <p>Skipped: blocks whose branches have no braces and no colon ({@code if ($a) foo();}), a single class outside a
+ * braced namespace (an arc around the whole file adds nothing), anonymous classes, namespaces, declare.
  *
  * <p>Missing tags (while typing): a construct whose last body lacks its {@code }} (or {@code endif;} etc.) gives a
  * block with a missing end ({@link ArcsBlock#openEnd()}; the parser lets it run to the end of the file, or to the
@@ -154,11 +153,7 @@ final class PhpBlocks {
                     }
                     // Unexpected PSI shape: no arc for this construct rather than none for the file.
                 }
-                for (ArcsBlock block : blocks) {
-                    if (!singleLine(e, block)) {
-                        out.add(block);
-                    }
-                }
+                out.addAll(blocks);
                 super.visitElement(e);
             }
         });
@@ -298,18 +293,6 @@ final class PhpBlocks {
         if (name != null && !name.isEmpty()) {
             out.add(new ArcsAssignment(target.getTextRange().getStartOffset(), name));
         }
-    }
-
-    private static boolean singleLine(PsiElement e, ArcsBlock block) {
-        CharSequence text = e.getContainingFile().getViewProvider().getContents();
-        int from = block.anchors()[0];
-        int to = block.anchors()[block.anchors().length - 1];
-        for (int i = from; i < to && i < text.length(); i++) {
-            if (text.charAt(i) == '\n') {
-                return false;
-            }
-        }
-        return true;
     }
 
     private static List<ArcsBlock> toBlocks(PsiElement e, String attributes) {

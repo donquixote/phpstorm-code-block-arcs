@@ -247,6 +247,50 @@ public class CodeBlockArcsExitsTest extends BasePlatformTestCase {
         return matched("test.php", code, marker, new PhpArcsLanguage());
     }
 
+    /**
+     * Blocks on one line get no arc (arcs are per-line decorations), but their matching keywords and exit points work
+     * as for any other block.
+     */
+    public void testOneLineBlocks() {
+        String php = """
+                <?php
+                function f($a) {
+                    <1>if ($a) { $x = 1; } <2>elseif ($a > 1) { $x = 2; } else { $x = 3; }
+                    $g = <3>function () { return 2; };
+                    <4>foreach ($a as $b) { if ($b) break; }
+                    $m = <5>match ($a) { 1 => 'a', default => 'b' };
+                    <6>while ($a) { if ($x) continue; $a--; }
+                    <7>foreach ($a as $b) {
+                        <8>for ($i = 0; $i < $b; $i++) { if ($i > 9) continue 2; print $i; }
+                    }
+                    return [$x, $g, $m];
+                }
+                <9>function h($a) { if ($a) return 1; throw new Exception(); }
+                """;
+        assertEquals("matched: if { } elseif { } else { }", php(php, 1));
+        assertEquals("matched: if { } elseif { } else { }", php(php, 2));
+        assertEquals("matched: function { return }", php(php, 3));
+        assertEquals("matched: foreach { break }", php(php, 4));
+        assertEquals("matched: match { => => }", php(php, 5));
+        assertEquals("matched: while { continue }", php(php, 6));
+        // a loop on one line inside a loop on several lines: "continue 2" belongs to both
+        assertEquals("matched: foreach { continue }", php(php, 7));
+        assertEquals("matched: for { continue }", php(php, 8));
+        assertEquals("matched: function { return throw }", php(php, 9));
+        String js = """
+                function f(a) {
+                  <1>if (a) { g(); } <2>else { h(); }
+                  const k = () <3>=> { return 1; };
+                  <4>while (a) { if (g()) continue; a--; }
+                  return k;
+                }
+                """;
+        assertEquals("matched: if { } else { }", js(js, 1));
+        assertEquals("matched: if { } else { }", js(js, 2));
+        assertEquals("matched: => { return }", js(js, 3));
+        assertEquals("matched: while { continue }", js(js, 4));
+    }
+
     private String js(String code, int marker) {
         return matched("test.js", code, marker, new JsArcsLanguage());
     }
