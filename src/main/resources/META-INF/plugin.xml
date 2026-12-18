@@ -38,6 +38,12 @@
     ]]></description>
 
     <change-notes><![CDATA[
+    <p>0.5.1</p>
+    <ul>
+      <li>Fix an error ("TwigArcsLanguage cannot be cast to ArcsLanguage") after an update of the plugin without a
+          restart of the IDE: the editors that were open kept the listeners and arcs of the old version. Now the old
+          version removes them when it is unloaded, and the new version adds its own to the open editors.</li>
+    </ul>
     <p>0.5.0</p>
     <ul>
       <li>Treat a block on one line, such as <code>if ($a) { ... } else { ... }</code> or
@@ -166,6 +172,11 @@
         <extensionPoint qualifiedName="io.github.donquixote.codeblockarcs.language"
                         interface="io.github.donquixote.codeblockarcs.ArcsLanguage" dynamic="true"/>
     </extensionPoints>
+
+    <applicationListeners>
+        <listener class="io.github.donquixote.codeblockarcs.CodeBlockArcsEditorListener$PluginLoaded"
+                  topic="com.intellij.ide.plugins.DynamicPluginListener"/>
+    </applicationListeners>
 
     <extensions defaultExtensionNs="com.intellij">
         <editorFactoryListener implementation="io.github.donquixote.codeblockarcs.CodeBlockArcsEditorListener"/>

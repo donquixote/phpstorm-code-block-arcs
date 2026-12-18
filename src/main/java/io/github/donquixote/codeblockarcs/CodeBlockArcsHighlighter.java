@@ -1623,6 +1623,30 @@ final class CodeBlockArcsHighlighter {
         }
     }
 
+    /**
+     * Removes everything the engine added to {@code editor}: its painters, its caret highlighters and its state. Called
+     * when the editor's listeners are disposed: the editor closes, or the plugin is unloaded (an update installed
+     * without restarting the IDE). Without it, an unloaded version would keep painting in the open editors, with
+     * classes of its own class loader. UI thread.
+     */
+    static void uninstall(@NotNull Editor editor) {
+        State state = editor.getUserData(STATE_KEY);
+        editor.putUserData(STATE_KEY, null);
+        if (state == null || editor.isDisposed()) {
+            return;
+        }
+        disposeAll(state.caretHighlighters);
+        List<RangeHighlighter> painters = new ArrayList<>();
+        for (RangeHighlighter h : new RangeHighlighter[]{state.textPainter, state.gutterPainter, state.areaProbe,
+                state.textTint, state.textGlow, state.gutterTint}) {
+            if (h != null) {
+                painters.add(h);
+            }
+        }
+        disposeAll(painters);
+        repaint(editor);
+    }
+
     private static void disposeAll(List<RangeHighlighter> highlighters) {
         for (RangeHighlighter h : highlighters) {
             if (h.isValid()) {

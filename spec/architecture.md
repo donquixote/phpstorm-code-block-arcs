@@ -27,6 +27,13 @@ The work runs in these steps:
 
 When a setting changes, `refreshAll()` clears the caches of all editors and starts over.
 
+The plugin can be unloaded and loaded while the IDE runs, when an update is installed without a restart. The IDE does
+not tell `CodeBlockArcsEditorListener` about the editors that are open at that moment. So the listeners of each editor
+belong to a service that the IDE disposes when it unloads the plugin, and disposing them also removes the painters and
+highlighters (`CodeBlockArcsHighlighter.uninstall()`). When the plugin is loaded, a `DynamicPluginListener` adds the
+listeners to the open editors. Without this, the old version kept running in the open editors, with classes from its
+own class loader, and failed with a `ClassCastException` on the new version's adapters.
+
 ## Adapters
 
 An adapter implements `ArcsLanguage` and is registered at the extension point
