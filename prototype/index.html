@@ -1454,6 +1454,27 @@ function pick(array $options, bool $flag): array {
 // the other branches are greyed out. With the caret on a keyword or brace, the matching keywords and the exit points
 // are highlighted.
 
+function sign(int $x): int { if ($x < 0) { return -1; } return $x > 0 ? 1 : 0; }
+
+final class Counter { private int $n = 0; public function next(): int { return ++$this->n; } }
+
+// The head over several lines, the body on one line.
+final class
+Greeter
+{ public function hello(): string { return 'Hello'; } }
+
+function multiply(
+  int $a,
+  int $b,
+): int { return $a * $b; }
+
+function check(int $a, int $b): void {
+  if (
+    $a > 0
+    && $b > 0
+  ) { print 'both'; } else { print 'not both'; }
+}
+
 function compare(int $a, int $b): int {
   if ($a > $b) { return 1; } elseif ($a < $b) { return -1; } else { return 0; }
 }
@@ -1469,6 +1490,11 @@ function count_down(int $n): void {
 
 function label(string $status): string {
   return match ($status) { 'draft' => 'Draft', 'paid' => 'Paid', default => 'Other' };
+}
+
+function describe(int $code): string {
+  switch ($code) { case 1: print 'one'; break; case 2: case 3: print 'few'; break; default: return 'many'; }
+  return 'known';
 }
 
 function safe_divide(int $a, int $b): ?int {
@@ -1487,9 +1513,10 @@ function report(int $size): void {
   }
 }
 
-print compare(1, 2) . first_negative([1, -2]) . label('paid') . safe_divide(4, 2);
+print sign(-3) . new Counter()->next() . new Greeter()->hello() . multiply(2, 3) . compare(1, 2) . first_negative([1, -2]) . label('paid') . describe(2) . safe_divide(4, 2);
 count_down(3);
 report(12);
+check(1, 2);
 `,
 
   'Twig: ternaries': `{# Ternaries get no arcs. With the caret in one branch, the other branch is greyed out. #}
