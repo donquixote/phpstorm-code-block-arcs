@@ -19,18 +19,18 @@ were tried: thin dots, dots (the same as conditional arcs), dashes, sparse dots,
 
 ## Glow
 
-Settings:
+Section "Function glow":
 
-- "Glow on the outside (left) of" (`glowFor`, user request 2026-12-13): `no glow` (default), `only functions`, or
+- "On the outside (left) of" (`glowFor`, user request 2026-12-13): `no glow` (default), `only functions`, or
   `functions and methods`. With `only functions`, closures count as functions, also inside a method. Old saved
   settings are converted: `none` becomes "no glow", a color becomes "functions and methods".
-- "Glow: color" (`scopeGlow`): `arc color` or `class background color`. The arc color is the color of the branch's
+- "Color" (`scopeGlow`): `arc color` or `class background color`. The arc color is the color of the branch's
   state, so it changes with the caret. Its opacity next to the arc is 0.25 by default. The class background color is
   opaque at the arc and never changes with the caret.
-- "Glow: fade": `soft (squared)` (default), where the opacity is opacity × (1 − d / width)², with d the distance from
+- "Fade": `soft (squared)` (default), where the opacity is opacity × (1 − d / width)², with d the distance from
   the arc. Or `S-curve (cosine)`, where it is (1 + cos(π · d / width)) / 2. The S-curve is flat at the arc, so the glow
   in the class background color really has the intensity of the class background next to the arc (user request).
-- "Glow: width": 1 (default), 1.5 or 2 line heights.
+- "Width": 1 (default), 1.5 or 2 line heights.
 
 How it is painted:
 
@@ -50,7 +50,7 @@ How it is painted:
 
 ## Teeth
 
-Setting "Function arcs: teeth on the outside (left)":
+Section "Function / class teeth", setting "Function arcs: teeth on the outside (left)":
 
 - `none` (default).
 - `dots`: at a distance of `teethOffset` (3.5px) from the arc, every `teethSpacing` (4px), with a size of `teethDot`
@@ -85,14 +85,14 @@ How they are placed:
   keep their spacing.
 
 Teeth on the arc of a parameter list over several lines, or of attributes on their own lines (user): with triangles,
-the select `teethLeaves`, "Teeth (triangles): on the arc of a parameter list or of attributes", gives them another
+the select `teethLeaves`, "Triangles: on the arc of a parameter list or of attributes", gives them another
 shape. The base stays that of the triangle, and the arc's body keeps its triangles. The counter arc below the
 attributes gets the shape of the attributes. Two sliders balance the two
 shapes, because with small teeth the difference was not strong enough (user):
 
-- `teethLeafHeight`, "Teeth: height of the leaves / bumps, relative to the triangles" (default 0.75): leaves and
+- `teethLeafHeight`, "Leaves / bumps: height, relative to the triangles" (default 0.75): leaves and
   bumps are shorter than the triangles. The room reserved for the teeth stays that of the triangles.
-- `teethCurve`, "Teeth (triangles, with leaves or bumps): sides of the triangles curved inward" (default 0.5): while
+- `teethCurve`, "Triangles, with leaves or bumps: sides curved inward" (default 0.5): while
   leaves or bumps are on, the triangles get concave sides and look pointier, like thorns. Each side is a quadratic
   Bézier curve whose control point is the middle of the straight side, moved towards the triangle's axis by
   `teethCurve` × 1/4 of the base. That takes `teethCurve` / 3 off the triangle's area. 0 gives straight sides.
