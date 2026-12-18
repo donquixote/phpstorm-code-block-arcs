@@ -38,6 +38,18 @@
     ]]></description>
 
     <change-notes><![CDATA[
+    <p>0.5.0</p>
+    <ul>
+      <li>Treat a block on one line, such as <code>if ($a) { ... } else { ... }</code> or
+          <code>{% if a %}...{% else %}...{% endif %}</code>, like any other block, except that it still gets no arc:
+          highlight its matching keywords and exit points (<code>return</code>, <code>continue</code>, ...), grey
+          out its excluded branch, and use its condition for other blocks with the same condition. Before, it was
+          ignored completely.</li>
+      <li>Grey out a branch, and color the arcs green and red, only with the caret in the code of a branch, not on a
+          keyword, condition or brace: the caret on <code>{% if compact %}</code> no longer greys out the
+          <code>else</code> branch. The case labels of <code>switch</code> and <code>match</code> keep their
+          rule.</li>
+    </ul>
     <p>0.4.0</p>
     <ul>
       <li>Grey out the other branch of a ternary <code>a ? b : c</code> with the caret in one of its branches, in
@@ -62,15 +74,6 @@
           still show it.</li>
       <li>Fix code in excluded branches not being greyed out where the IDE colors it by meaning, such as
           <code>$this</code> and method calls in PHP.</li>
-      <li>Treat a block on one line, such as <code>if ($a) { ... } else { ... }</code> or
-          <code>{% if a %}...{% else %}...{% endif %}</code>, like any other block, except that it still gets no arc:
-          highlight its matching keywords and exit points (<code>return</code>, <code>continue</code>, ...), grey
-          out its excluded branch, and use its condition for other blocks with the same condition. Before, it was
-          ignored completely.</li>
-      <li>Grey out a branch, and color the arcs green and red, only with the caret in the code of a branch, not on a
-          keyword, condition or brace: the caret on <code>{% if compact %}</code> no longer greys out the
-          <code>else</code> branch. The case labels of <code>switch</code> and <code>match</code> keep their
-          rule.</li>
       <li>Show <code>try</code> and <code>finally</code> as active (green) only while the caret is inside the
           <code>try</code> / <code>catch</code> / <code>finally</code> block, no longer with the caret after it. Like
           the green arcs of loops and functions, they now mark where the code around the caret ends.</li>
