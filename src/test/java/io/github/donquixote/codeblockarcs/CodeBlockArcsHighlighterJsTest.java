@@ -53,7 +53,7 @@ public class CodeBlockArcsHighlighterJsTest extends BasePlatformTestCase {
                   y();
                 }
                 """, """
-                1: EXCLUDED ACTIVE
+                1: -
                 matched: if { } else { }""");
     }
 

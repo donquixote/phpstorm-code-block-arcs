@@ -218,49 +218,36 @@ The setting "Grey out the other branch of a ternary" switches this off. It is on
 
 ## Caret areas
 
-These rules decide which block and branch the caret is in (user decision). They do not decide when matching keywords are
-highlighted. That depends on the exact word or brace at the caret, see `matching-keywords.md`.
+The states need the caret in the **content** of a branch: between the end of its tag and the start of the next tag,
+both ends included (user decision). Ternaries follow the same rule. On a tag, nothing in that block is active or
+excluded, and nothing is greyed. This includes the keyword, the condition, the braces, the indentation before them and
+the rest of their line. The blocks around it keep their states. The caret on a condition is about the condition, not
+about the code that runs when it is true.
 
-### Start and end of a block
+In the example, the caret in `$a` or on `else` greys out nothing. Directly after the `{` of `if ($a) {`, the caret is in
+the first branch.
 
-If only whitespace precedes a tag, the tag counts from the start of its line. The caret in the indentation before an
-`if` is therefore already in the block. The caret in the indentation before `} else {` is in the `else` branch.
+These rules decide only the states and the greying. The matching keywords have triggers of their own, see
+`matching-keywords.md`.
 
-The end tag counts to the end of its line. The caret after the last `}` on the same line is still in the block.
+Some consequences:
 
-### Functions and classes
+- In the Drupal code style, the tag reaches from the `}` to the `{` of `else {`. The lines between them, such as a
+  comment, belong to no branch.
+- The head of a function or class is a tag too, from its first attribute or modifier to the `{`. The caret there or in
+  the doc comment above it is not in the function, so the code around the function keeps its states.
+- After the last `}`, the caret is outside the block.
 
-A function or class starts at its first modifier, such as `public` or `final`. Anything else before it on the same line
-does not belong to it (user decision). Examples are the attribute in `#[Pure] public function` and the assignment in
-`$f = static function`.
+### Cases and arms
 
-PHP attributes on separate lines above the function or class belong to it unless the setting for attributes is "Not part
-of the arc". See "Attributes" in `curve-shapes.md`.
+The case groups of a `switch` and the arms of a `match` have different areas, because the caret on a case label has a
+rule of its own, see "States of the cases" in `switch-match.md`:
 
-### Between two branches
-
-One branch can end on a different line than the next one starts. Examples are `}` and `else` in the Drupal code style,
-`break;` and the next `case`, or two arms of a `match`.
-
-```php
-if ($a) {
-  foo();
-}
-
-// Otherwise:
-else {
-  bar();
-}
-```
-
-- The line with the first `}` belongs to the branch that ends there, also after the `}`.
-- The empty line belongs to no branch (user decision). The caret there counts as outside of the block. In a `switch`,
-  the `switch` as a whole stays active, but none of its cases is.
-- The comment belongs to the `else` branch, because it is directly above the `else` (user decision).
-
-A comment belongs to the code below it only if there is no empty line between them. The rule also applies above the
-first line of a block. The caret in the doc comment of a function is therefore in the function. A comment between two
-branches that is followed by an empty line belongs to no branch.
+- If only whitespace precedes a case label, it counts from the start of its line.
+- Between two case groups, as between `break;` and the next `case`, the line with the `break;` belongs to the group
+  that ends there. An empty line belongs to no group, but the `switch` as a whole stays active. A comment directly above
+  a `case`, with no empty line between them, belongs to that case group.
+- The same applies to the arms of a `match`.
 
 ## Rejected ideas
 
@@ -283,14 +270,16 @@ Start reading in `CodeBlockArcsHighlighter`:
 - `ternaryText()` collects the greyed ternary branches. The adapters report the ternaries as `ArcsTernary`. PHP and
   JavaScript take them from the syntax tree. The Twig syntax tree has no element for a ternary, so `TwigBlocks`
   scans the tokens of each tag.
-- `buildModel()` computes the caret areas. The Javadoc of the `Block` record describes them.
+- `Block.stateBranch()` finds the branch whose content holds the caret. `buildModel()` computes the areas of the case
+  groups and arms, see the Javadoc of the `Block` record.
 - `curves()` builds the arcs. It skips a block on one line (`Block.isSingleLine()`).
 
 The language adapters report the blocks as `ArcsBlock` and the conditions as `ArcsCondition`. The special rules for
 `try` come from the fields `fallsThrough`, `alsoActive`, `alwaysRuns` and `alternatives`. The colors are in
 `CodeBlockArcsColors`.
 
-`CodeBlockArcsHighlighterTest` covers the states, the inference and the caret areas with PHP samples.
+`CodeBlockArcsHighlighterTest` covers the states, the inference and the caret areas with PHP samples, such as
+`testCaretInConditionHasNoStates`.
 `CodeBlockArcsHighlighterTwigTest` and `CodeBlockArcsHighlighterJsTest` do the same for a few samples in Twig and
 JavaScript. `CodeBlockArcsTernaryTest` covers the ternaries in all three languages. `testNoCurvesForSingleLineBlocks`
 and `testSingleLineBlock`, in the first two of these tests, cover blocks on one line.

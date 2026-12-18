@@ -204,7 +204,9 @@ final class CodeBlockArcsHighlighter {
      * {@code parent}: index of the enclosing block, or -1. {@code scope}: index of the nearest enclosing LOOP or
      * SCOPE block, or -1 (facts only apply between blocks with the same scope).
      *
-     * <p>Caret-sensitive areas (user rules): a tag preceded only by indentation counts from the start of its line;
+     * <p>Caret-sensitive areas (user rules), only for the case groups / arms of a switch / match and for the branch
+     * of the parent that holds a block; the states of all other blocks need the caret in a branch's content (see
+     * {@link #stateBranch}): a tag preceded only by indentation counts from the start of its line;
      * the end tag counts to the end of its line ({@code caretRange}: where the caret is "inside" the block).
      * {@code bounds}: where each branch starts for the caret. Where the
      * previous part ends on one line and the next starts on another ({@code }} / {@code else}, {@code break;} /
@@ -277,6 +279,26 @@ final class CodeBlockArcsHighlighter {
                 }
             }
             return true;
+        }
+
+        /**
+         * The branch whose content holds the caret at {@code offset}, for the states (active / excluded, greying), or -1
+         * (user decision 2026-12-18): the caret must be in a branch's content, between its tag and the next one (both
+         * ends included, as for ternaries). On a tag, such as {@code if ($a) {}, its condition or {@code } else {}, it
+         * is in no branch, so nothing is active or excluded. The matching keywords don't use this. The case groups /
+         * arms of a switch / match keep their caret areas ({@link #holds}, {@link #branchAt}): their labels have rules
+         * of their own (see {@link #details}).
+         */
+        int stateBranch(int offset) {
+            if (caseGroups) {
+                return holds(offset) ? branchAt(offset) : -1;
+            }
+            for (int k = 0; k < branchCount(); k++) {
+                if (branchContent(k).containsOffset(offset)) {
+                    return k;
+                }
+            }
+            return -1;
         }
 
         /** Content of a branch: from the end of the tag that starts it to the start of the next tag. */
@@ -560,11 +582,14 @@ final class CodeBlockArcsHighlighter {
         return out;
     }
 
-    /** The innermost function / method / closure / class (SCOPE block) that holds the caret, or null. */
+    /**
+     * The innermost function / method / closure / class (SCOPE block) whose content holds the caret (see
+     * {@link Block#stateBranch}), or null. The caret on a closure's header is in the code around the closure.
+     */
     private static @Nullable Block innermostScope(Model model, int offset) {
         Block home = null;
         for (Block b : model.blocks()) {
-            if (b.kind() == ArcsBlock.Kind.SCOPE && b.holds(offset)) {
+            if (b.kind() == ArcsBlock.Kind.SCOPE && b.stateBranch(offset) >= 0) {
                 home = b; // pre-order: the last one is the innermost
             }
         }
@@ -651,10 +676,10 @@ final class CodeBlockArcsHighlighter {
         Set<Block> outside = aroundFunction(model, offset);
 
         for (Block b : blocks) {
-            if (!b.holds(offset) || outside.contains(b)) {
+            int active = b.stateBranch(offset);
+            if (active < 0 || outside.contains(b)) {
                 continue;
             }
-            int active = b.branchAt(offset);
             boolean[] through = b.fallsThrough();
             int lo = active;
             int hi = active;
@@ -762,11 +787,12 @@ final class CodeBlockArcsHighlighter {
             }
         }
 
-        // Branches that always run (try and finally, a declaration's attribute part): active with the caret anywhere
-        // in the block (user decision 2026-12-17: not after it, that told the reader little).
+        // Branches that always run (try and finally, a declaration's attribute part): active with the caret in the
+        // content of any branch of the block (user decision 2026-12-17: not after it, that told the reader little;
+        // 2026-12-18: not on a tag, see Block#stateBranch).
         for (Block b : blocks) {
             boolean[] always = b.alwaysRuns();
-            if (always == null || !b.holds(offset) || outside.contains(b)) {
+            if (always == null || b.stateBranch(offset) < 0 || outside.contains(b)) {
                 continue;
             }
             Branch[] st = states.get(b);
@@ -796,9 +822,10 @@ final class CodeBlockArcsHighlighter {
             Block p = blocks.get(c.parent());
             Branch[] ps = states.get(p);
             boolean taken = ps != null && ps[p.branchAt(c.range().getStartOffset())] == Branch.ACTIVE;
-            if (p.holds(offset)) {
+            int caretBranch = p.stateBranch(offset);
+            if (caretBranch >= 0) {
                 // the caret's own branch: an "also active" one (try, when the caret is in a catch) may have stopped early
-                return taken && p.branchAt(c.range().getStartOffset()) == p.branchAt(offset);
+                return taken && p.branchAt(c.range().getStartOffset()) == caretBranch;
             }
             if (p.kind() != ArcsBlock.Kind.CONDITIONAL || !taken) {
                 return false;

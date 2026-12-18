@@ -14,6 +14,12 @@
 
 ## States and greyed text
 
+- 2026-12-18: The states need the caret in the content of a branch. Before, the caret areas were larger: the caret on
+  a tag, its condition, the indentation before it and the rest of the end tag's line counted as in the branch that the
+  tag starts (or ends). Comment lines directly above a tag belonged to the branch below, and a function started at its
+  first modifier. So the caret on `{% if compact %}` greyed out the `else` branch. The user: the greying should only
+  happen with the caret in the code of the branch, not on its condition. The old areas still apply to the case groups
+  of a `switch` and the arms of a `match`.
 - 2026-12-12: Arcs inside an excluded branch are grey. Before, they were red like the excluded branch. That came from
   the inference commit `3b15fcc` in Twig Arcs and was never a user decision. A lower opacity was tried as well.
 - 2026-12-13: A text style of its own for unreachable code was considered and dropped. "Unused symbol" is the style

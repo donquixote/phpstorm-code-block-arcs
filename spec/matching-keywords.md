@@ -32,8 +32,9 @@ A **trigger** is a keyword or brace that turns the highlighting on. It does so w
 before or after it.
 
 The surrounding code is not a trigger. The highlighting does not appear with the caret in a condition, in the
-indentation before a keyword, or further to the right after the last `}`. The caret areas in `branches-and-states.md`
-are larger, but they only decide which branch is active.
+indentation before a keyword, or further to the right after the last `}`. Which branch is active is decided
+separately, by the caret areas in `branches-and-states.md`. For example, the caret on `else` highlights the matching
+keywords, but no branch is active.
 
 The caret can touch two triggers at once, as between the braces in `}}`. A trigger that contains the caret comes first,
 then the one directly before the caret, then the one directly after it. The IDE's brace matching prefers the brace

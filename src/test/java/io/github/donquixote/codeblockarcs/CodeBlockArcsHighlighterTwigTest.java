@@ -33,7 +33,7 @@ public class CodeBlockArcsHighlighterTwigTest extends BasePlatformTestCase {
                   b
                 {% endif %}
                 """, """
-                1: EXCLUDED ACTIVE
+                1: -
                 matched: {% if a %} {% else %} {% endif %}""");
     }
 
@@ -48,19 +48,37 @@ public class CodeBlockArcsHighlighterTwigTest extends BasePlatformTestCase {
                 {% endif %}
                 """, """
                 1: ACTIVE
-                2: EXCLUDED ACTIVE
+                2: -
                 matched: {% if b %} {% else %} {% endif %}""");
         assertStates("""
                 {% if b %}x{% else %}y{% endif %}
                 {% for i in items %}{{ i }}{% endfor<caret> %}
                 """, """
                 1: -
-                2: ACTIVE
+                2: -
                 matched: {% for i in items %} {% endfor %}""");
         assertStates("""
                 {% if b %}x{% else %}y<caret>y{% endif %}
                 """, """
                 1: EXCLUDED ACTIVE
+                matched:""");
+    }
+
+    /** The caret on a tag, including its condition, is in no branch: nothing is active or excluded. */
+    public void testCaretInConditionHasNoStates() {
+        assertStates("""
+                {% if com<caret>pact %}<hr>{% else %}<br>{% endif %}
+                """, """
+                1: -
+                matched: {% if compact %} {% else %} {% endif %}""");
+        assertStates("""
+                {% if compact %}
+                  <h<caret>r>
+                {% else %}
+                  <br>
+                {% endif %}
+                """, """
+                1: ACTIVE EXCLUDED
                 matched:""");
     }
 

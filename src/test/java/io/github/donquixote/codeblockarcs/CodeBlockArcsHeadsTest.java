@@ -160,10 +160,10 @@ public class CodeBlockArcsHeadsTest extends BasePlatformTestCase {
     }
 
     public void testJavaScript() {
-        // (caret at the start: on the if's tag)
+        // (caret at the start: on the if's tag, so no states)
         assertEquals("""
-                ACTIVE 0.50-3.50
-                ACTIVE 3.50-5.50
+                DEFAULT 0.50-3.50
+                DEFAULT 3.50-5.50
                 DEFAULT 6.50-8.50
                 DEFAULT 8.50-10.50""", curves("test.js", """
                 if (

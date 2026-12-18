@@ -205,6 +205,31 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 matched:""");
     }
 
+    /** The caret must be in a branch's content; on a tag, including its condition, nothing has a state. */
+    public void testCaretInConditionHasNoStates() {
+        assertStates("""
+                <?php
+                if ($<caret>a) {
+                  foo();
+                } else {
+                  bar();
+                }
+                """, """
+                2: -
+                matched:""");
+        // right after the "{": in the content
+        assertStates("""
+                <?php
+                if ($a) {<caret>
+                  foo();
+                } else {
+                  bar();
+                }
+                """, """
+                2: ACTIVE EXCLUDED
+                matched: if { } else { }""");
+    }
+
     public void testCaretInIndentationBeforeElse() {
         assertStates("""
                 <?php
@@ -215,7 +240,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                   bar();
                 }
                 """, """
-                2: EXCLUDED ACTIVE
+                2: -
                 matched:""");
     }
 
@@ -229,7 +254,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                   bar();
                 }
                 """, """
-                2: ACTIVE EXCLUDED
+                2: -
                 matched: if { } else { }""");
     }
 
@@ -243,11 +268,11 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 }
                 """, """
                 2: ACTIVE
-                3: ACTIVE
+                3: -
                 matched:""");
     }
 
-    public void testCaretAfterEndBraceIsInside() {
+    public void testCaretAfterEndBraceHasNoStates() {
         assertStates("""
                 <?php
                 if ($a) {
@@ -257,7 +282,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 }  // done<caret>
                 baz();
                 """, """
-                2: EXCLUDED ACTIVE
+                2: -
                 matched:""");
     }
 
@@ -313,18 +338,18 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
             """;
 
     public void testLinesBetweenClosingBraceAndElse() {
-        // blank line: no part; comment lines directly above "else": the else branch
+        // between two branches the caret is in no branch's content: no states
         assertStates(COMMENTS.replace("<c1>", "<caret>"), """
                 5: -
                 matched:""");
         assertStates(COMMENTS.replace("<c2>", "<caret>"), """
-                5: EXCLUDED ACTIVE
+                5: -
                 matched:""");
     }
 
-    public void testCommentDirectlyAboveIfBelongsToIt() {
+    public void testCommentAboveIfHasNoStates() {
         assertStates(COMMENTS.replace("// About the if.", "// About<caret> the if."), """
-                5: ACTIVE EXCLUDED
+                5: -
                 matched:""");
         assertStates(COMMENTS.replace("// Not about", "// Not<caret> about"), """
                 5: -
@@ -356,7 +381,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                   }
                 }
                 """, """
-                3: ACTIVE
+                3: -
                 matched:""");
     }
 
@@ -480,7 +505,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 }
                 """, """
                 2: -
-                3: ACTIVE
+                3: -
                 matched:""");
     }
 
@@ -901,7 +926,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 } el<caret>se {
                   bar();
                 """, """
-                2: EXCLUDED ACTIVE
+                2: -
                 matched: if { } else {""");
     }
 
@@ -1018,7 +1043,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                   bar();
                 }
                 """, """
-                2: EXCLUDED ACTIVE
+                2: -
                 matched: if { } else { }""");
     }
 
