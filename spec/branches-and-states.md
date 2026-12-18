@@ -224,19 +224,40 @@ These rules decide which branch the caret is in, for the states and the greying.
 ### If / elseif / else
 
 The arcs of an `if` stand for its branches. So the states need the caret in the **content** of a branch: between the end
-of its tag and the start of the next tag, both ends included. Ternaries follow the same rule. On a tag, nothing in that
-block is active or excluded, and nothing is greyed. This includes the keyword, the condition, the braces, the
-indentation before them and the rest of their line. The blocks around it keep their states. The caret on a condition is
-about the condition, not about the code that runs when it is true.
-
-In the example, the caret in `$a` or on `else` greys out nothing. Directly after the `{` of `if ($a) {`, the caret is in
-the first branch.
+of its tag and the start of the next tag, both ends included. Ternaries follow the same rule. Directly after the `{` of
+`if ($a) {`, the caret is in the first branch. The caret in a condition has a rule of its own, see "Conditions" below.
+On the rest of a tag, nothing in that block is active or excluded, and nothing is greyed. This includes the keyword,
+the braces, the indentation before them and the rest of their line. The blocks around it keep their states.
 
 Some consequences:
 
 - In the Drupal code style, the tag reaches from the `}` to the `{` of `else {`. The lines between them, such as a
   comment, belong to no branch.
 - After the last `}`, the caret is outside the block.
+
+### Conditions
+
+Each condition of an `if` or `elseif` has a state of its own, apart from the state of its branch (user decision). Only
+the conditions that are evaluated run together with the code at the caret:
+
+- With the caret in a branch, the conditions up to the caret's branch were evaluated. They are active, also those of
+  the excluded branches before it. The conditions after it are never evaluated. They are excluded and greyed out like
+  the excluded branches.
+- With the caret in a condition, between its parentheses (Twig: in the expression of the tag), the conditions before it
+  were evaluated and were false. So their branches are excluded, and these conditions are facts for the condition
+  inference. The caret's condition and the conditions before it are active. The caret's branch and the branches after
+  it are undecided, because they depend on the value of the caret's condition.
+
+In the example, the caret in `foo();` greys out `$b`, `bar();` and `baz();`. The caret in `$b` greys out `foo();`, and
+the caret in `$a` greys out nothing.
+
+A block that is decided by the condition inference follows the same rules. Its conditions up to the chosen branch have
+the state of that branch (inferred or active), and the later ones are excluded. A block with no chosen branch, such as
+an `if` without `else` whose branch is excluded, has undecided conditions.
+
+A condition over several lines has an arc of its own, see "Parameter lists and conditions over several lines" in
+`curve-shapes.md`. This arc has the state of the condition. So with the caret in the body, both arcs of the branch are
+green. With the caret in the condition, only the condition's arc is green.
 
 ### All other blocks
 
@@ -286,6 +307,8 @@ Start reading in `CodeBlockArcsHighlighter`:
   scans the tokens of each tag.
 - `Block.stateBranch()` finds the branch that holds the caret, with the rule for the kind of block. `buildModel()`
   computes the areas of all blocks other than an `if`, see the Javadoc of the `Block` record.
+- `Block.conditionAt()` finds the condition that holds the caret. `branchStates()` returns the states of the branches
+  and of the conditions together, as `States`.
 - `curves()` builds the arcs. It skips a block on one line (`Block.isSingleLine()`).
 
 The language adapters report the blocks as `ArcsBlock` and the conditions as `ArcsCondition`. The special rules for
@@ -293,7 +316,8 @@ The language adapters report the blocks as `ArcsBlock` and the conditions as `Ar
 `CodeBlockArcsColors`.
 
 `CodeBlockArcsHighlighterTest` covers the states, the inference and the caret areas with PHP samples, such as
-`testCaretInConditionHasNoStates` and `testCaretOnHeadOfNonConditionalBlock`.
+`testCaretInCondition`, `testConditionsAfterCaretBranchGreyed` and `testCaretOnHeadOfNonConditionalBlock`.
+`CodeBlockArcsHeadsTest` covers the colors of the arcs of conditions over several lines.
 `CodeBlockArcsHighlighterTwigTest` and `CodeBlockArcsHighlighterJsTest` do the same for a few samples in Twig and
 JavaScript. `CodeBlockArcsTernaryTest` covers the ternaries in all three languages. `testNoCurvesForSingleLineBlocks`
 and `testSingleLineBlock`, in the first two of these tests, cover blocks on one line.

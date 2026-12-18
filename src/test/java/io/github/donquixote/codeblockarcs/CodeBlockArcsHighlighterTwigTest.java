@@ -21,7 +21,7 @@ public class CodeBlockArcsHighlighterTwigTest extends BasePlatformTestCase {
                   c
                 {% endif %}
                 """, """
-                1: EXCLUDED ACTIVE EXCLUDED
+                1: EXCLUDED ACTIVE EXCLUDED | conditions ACTIVE ACTIVE
                 matched:""");
     }
 
@@ -60,17 +60,26 @@ public class CodeBlockArcsHighlighterTwigTest extends BasePlatformTestCase {
         assertStates("""
                 {% if b %}x{% else %}y<caret>y{% endif %}
                 """, """
-                1: EXCLUDED ACTIVE
+                1: EXCLUDED ACTIVE | conditions ACTIVE
                 matched:""");
     }
 
-    /** The caret on a tag, including its condition, is in no branch: nothing is active or excluded. */
-    public void testCaretInConditionHasNoStates() {
+    /** The caret in a condition: only the condition is active, and the branches before it are excluded. */
+    public void testCaretInCondition() {
         assertStates("""
                 {% if com<caret>pact %}<hr>{% else %}<br>{% endif %}
                 """, """
-                1: -
+                1: DEFAULT DEFAULT | conditions ACTIVE
                 matched: {% if compact %} {% else %} {% endif %}""");
+        assertStates("""
+                {% if a %}
+                  x
+                {% elseif b<caret> %}
+                  y
+                {% endif %}
+                """, """
+                1: EXCLUDED DEFAULT | conditions ACTIVE ACTIVE
+                matched: {% if a %} {% elseif b %} {% endif %}""");
         assertStates("""
                 {% if compact %}
                   <h<caret>r>
@@ -103,7 +112,7 @@ public class CodeBlockArcsHighlighterTwigTest extends BasePlatformTestCase {
                 """, """
                 1: ACTIVE
                 4: ACTIVE EXCLUDED
-                9: EXCLUDED
+                9: EXCLUDED | conditions DEFAULT
                 12: -
                 13: INFERRED
                 matched:""");
@@ -174,7 +183,7 @@ public class CodeBlockArcsHighlighterTwigTest extends BasePlatformTestCase {
                 {% endblock %}
                 """, """
                 1: ACTIVE
-                2: EXCLUDED ACTIVE
+                2: EXCLUDED ACTIVE | conditions ACTIVE
                 matched:""");
     }
 

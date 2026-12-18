@@ -78,8 +78,9 @@ to the end of the branch. How they meet depends on the code style:
 
 The branch has only one arc if its body does not continue below the line with the `{`, as in `) {}`.
 
-The two arcs always have the same state, because they are still one branch. Do not turn the head into a branch of its
-own. That would break the states, the greying and the condition inference.
+In a function or loop, the two arcs always have the same state. In an `if` or `elseif`, the head's arc has the state of
+the condition, which can differ from the branch's state, see "Conditions" in `branches-and-states.md`. Do not turn the
+head into a branch of its own. That would break the states, the greying and the condition inference.
 
 The setting is the checkbox "Own arc for a parameter list or condition over several lines", which is on by default (user
 decision). It applies to `if`, `elseif`, `while`, `for`, `foreach`, functions, methods and closures in PHP, and to their

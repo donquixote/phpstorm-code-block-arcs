@@ -40,7 +40,7 @@ public class CodeBlockArcsHighlighterJsTest extends BasePlatformTestCase {
                   z();
                 }
                 """, """
-                1: EXCLUDED ACTIVE EXCLUDED
+                1: EXCLUDED ACTIVE EXCLUDED | conditions ACTIVE ACTIVE
                 matched:""");
     }
 
@@ -73,7 +73,7 @@ public class CodeBlockArcsHighlighterJsTest extends BasePlatformTestCase {
                 }
                 """, """
                 1: ACTIVE
-                4: EXCLUDED ACTIVE
+                4: EXCLUDED ACTIVE | conditions ACTIVE
                 10: -
                 matched:""");
     }

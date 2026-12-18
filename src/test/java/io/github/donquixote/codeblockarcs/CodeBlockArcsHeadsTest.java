@@ -54,13 +54,41 @@ public class CodeBlockArcsHeadsTest extends BasePlatformTestCase {
     }
 
     public void testIfElseif() {
-        // each branch in two parts, both in the branch's state; the } / elseif joint as before
+        // each branch in two parts: the head in its condition's state (the first one was evaluated: active), the body
+        // in the branch's state; the } / elseif joint as before
         assertEquals("""
-                EXCLUDED 1.50-4.50
+                ACTIVE 1.50-4.50
                 EXCLUDED 4.50-6.50
                 ACTIVE 7.50-9.50
                 ACTIVE 9.50-11.50
                 DEFAULT 6.50-7.50""", curves("test.php", IF));
+    }
+
+    public void testCaretInFirstBody() {
+        // the elseif's condition is not evaluated: excluded like its body
+        assertEquals("""
+                ACTIVE 1.50-4.50
+                ACTIVE 4.50-6.50
+                EXCLUDED 7.50-9.50
+                EXCLUDED 9.50-11.50
+                DEFAULT 6.50-7.50""", curves("test.php", IF.replace("<caret>y();", "y();").replace("  x();", "  <caret>x();")));
+    }
+
+    public void testCaretInCondition() {
+        // in the first condition: only its arc is active
+        assertEquals("""
+                ACTIVE 1.50-4.50
+                DEFAULT 4.50-6.50
+                DEFAULT 7.50-9.50
+                DEFAULT 9.50-11.50
+                DEFAULT 6.50-7.50""", curves("test.php", IF.replace("<caret>y();", "y();").replace("$a", "$<caret>a")));
+        // in the elseif's condition: the first condition was evaluated, the first body excluded, the second neutral
+        assertEquals("""
+                ACTIVE 1.50-4.50
+                EXCLUDED 4.50-6.50
+                ACTIVE 7.50-9.50
+                DEFAULT 9.50-11.50
+                DEFAULT 6.50-7.50""", curves("test.php", IF.replace("<caret>y();", "y();").replace("$c", "$<caret>c")));
     }
 
     public void testSwitchedOff() {

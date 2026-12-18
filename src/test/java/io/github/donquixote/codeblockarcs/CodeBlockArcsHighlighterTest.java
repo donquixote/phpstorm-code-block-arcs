@@ -48,7 +48,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                   baz();
                 }
                 """, """
-                2: EXCLUDED ACTIVE EXCLUDED
+                2: EXCLUDED ACTIVE EXCLUDED | conditions ACTIVE ACTIVE
                 matched:""");
     }
 
@@ -74,7 +74,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 """, """
                 2: ACTIVE
                 5: ACTIVE EXCLUDED
-                10: EXCLUDED
+                10: EXCLUDED | conditions DEFAULT
                 13: -
                 14: INFERRED
                 matched:""");
@@ -98,8 +98,8 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                   z();
                 }
                 """, """
-                2: EXCLUDED EXCLUDED ACTIVE
-                9: EXCLUDED EXCLUDED ACTIVE
+                2: EXCLUDED EXCLUDED ACTIVE | conditions ACTIVE ACTIVE
+                9: EXCLUDED EXCLUDED ACTIVE | conditions ACTIVE ACTIVE
                 matched:""");
     }
 
@@ -205,8 +205,11 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 matched:""");
     }
 
-    /** The caret must be in a branch's content; on a tag, including its condition, nothing has a state. */
-    public void testCaretInConditionHasNoStates() {
+    /**
+     * The caret in a condition: only the condition is active, and the branches before it are excluded (their
+     * conditions were false). On the rest of a tag, nothing has a state.
+     */
+    public void testCaretInCondition() {
         assertStates("""
                 <?php
                 if ($<caret>a) {
@@ -215,8 +218,18 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                   bar();
                 }
                 """, """
-                2: -
+                2: DEFAULT DEFAULT | conditions ACTIVE
                 matched:""");
+        assertStates(ELSEIF.replace("($b)", "($<caret>b)"), """
+                2: EXCLUDED DEFAULT DEFAULT | conditions ACTIVE ACTIVE
+                9: EXCLUDED ACTIVE | conditions ACTIVE
+                matched:""");
+        assertEquals(List.of("foo();", "x();"), greyed(ELSEIF.replace("($b)", "($<caret>b)")));
+        // on the keyword: no states
+        assertStates(ELSEIF.replace("elseif", "else<caret>if"), """
+                2: -
+                9: -
+                matched: if { } elseif { } else { }""");
         // right after the "{": in the content
         assertStates("""
                 <?php
@@ -228,6 +241,30 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 """, """
                 2: ACTIVE EXCLUDED
                 matched: if { } else { }""");
+    }
+
+    private static final String ELSEIF = """
+            <?php
+            if ($a) {
+              foo();
+            } elseif ($b) {
+              bar();
+            } else {
+              baz();
+            }
+            if ($a) {
+              x();
+            } else {
+              y();
+            }
+            """;
+
+    /** The conditions after the caret's branch are not evaluated: greyed like the excluded branches. */
+    public void testConditionsAfterCaretBranchGreyed() {
+        assertEquals(List.of("$b", "bar();", "baz();", "y();"), greyed(ELSEIF.replace("foo();", "<caret>foo();")));
+        assertEquals(List.of("foo();", "baz();", "x();"), greyed(ELSEIF.replace("bar();", "<caret>bar();")));
+        // in an inferred block too: with the caret in "x();", the first block is decided by "$a"
+        assertEquals(List.of("$b", "bar();", "baz();", "y();"), greyed(ELSEIF.replace("x();", "<caret>x();")));
     }
 
     /** A block on one line has no arc, but its excluded branches are greyed like those of any other block. */
@@ -974,7 +1011,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 } else {
                   bar();<caret>
                 """, """
-                2: EXCLUDED ACTIVE
+                2: EXCLUDED ACTIVE | conditions ACTIVE
                 matched:""");
         assertStates("""
                 <?php

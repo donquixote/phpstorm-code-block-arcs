@@ -14,6 +14,10 @@
 
 ## States and greyed text
 
+- 2026-12-18: The conditions of an `if` / `elseif` have states of their own. The conditions that are not evaluated
+  are greyed out, and the caret in a condition excludes the branches before it. Before, the caret on a condition gave
+  the block no states, and only the content of the excluded branches was greyed. This was the idea "Evaluated
+  conditions in `if` / `elseif`" in `future-work.md`.
 - 2026-12-18: The rule that the states need the caret in the content of a branch applies only to `if` / `elseif` /
   `else`. For a short time it applied to all blocks, so the caret on the head of a function or loop left it blue. The
   user: the arc of a function, loop or class stands for the whole construct, not for a branch, so the caret anywhere

@@ -306,6 +306,23 @@ final class CodeBlockArcsHighlighter {
             return -1;
         }
 
+        /**
+         * The branch of an if / elseif whose condition holds the caret at {@code offset} (both ends included), or -1
+         * (user decision 2026-12-18, see {@link States}).
+         */
+        int conditionAt(int offset) {
+            if (kind != ArcsBlock.Kind.CONDITIONAL || conds == null) {
+                return -1;
+            }
+            for (int k = 0; k < conds.size(); k++) {
+                ArcsCondition c = conds.get(k);
+                if (c != null && c.range().containsOffset(offset)) {
+                    return k;
+                }
+            }
+            return -1;
+        }
+
         /** Content of a branch: from the end of the tag that starts it to the start of the next tag. */
         TextRange branchContent(int branch) {
             int start = tags.get(branch).getEndOffset();
@@ -356,12 +373,23 @@ final class CodeBlockArcsHighlighter {
     }
 
     /**
-     * {@code states}: branch states of every block that is not entirely DEFAULT. {@code matched}: what the matching
-     * rule under the caret highlights (see {@link #matchedAt}).
+     * {@code states}: branch states of every block that is not entirely DEFAULT. {@code condStates}: the states of
+     * the conditions of an if / elseif / else (see {@link States}). {@code matched}: what the matching rule under the
+     * caret highlights (see {@link #matchedAt}). {@code ternaries}: the ternary branches that the caret greys out, see
+     * {@link #ternaryText}.
      */
-    /** {@code ternaries}: the ternary branches that the caret greys out, see {@link #ternaryText}. */
-    private record Result(Model model, Map<Block, Branch[]> states, List<TextRange> matched, Map<Block, Detail> details,
-                          List<TextRange> ternaries) {
+    private record Result(Model model, Map<Block, Branch[]> states, Map<Block, Branch[]> condStates,
+                          List<TextRange> matched, Map<Block, Detail> details, List<TextRange> ternaries) {
+    }
+
+    /**
+     * The result of {@link #branchStates}. {@code branches}: per block, the state of each branch (its body).
+     * {@code conditions}: per if / elseif / else with states, the state of each branch's condition (user decisions
+     * 2026-12-18): ACTIVE where it certainly is evaluated, EXCLUDED where it is not evaluated together with the code at
+     * the caret (greyed, see {@link #excludedText}). It colors the arc of a condition over several lines
+     * ({@link ArcsBlock.Head}). The entry of the final else (no condition) is its branch's state.
+     */
+    private record States(Map<Block, Branch[]> branches, Map<Block, Branch[]> conditions) {
     }
 
     /** A matching rule of a {@link Block}: the caret on a trigger highlights {@code shows} (see {@link ArcsBlock.Match}). */
@@ -440,6 +468,7 @@ final class CodeBlockArcsHighlighter {
         @Nullable Model applied;
         @Nullable Layout layout;
         volatile Map<Block, Branch[]> states = Map.of();
+        volatile Map<Block, Branch[]> condStates = Map.of();
         volatile Map<Block, Detail> details = Map.of();
         /** x of the gutter's left free painters area, in gutter coordinates; reported by {@link AreaProbe}. */
         int leftAreaX = -1;
@@ -510,9 +539,9 @@ final class CodeBlockArcsHighlighter {
             state.cache = model;
         }
         int offset = Math.min(caretOffset, document.getTextLength());
-        Map<Block, Branch[]> states = branchStates(model, offset);
-        return new Result(model, states, matchedAt(model, offset), details(model, document, offset),
-                ternaryText(model, offset));
+        States states = branchStates(model, offset);
+        return new Result(model, states.branches(), states.conditions(), matchedAt(model, offset),
+                details(model, document, offset), ternaryText(model, offset));
     }
 
     /**
@@ -671,18 +700,45 @@ final class CodeBlockArcsHighlighter {
      * block always runs together with the caret's line, see {@link #certainlyReached}. Finally, the branches that always
      * run (try, finally) become ACTIVE with the caret anywhere in their block. The blocks around the
      * caret's function get no states, see {@link #aroundFunction}.
+     *
+     * <p>Conditions (user decisions 2026-12-18, see {@link States}): with the caret in the condition of branch k of
+     * an if / elseif, the conditions before it were evaluated and false, so their branches are EXCLUDED (and are facts),
+     * the conditions 0…k are ACTIVE, and everything after is DEFAULT. Otherwise, in an if / elseif / else with states,
+     * the conditions up to the taken branch (ACTIVE or INFERRED) have its state, and the later ones are EXCLUDED (not
+     * evaluated); without a taken branch they are DEFAULT, inside an excluded branch UNREACHABLE.
      */
-    private static Map<Block, Branch[]> branchStates(Model model, int offset) {
+    private static States branchStates(Model model, int offset) {
         List<Block> blocks = model.blocks();
         Map<Block, Branch[]> states = new HashMap<>();
+        Map<Block, Branch[]> condStates = new HashMap<>();
         record Fact(ArcsCondition cond, boolean value, Block source) {
         }
         List<Fact> facts = new ArrayList<>();
         Set<Block> outside = aroundFunction(model, offset);
 
         for (Block b : blocks) {
+            if (outside.contains(b)) {
+                continue;
+            }
             int active = b.stateBranch(offset);
-            if (active < 0 || outside.contains(b)) {
+            if (active < 0) {
+                int k = b.conditionAt(offset);
+                if (k >= 0) {
+                    Branch[] st = new Branch[b.branchCount()];
+                    Branch[] cs = new Branch[b.branchCount()];
+                    for (int i = 0; i < st.length; i++) {
+                        st[i] = i < k ? Branch.EXCLUDED : Branch.DEFAULT;
+                        cs[i] = i <= k ? Branch.ACTIVE : Branch.DEFAULT;
+                    }
+                    states.put(b, st);
+                    condStates.put(b, cs);
+                    for (int i = 0; i < k; i++) {
+                        ArcsCondition c = b.conds().get(i);
+                        if (c != null) {
+                            facts.add(new Fact(c, c.negated(), b));
+                        }
+                    }
+                }
                 continue;
             }
             boolean[] through = b.fallsThrough();
@@ -811,7 +867,30 @@ final class CodeBlockArcsHighlighter {
                 }
             }
         }
-        return states;
+
+        // The conditions of the other if / elseif / else blocks with states.
+        for (Map.Entry<Block, Branch[]> e : states.entrySet()) {
+            Block b = e.getKey();
+            if (b.kind() != ArcsBlock.Kind.CONDITIONAL || b.conds() == null || condStates.containsKey(b)) {
+                continue;
+            }
+            Branch[] st = e.getValue();
+            Branch[] cs = new Branch[st.length];
+            int taken = -1;
+            for (int i = 0; i < st.length && taken < 0; i++) {
+                if (st[i] == Branch.ACTIVE || st[i] == Branch.INFERRED) {
+                    taken = i;
+                }
+            }
+            for (int i = 0; i < st.length; i++) {
+                cs[i] = b.conds().get(i) == null ? st[i]
+                        : st[i] == Branch.UNREACHABLE ? Branch.UNREACHABLE
+                        : taken < 0 ? Branch.DEFAULT
+                        : i <= taken ? st[taken] : Branch.EXCLUDED;
+            }
+            condStates.put(b, cs);
+        }
+        return new States(states, condStates);
     }
 
     /**
@@ -1056,10 +1135,12 @@ final class CodeBlockArcsHighlighter {
     }
 
     /**
-     * The text to grey out: the content of excluded branches (not again inside a branch that is already greyed).
-     * Switch case groups / match arms (user decisions 2026-12-14, see {@link #caseText}): per case.
+     * The text to grey out: the content of excluded branches and the excluded conditions of an if / elseif, those
+     * that are not evaluated (see {@link States}; not again inside a branch that is already greyed). Switch case
+     * groups / match arms (user decisions 2026-12-14, see {@link #caseText}): per case.
      */
-    private static List<TextRange> excludedText(Model model, Map<Block, Branch[]> states, Map<Block, Detail> details,
+    private static List<TextRange> excludedText(Model model, Map<Block, Branch[]> states,
+                                                Map<Block, Branch[]> condStates, Map<Block, Detail> details,
                                                 String caseGrey) {
         List<Block> blocks = model.blocks();
         List<TextRange> excluded = new ArrayList<>();
@@ -1080,6 +1161,13 @@ final class CodeBlockArcsHighlighter {
                     caseText(block, branch, st[branch], d != null && d.k() == branch ? d : null, arms, caseGrey, excluded);
                 } else if (st[branch] == Branch.EXCLUDED) {
                     excluded.add(block.branchContent(branch));
+                }
+            }
+            Branch[] cs = condStates.get(block);
+            for (int branch = 0; cs != null && branch < cs.length; branch++) {
+                ArcsCondition c = block.conds().get(branch);
+                if (c != null && cs[branch] == Branch.EXCLUDED) {
+                    excluded.add(c.range());
                 }
             }
         }
@@ -1171,10 +1259,11 @@ final class CodeBlockArcsHighlighter {
     /** Test hook: the text that the caret at {@code offset} greys out, one piece per line. */
     static List<String> describeGreyed(ArcsLanguage language, PsiFile root, Document document, int offset) {
         Model model = buildModel(language, root, document, document.getModificationStamp());
-        Map<Block, Branch[]> states = branchStates(model, offset);
+        States states = branchStates(model, offset);
         List<String> out = new ArrayList<>();
         CharSequence text = document.getCharsSequence();
-        List<TextRange> greyed = new ArrayList<>(excludedText(model, states, details(model, document, offset),
+        List<TextRange> greyed = new ArrayList<>(excludedText(model, states.branches(), states.conditions(),
+                details(model, document, offset),
                 CodeBlockArcsSettings.getInstance().getCaseGrey()));
         greyed.addAll(ternaryText(model, offset));
         greyed.sort(Comparator.comparingInt(TextRange::getStartOffset));
@@ -1186,12 +1275,14 @@ final class CodeBlockArcsHighlighter {
 
     /**
      * For tests: what the caret at {@code offset} produces, one line per block with branch states (in pre-order,
-     * "line: STATE STATE ..." with 1-based line of the first tag; blocks without states are "line: -"), then
+     * "line: STATE STATE ..." with 1-based line of the first tag; blocks without states are "line: -"; where a
+     * condition's state differs from its branch's: " | conditions STATE ...", one per branch with a condition), then
      * "matched: ..." (texts of what the matching rule under the caret highlights, in document order). Read action.
      */
     static String describe(ArcsLanguage language, PsiFile root, Document document, int offset) {
         Model model = buildModel(language, root, document, document.getModificationStamp());
-        Map<Block, Branch[]> states = branchStates(model, offset);
+        States all = branchStates(model, offset);
+        Map<Block, Branch[]> states = all.branches();
         CharSequence text = document.getCharsSequence();
         StringBuilder out = new StringBuilder();
         for (Block b : model.blocks()) {
@@ -1202,6 +1293,15 @@ final class CodeBlockArcsHighlighter {
             } else {
                 for (Branch branch : st) {
                     out.append(' ').append(branch);
+                }
+                Branch[] cs = all.conditions().get(b);
+                if (cs != null && !Arrays.equals(cs, st)) {
+                    out.append(" | conditions");
+                    for (int k = 0; k < cs.length; k++) {
+                        if (b.conds().get(k) != null) {
+                            out.append(' ').append(cs[k]);
+                        }
+                    }
                 }
             }
             out.append('\n');
@@ -1358,7 +1458,9 @@ final class CodeBlockArcsHighlighter {
         State state = new State();
         Model model = buildModel(language, root, document, document.getModificationStamp());
         state.applied = model;
-        state.states = branchStates(model, offset);
+        States states = branchStates(model, offset);
+        state.states = states.branches();
+        state.condStates = states.conditions();
         state.details = details(model, document, offset);
         return state;
     }
@@ -1435,6 +1537,7 @@ final class CodeBlockArcsHighlighter {
         if (result == null) {
             state.applied = null;
             state.states = Map.of();
+            state.condStates = Map.of();
             state.details = Map.of();
             repaint(editor);
             return;
@@ -1445,11 +1548,12 @@ final class CodeBlockArcsHighlighter {
 
         state.applied = result.model();
         state.states = result.states();
+        state.condStates = result.condStates();
         state.details = result.details();
 
         addAll(markup, state.caretHighlighters, result.matched(), CodeBlockArcsColors.MATCHED_TAG, LAYER, length);
 
-        List<TextRange> excluded = excludedText(result.model(), result.states(), result.details(),
+        List<TextRange> excluded = excludedText(result.model(), result.states(), result.condStates(), result.details(),
                 CodeBlockArcsSettings.getInstance().getCaseGrey());
         addAll(markup, state.caretHighlighters, excluded, CodeBlockArcsColors.EXCLUDED_TEXT, EXCLUDED_TEXT_LAYER, length);
         addAll(markup, state.caretHighlighters, result.ternaries(), CodeBlockArcsColors.EXCLUDED_TEXT, EXCLUDED_TEXT_LAYER, length);
@@ -1608,6 +1712,7 @@ final class CodeBlockArcsHighlighter {
         int lineCount = doc.getLineCount();
         int lineHeight = editor.getLineHeight();
         Map<Block, Branch[]> states = state.states;
+        Map<Block, Branch[]> condStates = state.condStates;
         List<Block> blocks = layout.model().blocks();
         float[][] lefts = new float[blocks.size()][];
         // per block, per branch: the largest arc radius of its drawn curve (for the radius limit of nested curves)
@@ -1729,6 +1834,14 @@ final class CodeBlockArcsHighlighter {
                 }
                 pe[v] = ends[k + 1];
                 v++;
+            }
+            // Per part its style: the branch's state; the head of an if / elseif (its condition over several lines)
+            // has the state of the condition (see States).
+            Branch[] cs = st == null ? null : condStates.get(b);
+            Style[] partStyle = new Style[nv];
+            for (int v = 0; v < nv; v++) {
+                boolean head = !body[v] && b.heads() != null && b.heads()[pk[v]] != null;
+                partStyle[v] = st == null ? Style.DEFAULT : style(head && cs != null ? cs[pk[v]] : st[pk[v]]);
             }
             // Per part: top and bottom y. A part on one line gets a small half circle (a quarter line above and
             // below the middle). With parallel opening arcs: close at least half a line below the last opening.
@@ -1859,7 +1972,7 @@ final class CodeBlockArcsHighlighter {
                 if (boundary != null) {
                     appendRange(boundary, sh.pieces(), y0[v], y1[v]);
                 }
-                Style base = st == null ? Style.DEFAULT : style(st[k]);
+                Style base = partStyle[v];
                 Line partLine = plain != null && plain[k] ? (doubleLoops && doubleLine(b, k) ? Line.DOUBLE : Line.PLAIN) : lineStyle;
                 float[] topConn = jt || ht || openTop ? null : new float[]{t0, xTop, y0[v]};
                 float[] botConn = jb || hb || openBottom ? null : new float[]{xBot, t1, y1[v]};
@@ -1908,8 +2021,8 @@ final class CodeBlockArcsHighlighter {
             }
             for (int v = 1; v < nv; v++) {
                 if (!Float.isNaN(jointX[v])) {
-                    Style above = st == null ? Style.DEFAULT : style(st[pk[v - 1]]);
-                    Style below = st == null ? Style.DEFAULT : style(st[pk[v]]);
+                    Style above = partStyle[v - 1];
+                    Style below = partStyle[v];
                     // user decision: blue unless both neighbours have the same state
                     Style style = above == below ? above : Style.DEFAULT;
                     // between two non-conditional parts (try / finally) thin too, else as the block (try / catch: dots)

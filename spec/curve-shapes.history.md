@@ -11,6 +11,8 @@ Variants that can still be selected in the prototype are in `curve-shapes.protot
 
 - The user's idea was tried in the prototype first and came into the plugin on 2026-12-11. The setting was off by
   default at first. The user decided to turn it on.
+- 2026-12-18: The head's arc of an `if` or `elseif` has the state of its condition. Before, both arcs had the state of
+  the branch, so the condition of an excluded branch was red even though it was evaluated.
 
 ## Attributes
 
