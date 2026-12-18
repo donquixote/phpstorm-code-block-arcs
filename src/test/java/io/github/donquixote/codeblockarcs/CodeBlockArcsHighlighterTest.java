@@ -230,6 +230,20 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 matched: if { } else { }""");
     }
 
+    /** A block on one line has no arc, but its excluded branches are greyed like those of any other block. */
+    public void testSingleLineBlockGreyed() {
+        String line = "if ($a > $b) {return 1;} elseif ($a < $b) {    return -1;  } else {    return <caret>0;  }";
+        assertEquals(List.of("return 1;", "return -1;"), greyed("<?php\nfunction f($a, $b) {\n  " + line + "\n}\n"));
+        assertEquals(List.of("return 1;", "return -1;"), greyed("<?php\n" + line + "\n"));
+    }
+
+    private List<String> greyed(String php) {
+        PsiFile file = myFixture.configureByText("test.php", php);
+        PhpArcsLanguage language = new PhpArcsLanguage();
+        return CodeBlockArcsHighlighter.describeGreyed(language, language.root(file), myFixture.getEditor().getDocument(),
+                myFixture.getCaretOffset());
+    }
+
     public void testCaretInIndentationBeforeElse() {
         assertStates("""
                 <?php
