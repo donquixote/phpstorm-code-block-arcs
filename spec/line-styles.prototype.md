@@ -97,10 +97,14 @@ below the attributes gets the shape of the attributes. Values:
   tip would make the sides bend back and forth, because a leaf is wider than it is high.
 - `flower leaves, round (half ellipse)`: the same, with a round top instead of a tip.
 - `bumps (sides start along the arc)` (user): the sides start tangential to the curve and rise to a flat top, so that
-  a bump does not look like a triangle (user). The top is a straight line of 0.4 of the base's width at the full
+  a bump does not look like a triangle (user). The top is a straight line of 0.24 of the base's width at the full
   height. Each side is one cubic Bézier curve, an S from the end of the base (along the curve) to the end of the top
-  (level), so the sides join the top smoothly. The user first called them pimples. A round top was tried first: it
-  looked too much like the triangles.
+  (level), so the sides join the top smoothly. A bump has the same area as the triangle, so that the row has the same
+  weight (user). For that, the sides stay low near the base and rise steeply near the top: the handle along the base
+  is longer than the one at the top. The area under such a side is linear in the two handle lengths, so the base
+  handle is computed directly from the top handle (0.2 of the side's width), without searching. The user first called
+  them pimples. A round top was tried first: it looked too much like the triangles. Then a wider flat top with equal
+  handles: heavier than the triangles.
 - `triangles, as on the body`.
 
 Cost: a leaf or bump is two cubic Bézier curves (and a line) added to the path that already holds all triangles, and

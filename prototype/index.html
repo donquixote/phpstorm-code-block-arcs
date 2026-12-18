@@ -3598,15 +3598,18 @@ function render() {
             const up = ray * (pointed ? 0.55 : K), v = (pointed ? 0.55 : K) / Math.cos(tip);
             const cx = Math.cos(tip) * v, cy = Math.sin(tip) * v; // in half widths (tx, ty are w / 2 long)
             if (S.teethLeaves === LEAVES_BUMPS) {
-              // a flat top (user), so that a bump doesn't look like a triangle: a straight plateau of 0.4 of the
+              // A flat top (user), so that a bump doesn't look like a triangle: a straight plateau of 0.24 of the
               // width at the full height. Each side one cubic Bézier, an S from the base end (along the curve) to
-              // the plateau's end (level), with handles of half the distance across.
-              const p = 0.2 * w, h = 0.5 * (w / 2 - p);
+              // the plateau's end (level). The same area as the triangle (user: the same weight): a side spans s
+              // across and fills the fraction 1/2 - 3/10 * (hb - ht) / s of its s × height rectangle (exact for
+              // these handles: hb along the base, ht level at the top), so with ht = 0.2 s, hb follows directly.
+              const p = 0.12 * w, sp = w / 2 - p, need = (w / 4 - p) / sp;
+              const ht = 0.2 * sp, hb = ht + (0.5 - need) * sp * 10 / 3;
               const sx = ex - ux * p, sy = ey - uy * p, qx = ex + ux * p, qy = ey + uy * p;
               triangles.moveTo(ax, ay);
-              triangles.bezierCurveTo(ax + n0.tx * h, ay + n0.ty * h, sx - ux * h, sy - uy * h, sx, sy);
+              triangles.bezierCurveTo(ax + n0.tx * hb, ay + n0.ty * hb, sx - ux * ht, sy - uy * ht, sx, sy);
               triangles.lineTo(qx, qy);
-              triangles.bezierCurveTo(qx + ux * h, qy + uy * h, bx - n1.tx * h, by - n1.ty * h, bx, by);
+              triangles.bezierCurveTo(qx + ux * ht, qy + uy * ht, bx - n1.tx * hb, by - n1.ty * hb, bx, by);
               triangles.closePath();
               continue;
             }
