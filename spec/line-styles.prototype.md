@@ -127,10 +127,10 @@ The values of `teethLeaves`:
   the triangles. Then a wider flat top with equal handles: heavier than the triangles.
 - `triangles, as on the body`.
 
-Cost: a leaf is two cubic Bézier curves, a bump with a head six, added to the path that already holds all triangles, and
-filled with it; its control points come from the samples along the outline, which the triangles need anyway. In the
-plugin that would be `Path2D.curveTo` instead of `lineTo`: a little more work for the antialiased fill, nothing that
-grows with the file.
+Cost: a leaf is two cubic Bézier curves, a bump with a head six, added to the path that already holds all triangles,
+and filled with it; its control points come from the samples along the outline, which the triangles need anyway. In
+the plugin that would be `Path2D.curveTo` instead of `lineTo`: a little more work for the antialiased fill, nothing
+that grows with the file.
 
 Which outline pieces get this shape: `leafOp` in `drawCurves` marks the ops of a run, and `flattenRuns` passes the mark
 on to every point. A drawn branch is a parameter list if the next drawn branch is its body (`tg[k + 1].head`), and
