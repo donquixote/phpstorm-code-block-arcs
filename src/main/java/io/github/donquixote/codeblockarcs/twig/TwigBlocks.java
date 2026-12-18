@@ -56,7 +56,8 @@ import java.util.regex.Pattern;
  * one with a missing start ({@link ArcsBlock#openStart()}) from the first content after the enclosing statement's
  * previous tag.
  *
- * <p>Blocks whose first and last tag are on one line get no arc.
+ * <p>Blocks whose first and last tag are on one line get no arc: they are no block, only their tags are reported for
+ * the matching highlight ({@link ArcsStructure#matchOnly()}), since the IDE doesn't match Twig tags itself.
  *
  * <p>Tags = the whole {@code {% ... %}} tags; they are also the matching highlight. Kinds: {@code if} CONDITIONAL,
  * {@code for} LOOP, {@code macro} SCOPE, anything else OTHER. Conditions: the text between the tag name and
@@ -93,7 +94,8 @@ final class TwigBlocks {
         List<ArcsBlock> blocks = new ArrayList<>();
         List<ArcsAssignment> assignments = new ArrayList<>();
         List<TextRange> comments = new ArrayList<>();
-        walk(root, blocks, assignments, comments);
+        List<List<TextRange>> matchOnly = new ArrayList<>();
+        walk(root, blocks, assignments, comments, matchOnly);
         List<ArcsTernary> ternaries = List.of();
         try {
             ternaries = ternaries(root);
@@ -103,7 +105,7 @@ final class TwigBlocks {
             }
             // Unexpected PSI shape: no greying of ternaries rather than nothing for the file.
         }
-        return new ArcsStructure(blocks, assignments, comments, ternaries);
+        return new ArcsStructure(blocks, assignments, comments, ternaries, matchOnly);
     }
 
     /** Opening and closing brackets in a Twig expression: ( ), [ ], { }. */
@@ -207,7 +209,7 @@ final class TwigBlocks {
     }
 
     private static void walk(PsiElement parent, List<ArcsBlock> blocks, List<ArcsAssignment> assignments,
-                             List<TextRange> comments) {
+                             List<TextRange> comments, List<List<TextRange>> matchOnly) {
         for (PsiElement c = parent.getFirstChild(); c != null; c = c.getNextSibling()) {
             if (c.getFirstChild() == null) {
                 continue; // leaf
@@ -225,8 +227,8 @@ final class TwigBlocks {
             }
             try {
                 ArcsBlock block = type == TwigElementTypes.TWIG_STATEMENT ? genericBlock(c) : toBlock(c);
-                if (block != null && !singleLine(c, block)) {
-                    blocks.add(block);
+                if (block != null) {
+                    add(c, block, blocks, matchOnly);
                 }
             } catch (RuntimeException ex) {
                 if (ex instanceof ProcessCanceledException pce) {
@@ -234,10 +236,10 @@ final class TwigBlocks {
                 }
                 // Unexpected PSI shape: no arc for this construct rather than none for the file.
             }
-            walk(c, blocks, assignments, comments);
+            walk(c, blocks, assignments, comments, matchOnly);
         }
         try {
-            looseTags(parent, blocks);
+            looseTags(parent, blocks, matchOnly);
         } catch (RuntimeException ex) {
             if (ex instanceof ProcessCanceledException pce) {
                 throw pce;
@@ -254,7 +256,7 @@ final class TwigBlocks {
      * The parent's own tags (else / elseif statements, end tag, middle tags) split its children into segments; loose
      * tags only pair within a segment.
      */
-    private static void looseTags(PsiElement parent, List<ArcsBlock> out) {
+    private static void looseTags(PsiElement parent, List<ArcsBlock> out, List<List<TextRange>> matchOnly) {
         ArcsBlock own = parent instanceof PsiFile ? null
                 : parent.getNode().getElementType() == TwigElementTypes.TWIG_STATEMENT ? genericBlock(parent)
                 : toBlock(parent);
@@ -306,9 +308,7 @@ final class TwigBlocks {
                         l.elements().add(c);
                         ArcsBlock b = block(kind(l.opener()), new TextRange(l.opener().getTextRange().getStartOffset(),
                                 c.getTextRange().getEndOffset()), l.tags(), l.elements(), List.copyOf(l.tags()));
-                        if (!singleLine(c, b)) {
-                            out.add(b);
-                        }
+                        add(c, b, out, matchOnly);
                         break;
                     }
                     closeLoose(l, before, out);
@@ -492,6 +492,18 @@ final class TwigBlocks {
             }
         }
         return null;
+    }
+
+    /**
+     * Adds the block, or only its tags for the matching highlight if it is on one line (see the class comment). A block
+     * with a missing tag on one line adds nothing: it has at most one tag to match.
+     */
+    private static void add(PsiElement e, ArcsBlock block, List<ArcsBlock> blocks, List<List<TextRange>> matchOnly) {
+        if (!singleLine(e, block)) {
+            blocks.add(block);
+        } else if (!block.openStart() && !block.openEnd() && block.highlights().size() >= 2) {
+            matchOnly.add(block.highlights());
+        }
     }
 
     /** Whether the first and the last tag start on the same line. */

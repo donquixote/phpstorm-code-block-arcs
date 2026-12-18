@@ -62,6 +62,8 @@
           still show it.</li>
       <li>Fix code in excluded branches not being greyed out where the IDE colors it by meaning, such as
           <code>$this</code> and method calls in PHP.</li>
+      <li>Fix the tags of a Twig block on one line, such as <code>{% if compact %}&lt;hr&gt;{% endif %}</code>, not
+          being highlighted as matching with the caret on one of them. Such a block still gets no arc.</li>
       <li>Show <code>try</code> and <code>finally</code> as active (green) only while the caret is inside the
           <code>try</code> / <code>catch</code> / <code>finally</code> block, no longer with the caret after it. Like
           the green arcs of loops and functions, they now mark where the code around the caret ends.</li>

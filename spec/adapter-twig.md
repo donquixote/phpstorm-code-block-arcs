@@ -7,7 +7,7 @@ the Twig syntax tree and ignores the HTML, see "Twig" in `decisions.md`.
 
 Every Twig tag with an end tag forms a block, such as `{% if %}`, `{% for %}`, `{% block %}` or
 `{% set %} ... {% endset %}`. A single tag such as `{% include %}` forms none. A block whose first and last tag are on
-the same line gets no arc, as in PHP (user decision).
+the same line gets no arc, as in PHP (user decision). Its tags still match, see `matching-keywords.md`.
 
 `if` is conditional, `for` is a loop, `macro` is a scope like a function, and all other blocks have the kind "other".
 

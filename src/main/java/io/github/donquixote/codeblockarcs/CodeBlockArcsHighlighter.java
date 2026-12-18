@@ -292,7 +292,7 @@ final class CodeBlockArcsHighlighter {
      * {@code ternaries} as the adapter reports them (no arcs, only greying, see {@link #ternaryText}).
      */
     private record Model(long stamp, ArcsLanguage language, List<Block> blocks, int maxDepth,
-                         List<ArcsAssignment> assignments, List<ArcsTernary> ternaries) {
+                         List<ArcsAssignment> assignments, List<ArcsTernary> ternaries, List<Rule> matchOnly) {
     }
 
     /**
@@ -604,14 +604,20 @@ final class CodeBlockArcsHighlighter {
      * What the matching rule with a trigger under the caret highlights (see {@link ArcsBlock.Match}), or nothing. The
      * caret counts on a trigger inside it or right next to it; where two triggers qualify (e.g. {@code }}{@code }}),
      * as with the IDE's brace matching: the one the caret is inside, then the one right before the caret, then the one
-     * right after it; among those the shortest (the innermost block).
+     * right after it; among those the shortest (the innermost block). Also the rules of constructs without a block
+     * ({@link ArcsStructure#matchOnly()}).
      */
     private static List<TextRange> matchedAt(Model model, int offset) {
         List<TextRange> best = List.of();
         int bestRank = Integer.MAX_VALUE;
         long bestLength = Long.MAX_VALUE;
+        List<List<Rule>> ruleLists = new ArrayList<>();
         for (Block b : model.blocks()) {
-            for (Rule rule : b.matches()) {
+            ruleLists.add(b.matches());
+        }
+        ruleLists.add(model.matchOnly());
+        for (List<Rule> rules : ruleLists) {
+            for (Rule rule : rules) {
                 for (TextRange t : rule.triggers()) {
                     int s = t.getStartOffset();
                     int e = t.getEndOffset();
@@ -1016,7 +1022,16 @@ final class CodeBlockArcsHighlighter {
         }
         List<ArcsAssignment> assignments = new ArrayList<>(structure.assignments());
         assignments.sort(Comparator.comparingInt(ArcsAssignment::offset));
-        return new Model(stamp, language, blocks, maxDepth, assignments, structure.ternaries());
+        // keywords of constructs without a block (ArcsStructure#matchOnly): each highlights them all
+        List<Rule> matchOnly = new ArrayList<>();
+        for (List<TextRange> group : structure.matchOnly()) {
+            if (group.size() >= 2) {
+                List<TextRange> sorted = new ArrayList<>(group);
+                sorted.sort(Comparator.comparingInt(TextRange::getStartOffset));
+                matchOnly.add(new Rule(sorted, sorted));
+            }
+        }
+        return new Model(stamp, language, blocks, maxDepth, assignments, structure.ternaries(), matchOnly);
     }
 
     /**
