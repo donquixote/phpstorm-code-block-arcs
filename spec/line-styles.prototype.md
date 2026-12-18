@@ -84,16 +84,17 @@ How they are placed:
   closed and still replaces the line: smaller teeth, and more of them, like at the back of a jaw. Floating triangles
   keep their spacing.
 
-Teeth on the arc of a parameter list over several lines, or of attributes on their own lines (user): with triangles,
-the select `teethLeaves`, "Triangles: on the arc of a parameter list or of attributes", gives them another shape. The
-base stays that of the triangle, and the arc's body keeps its triangles. The counter arc below the attributes gets the
-shape of the attributes. With small teeth the difference was not strong enough (user), so three sliders shape them:
+An experiment, kept in the prototype only (user), with defaults that leave the teeth as they were: teeth on the arc of
+a parameter list over several lines, or of attributes on their own lines (user). With triangles, the select
+`teethLeaves`, "Triangles: on the arc of a parameter list or of attributes", gives them another shape. The base stays
+that of the triangle, and the arc's body keeps its triangles. The counter arc below the attributes gets the shape of
+the attributes. With small teeth the difference was not strong enough (user), so three sliders shape them:
 
-- `teethCurve`, "Triangles: sides curved inward" (default 0.5, 0 = straight): the triangles get concave sides and
-  look pointier, like thorns. It applies to all triangles, also without leaves or bumps (user: one slider; the plugin
-  might later couple the choices). Each side is a quadratic Bézier curve whose control point is the middle of the
-  straight side, moved towards the triangle's axis by `teethCurve` × 1/4 of the base. That takes `teethCurve` / 3 off
-  the triangle's area.
+- `teethCurve`, "Triangles: sides curved inward" (default 0 = straight; 0.5 was used while trying it): the triangles
+  get concave sides and look pointier, like thorns. It applies to all triangles, also without leaves or bumps (user:
+  one slider; the plugin might later couple the choices). Each side is a quadratic Bézier curve whose control point is
+  the middle of the straight side, moved towards the triangle's axis by `teethCurve` × 1/4 of the base. That takes
+  `teethCurve` / 3 off the triangle's area.
 - `teethLeafHeight`, "Leaves / bumps: height, relative to the triangles" (default 0.75): leaves and bumps are shorter
   than the triangles. The room reserved for the teeth stays that of the triangles.
 - `teethFullness`, "Leaves / bumps: fullness" (default 0.5), read by each shape in its own way (user): for leaves, how
@@ -103,7 +104,7 @@ shape of the attributes. With small teeth the difference was not strong enough (
 
 The values of `teethLeaves`:
 
-- `flower leaves, pointed` (default): the two sides start perpendicular to the curve at the ends of the base, then
+- `flower leaves, pointed`: the two sides start perpendicular to the curve at the ends of the base, then
   bend towards each other and meet at the tip like an arch. Perpendicular to the curve means its normal at the end of
   the base, not the tooth's normal. On the concave side of a counter arc, two neighbouring leaves then start along the
   same line and bend apart, so they do not overlap, where triangles would. On a convex curve the sides spread outwards
@@ -131,7 +132,7 @@ The values of `teethLeaves`:
   directly from the top handle (0.2 of the side's width), without searching. The user first called them pimples. A
   round top was tried first: it looked too much like the triangles. Then a wider flat top with equal handles: heavier
   than the triangles.
-- `triangles, as on the body`.
+- `triangles, as on the body` (default).
 
 Cost: a leaf is two cubic Bézier curves, a bump with a head six, added to the path that already holds all triangles,
 and filled with it; its control points come from the samples along the outline, which the triangles need anyway. In
