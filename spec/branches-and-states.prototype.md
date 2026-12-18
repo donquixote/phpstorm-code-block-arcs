@@ -2,7 +2,7 @@
 
 - The states are computed in `home` (states stop at the innermost function) and use the state `'unr'` for unreachable
   code.
-- `stateBranch()` finds the branch whose content holds the caret. The areas of the case groups and arms are computed in
+- `stateBranch()` finds the branch that holds the caret. For all blocks other than an `if`, the areas are computed in
   `caretAreas()` and `holds()`.
 - The rejected background on the conditions that decided another block is the checkbox "Highlight the matching
   conditions" (`highlightCond`, off by default).

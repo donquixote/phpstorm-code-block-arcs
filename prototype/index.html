@@ -2780,8 +2780,8 @@ function branchAt(b, offset) {
 }
 
 /*
- * Caret-sensitive areas (like the plugin), only for the case groups / arms of a switch / match (see stateBranch for
- * the other blocks) and the matching keywords' variant "whole tags": a tag preceded only by indentation counts from the start of its line, the
+ * Caret-sensitive areas (like the plugin), for all blocks except an if / elseif / else (see stateBranch) and for the
+ * matching keywords' variant "whole tags": a tag preceded only by indentation counts from the start of its line, the
  * end tag to the end of its line. tg.ta / tg.tb: where the caret is "on" the tag; b.cs / b.ce: where it is inside the
  * block; tg.bound: where the branch starts for the caret. Where the previous part ends on one line and the next
  * starts on another (} / else, break; / case, comma / next arm), the branch starts at its keyword line, so the caret
@@ -2791,13 +2791,14 @@ function branchAt(b, offset) {
 const inGap = (b, o) => b.tags.some(tg => tg.gap && tg.gap[0] <= o && o < tg.gap[1]);
 const holds = (b, o) => b.cs <= o && o <= b.ce && !inGap(b, o);
 /*
- * The branch whose content holds the caret, for the states (active / excluded, greying), or -1 (user decision
- * 2026-12-18, like the plugin's Block.stateBranch): the caret must be between a branch's tag and the next tag (both
- * ends included). On a tag, its condition included, it is in no branch. The matching keywords don't use this. The
- * case groups / arms of a switch / match keep the areas above (their labels have rules of their own).
+ * The branch that holds the caret for the states (active / excluded, greying), or -1 (user decisions 2026-12-18,
+ * like the plugin's Block.stateBranch). In an if / elseif / else, the caret must be between a branch's tag and the next
+ * tag (both ends included); on a tag, its condition included, it is in no branch. All other blocks (functions,
+ * classes, loops, try / catch, switch / match and their cases / arms) keep the areas above: their arc stands for the
+ * whole construct. The matching keywords don't use this.
  */
 function stateBranch(b, o) {
-  if (b.kind === 'cases' || b.kind === 'arms') return holds(b, o) ? branchAt(b, o) : -1;
+  if (b.kind !== 'if') return holds(b, o) ? branchAt(b, o) : -1;
   for (let i = 0; i < b.tags.length - 1; i++) if (b.tags[i].b <= o && o <= b.tags[i + 1].a) return i;
   return -1;
 }
