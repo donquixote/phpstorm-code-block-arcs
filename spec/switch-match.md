@@ -74,8 +74,8 @@ because otherwise its start would look stronger than the line it comes from.
 ### States of the cases
 
 The turn into a case has the state of its case group. In a `match`, it has the state of its arm. The state decides the
-color: green is active (contains the caret), red is excluded, and blue is undecided. Unlike in other blocks, the caret
-on a case label counts as inside its case group, see "Cases and arms" in `branches-and-states.md`.
+color: green is active (contains the caret), red is excluded, and blue is undecided. Unlike in an `if`, the caret
+on a case label counts as inside its case group, see "All other blocks" in `branches-and-states.md`.
 
 There is one exception. If the case group that contains the caret has case labels on several lines, each of these lines
 has its own state:

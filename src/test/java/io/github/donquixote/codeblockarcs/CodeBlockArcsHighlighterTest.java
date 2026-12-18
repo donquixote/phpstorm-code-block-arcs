@@ -400,6 +400,35 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 matched:""");
     }
 
+    /**
+     * Only an if / elseif / else needs the caret in a branch's content. The arc of a function, loop or class stands for
+     * the whole construct: the caret on its head is in it.
+     */
+    public void testCaretOnHeadOfNonConditionalBlock() {
+        assertStates("""
+                <?php
+                function f($<caret>a) {
+                  foreach ($a as $x) {
+                    foo($x);
+                  }
+                }
+                """, """
+                2: ACTIVE
+                3: -
+                matched:""");
+        assertStates("""
+                <?php
+                function f($a) {
+                  foreach ($<caret>a as $x) {
+                    foo($x);
+                  }
+                }
+                """, """
+                2: ACTIVE
+                3: ACTIVE
+                matched:""");
+    }
+
     public void testCaretInIndentationBeforeModifiers() {
         assertStates("""
                 <?php
@@ -409,7 +438,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                   }
                 }
                 """, """
-                3: -
+                3: ACTIVE
                 matched:""");
     }
 
@@ -533,7 +562,7 @@ public class CodeBlockArcsHighlighterTest extends BasePlatformTestCase {
                 }
                 """, """
                 2: -
-                3: -
+                3: ACTIVE
                 matched:""");
     }
 

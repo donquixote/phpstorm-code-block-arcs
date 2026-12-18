@@ -55,7 +55,7 @@ public class CodeBlockArcsHighlighterTwigTest extends BasePlatformTestCase {
                 {% for i in items %}{{ i }}{% endfor<caret> %}
                 """, """
                 1: -
-                2: -
+                2: ACTIVE
                 matched: {% for i in items %} {% endfor %}""");
         assertStates("""
                 {% if b %}x{% else %}y<caret>y{% endif %}

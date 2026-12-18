@@ -204,9 +204,9 @@ final class CodeBlockArcsHighlighter {
      * {@code parent}: index of the enclosing block, or -1. {@code scope}: index of the nearest enclosing LOOP or
      * SCOPE block, or -1 (facts only apply between blocks with the same scope).
      *
-     * <p>Caret-sensitive areas (user rules), only for the case groups / arms of a switch / match and for the branch
-     * of the parent that holds a block; the states of all other blocks need the caret in a branch's content (see
-     * {@link #stateBranch}): a tag preceded only by indentation counts from the start of its line;
+     * <p>Caret-sensitive areas (user rules), for all blocks except an if / elseif / else, whose states need the caret
+     * in a branch's content (see {@link #stateBranch}), and for the branch of the parent that holds a block: a tag
+     * preceded only by indentation counts from the start of its line;
      * the end tag counts to the end of its line ({@code caretRange}: where the caret is "inside" the block).
      * {@code bounds}: where each branch starts for the caret. Where the
      * previous part ends on one line and the next starts on another ({@code }} / {@code else}, {@code break;} /
@@ -282,15 +282,20 @@ final class CodeBlockArcsHighlighter {
         }
 
         /**
-         * The branch whose content holds the caret at {@code offset}, for the states (active / excluded, greying), or -1
-         * (user decision 2026-12-18): the caret must be in a branch's content, between its tag and the next one (both
-         * ends included, as for ternaries). On a tag, such as {@code if ($a) {}, its condition or {@code } else {}, it
-         * is in no branch, so nothing is active or excluded. The matching keywords don't use this. The case groups /
-         * arms of a switch / match keep their caret areas ({@link #holds}, {@link #branchAt}): their labels have rules
-         * of their own (see {@link #details}).
+         * The branch that holds the caret at {@code offset} for the states (active / excluded, greying), or -1.
+         *
+         * <p>In an if / elseif / else ({@link ArcsBlock.Kind#CONDITIONAL}; user decision 2026-12-18) the caret must be
+         * in a branch's content, between its tag and the next one (both ends included, as for ternaries). On a tag,
+         * such as {@code if ($a) {}, its condition or {@code } else {}, it is in no branch, so nothing is active or
+         * excluded: the condition is about the condition, not about the code that runs when it is true.
+         *
+         * <p>All other blocks (functions, classes, loops, try / catch, switch / match and their case groups / arms)
+         * keep the larger caret areas ({@link #holds}, {@link #branchAt}; user decision 2026-12-18): their arc stands
+         * for the whole construct, so the caret on its head, keyword or brace is in it. The matching keywords don't
+         * use this.
          */
         int stateBranch(int offset) {
-            if (caseGroups) {
+            if (kind != ArcsBlock.Kind.CONDITIONAL) {
                 return holds(offset) ? branchAt(offset) : -1;
             }
             for (int k = 0; k < branchCount(); k++) {
@@ -583,8 +588,8 @@ final class CodeBlockArcsHighlighter {
     }
 
     /**
-     * The innermost function / method / closure / class (SCOPE block) whose content holds the caret (see
-     * {@link Block#stateBranch}), or null. The caret on a closure's header is in the code around the closure.
+     * The innermost function / method / closure / class (SCOPE block) that holds the caret (see
+     * {@link Block#stateBranch}), or null. The caret on a closure's header is in the closure.
      */
     private static @Nullable Block innermostScope(Model model, int offset) {
         Block home = null;
@@ -787,9 +792,8 @@ final class CodeBlockArcsHighlighter {
             }
         }
 
-        // Branches that always run (try and finally, a declaration's attribute part): active with the caret in the
-        // content of any branch of the block (user decision 2026-12-17: not after it, that told the reader little;
-        // 2026-12-18: not on a tag, see Block#stateBranch).
+        // Branches that always run (try and finally, a declaration's attribute part): active with the caret anywhere
+        // in the block (user decision 2026-12-17: not after it, that told the reader little; see Block#stateBranch).
         for (Block b : blocks) {
             boolean[] always = b.alwaysRuns();
             if (always == null || b.stateBranch(offset) < 0 || outside.contains(b)) {

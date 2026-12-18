@@ -14,6 +14,10 @@
 
 ## States and greyed text
 
+- 2026-12-18: The rule that the states need the caret in the content of a branch applies only to `if` / `elseif` /
+  `else`. For a short time it applied to all blocks, so the caret on the head of a function or loop left it blue. The
+  user: the arc of a function, loop or class stands for the whole construct, not for a branch, so the caret anywhere
+  on it makes it green. The larger areas came back for these blocks.
 - 2026-12-18: The states need the caret in the content of a branch. Before, the caret areas were larger: the caret on
   a tag, its condition, the indentation before it and the rest of the end tag's line counted as in the branch that the
   tag starts (or ends). Comment lines directly above a tag belonged to the branch below, and a function started at its

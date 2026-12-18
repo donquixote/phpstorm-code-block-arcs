@@ -45,10 +45,11 @@
           highlight its matching keywords and exit points (<code>return</code>, <code>continue</code>, ...), grey
           out its excluded branch, and use its condition for other blocks with the same condition. Before, it was
           ignored completely.</li>
-      <li>Grey out a branch, and color the arcs green and red, only with the caret in the code of a branch, not on a
-          keyword, condition or brace: the caret on <code>{% if compact %}</code> no longer greys out the
-          <code>else</code> branch. The case labels of <code>switch</code> and <code>match</code> keep their
-          rule.</li>
+      <li>In an <code>if</code> / <code>elseif</code> / <code>else</code>, grey out a branch, and color the arcs
+          green and red, only with the caret in the code of a branch, not on a keyword, condition or brace: the
+          caret on <code>{% if compact %}</code> no longer greys out the <code>else</code> branch. Functions,
+          classes, loops, <code>try</code> / <code>catch</code> and <code>switch</code> / <code>match</code> stay
+          green with the caret anywhere in them, also on their first line.</li>
     </ul>
     <p>0.4.0</p>
     <ul>
