@@ -1711,6 +1711,8 @@ const DEFAULTS = {
   teethRay: 3,
   teethJaw: true,
   teethLeaves: LEAVES_POINTED,
+  teethCurve: 0.5,
+  teethLeafHeight: 0.75,
   classTeeth: false,
   glowFor: GLOW_OFF,
   scopeGlow: GLOW_ARC,
@@ -1790,6 +1792,8 @@ const CONTROLS = [
     ['teethRay', 'Teeth (rays, fading rays, triangles): length (px)', 'range', 1, 10, 0.5],
     ['teethJaw', 'Teeth (triangles): bases touch and replace the arc line', 'check'],
     ['teethLeaves', 'Teeth (triangles): on the arc of a parameter list or of attributes', 'select', [LEAVES_POINTED, LEAVES_ROUND, LEAVES_BUMPS, LEAVES_NONE]],
+    ['teethCurve', 'Teeth (triangles, with leaves or bumps): sides of the triangles curved inward (0 = straight)', 'range', 0, 1, 0.05],
+    ['teethLeafHeight', 'Teeth: height of the leaves / bumps, relative to the triangles', 'range', 0.4, 1, 0.05],
     ['classTeeth', 'Class arcs: the same teeth, pointing inward (right)', 'check'],
     ['glowFor', 'Glow on the outside (left) of', 'select', [GLOW_OFF, GLOW_FUNCTIONS, GLOW_METHODS]],
     ['scopeGlow', 'Glow: color', 'select', [GLOW_ARC, GLOW_BG]],
@@ -3530,6 +3534,8 @@ function render() {
       ctx.fillStyle = ctx.strokeStyle = own ? S.classColor : color;
       ctx.lineWidth = S.teethDot; ctx.lineCap = 'round'; ctx.setLineDash([]);
       const triangles = new Path2D(); // all triangles filled at once: overlapping bases don't get darker
+      // the triangles' sides curved inward (S.teethCurve), only when the parameter / attribute arcs have other teeth
+      const curveK = tri && S.teethLeaves !== LEAVES_NONE ? S.teethCurve : 0;
       for (const line of flattenRuns(runs)) {
         // 1. samples along the line every H px: position, outward normal, tangent, and the longest a tooth may be there
         const H = 0.5, samples = [];
@@ -3575,7 +3581,9 @@ function render() {
         }
         // 3. draw
         for (const { px, py, nx, ny, tx: ux, ty: uy, ray, w, leaf, d } of teeth) {
+          const tooth = ray; // the triangle's height (leaves and bumps: S.teethLeafHeight of it)
           if (tri && leaf && S.teethLeaves !== LEAVES_NONE) {
+            if (tooth * S.teethLeafHeight < 0.01) continue;
             /*
              * Flower leaf (user): the base and height of the triangle, but its sides start perpendicular to the curve
              * at the ends of the base (the curve's normal there, not the tooth's), then bend towards each other and
@@ -3585,7 +3593,7 @@ function render() {
              * Bumps (user): a variant whose sides start along the curve instead (its tangent at the ends of the
              * base), rise and end in a flat top.
              */
-            const tx = ux * w / 2, ty = uy * w / 2;
+            const tx = ux * w / 2, ty = uy * w / 2, ray = tooth * S.teethLeafHeight; // shorter (user)
             const ax = px + nx * off - tx, ay = py + ny * off - ty, bx = px + nx * off + tx, by = py + ny * off + ty;
             const n0 = at(d - w / 2), n1 = at(d + w / 2);
             const ex = px + nx * (off + ray), ey = py + ny * (off + ray);
@@ -3603,8 +3611,9 @@ function render() {
               // the plateau's end (level). The same area as the triangle (user: the same weight): a side spans s
               // across and fills the fraction 1/2 - 3/10 * (hb - ht) / s of its s × height rectangle (exact for
               // these handles: hb along the base, ht level at the top), so with ht = 0.2 s, hb follows directly.
-              const p = 0.12 * w, sp = w / 2 - p, need = (w / 4 - p) / sp;
-              const ht = 0.2 * sp, hb = ht + (0.5 - need) * sp * 10 / 3;
+              // the area of the triangle (with its curved sides, curveK) at the bump's lower height ray
+              const p = 0.12 * w, sp = w / 2 - p, need = (tooth * w / 2 * (1 - curveK / 3) / ray / 2 - p) / sp;
+              const ht = 0.2 * sp, hb = Math.max(0, ht + (0.5 - need) * sp * 10 / 3); // >= 0: no loop at the base
               const sx = ex - ux * p, sy = ey - uy * p, qx = ex + ux * p, qy = ey + uy * p;
               triangles.moveTo(ax, ay);
               triangles.bezierCurveTo(ax + n0.tx * hb, ay + n0.ty * hb, sx - ux * ht, sy - uy * ht, sx, sy);
@@ -3621,9 +3630,17 @@ function render() {
             triangles.closePath();
           } else if (tri) { // base along the curve at the distance, tip pointing outward
             const tx = ux * w / 2, ty = uy * w / 2;
-            const bx = px + nx * off, by = py + ny * off;
+            const bx = px + nx * off, by = py + ny * off, ex = px + nx * (off + ray), ey = py + ny * (off + ray);
             triangles.moveTo(bx - tx, by - ty); triangles.lineTo(bx + tx, by + ty);
-            triangles.lineTo(px + nx * (off + ray), py + ny * (off + ray)); triangles.closePath();
+            if (curveK > 0) {
+              // sides curved inward (user, with leaves or bumps: a pointier triangle, more unlike them): each side a
+              // quadratic Bézier whose control point is the side's middle moved towards the axis by curveK * w / 4.
+              // That takes curveK / 3 off the triangle's area (each side's sliver is 2/3 of the control triangle).
+              const k = curveK / 2;
+              triangles.quadraticCurveTo((bx + ex) / 2 + tx / 2 - tx * k, (by + ey) / 2 + ty / 2 - ty * k, ex, ey);
+              triangles.quadraticCurveTo((bx + ex) / 2 - tx / 2 + tx * k, (by + ey) / 2 - ty / 2 + ty * k, bx - tx, by - ty);
+            } else triangles.lineTo(ex, ey);
+            triangles.closePath();
           } else if (fading) {
             const ax = px + nx * off, ay = py + ny * off, ex = px + nx * (off + ray), ey = py + ny * (off + ray);
             const grad = ctx.createLinearGradient(ax, ay, ex, ey);

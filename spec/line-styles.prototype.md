@@ -86,8 +86,18 @@ How they are placed:
 
 Teeth on the arc of a parameter list over several lines, or of attributes on their own lines (user): with triangles,
 the select `teethLeaves`, "Teeth (triangles): on the arc of a parameter list or of attributes", gives them another
-shape. The base and the height stay those of the triangle, and the arc's body keeps its triangles. The counter arc
-below the attributes gets the shape of the attributes. Values:
+shape. The base stays that of the triangle, and the arc's body keeps its triangles. The counter arc below the
+attributes gets the shape of the attributes. Two sliders balance the two
+shapes, because with small teeth the difference was not strong enough (user):
+
+- `teethLeafHeight`, "Teeth: height of the leaves / bumps, relative to the triangles" (default 0.75): leaves and
+  bumps are shorter than the triangles. The room reserved for the teeth stays that of the triangles.
+- `teethCurve`, "Teeth (triangles, with leaves or bumps): sides of the triangles curved inward" (default 0.5): while
+  leaves or bumps are on, the triangles get concave sides and look pointier, like thorns. Each side is a quadratic
+  Bézier curve whose control point is the middle of the straight side, moved towards the triangle's axis by
+  `teethCurve` × 1/4 of the base. That takes `teethCurve` / 3 off the triangle's area. 0 gives straight sides.
+
+The values of `teethLeaves`:
 
 - `flower leaves, pointed` (default): the two sides start perpendicular to the curve at the ends of the base, then
   bend towards each other and meet at the tip like an arch. Perpendicular to the curve means its normal at the end of
@@ -99,8 +109,8 @@ below the attributes gets the shape of the attributes. Values:
 - `bumps (sides start along the arc)` (user): the sides start tangential to the curve and rise to a flat top, so that
   a bump does not look like a triangle (user). The top is a straight line of 0.24 of the base's width at the full
   height. Each side is one cubic Bézier curve, an S from the end of the base (along the curve) to the end of the top
-  (level), so the sides join the top smoothly. A bump has the same area as the triangle, so that the row has the same
-  weight (user). For that, the sides stay low near the base and rise steeply near the top: the handle along the base
+  (level), so the sides join the top smoothly. A bump has the same area as the triangle (with its curved sides, at the
+  triangle's full height), so that the row has the same weight (user). For that, the sides stay low near the base and rise steeply near the top: the handle along the base
   is longer than the one at the top. The area under such a side is linear in the two handle lengths, so the base
   handle is computed directly from the top handle (0.2 of the side's width), without searching. The user first called
   them pimples. A round top was tried first: it looked too much like the triangles. Then a wider flat top with equal
