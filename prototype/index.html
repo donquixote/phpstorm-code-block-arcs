@@ -830,8 +830,8 @@ function after(): int {
 <div>{% if footer %}
   {{ footer }}
 {% endif %}</div>
-{# One line: no arc, but the tags still match. #}
-{% if compact %}<hr>{% endif %}
+{# One line: no arc, but the tags still match and the other branch is greyed. #}
+{% if compact %}<hr>{% else %}<br>{% endif %}
 {{ include('teaser.html.twig', {
   title: node.label,
   url: url
@@ -1845,9 +1845,9 @@ function loadSample() {
 }
 loadSample();
 let text, lines, lineStarts, tokens, blocks, assignments, ternaries, caret = 0;
-// Matching keywords of constructs without a block (Twig: the tags of a block on one line, see parseTwig). Like the
-// plugin's ArcsStructure.matchOnly: no arc and no states, but the caret on one of the tags highlights all of them.
-let matchOnly = [];
+// A block on one line gets no arc (user decision): arcs are per-line decorations. Its states (greying) and matching
+// keywords work as for any other block, so the parsers keep it; only the painting skips it.
+const oneLine = b => b.tags[0].startLine === b.tags[b.tags.length - 1].endLine;
 
 function setText(t) {
   text = t.replace(/\t/g, '    ');
@@ -1856,10 +1856,9 @@ function setText(t) {
   let o = 0;
   for (const l of lines) { lineStarts.push(o); o += l.length + 1; }
   JS = isJs(sampleName);
-  matchOnly = [];
   if (isTwig(sampleName)) {
     tokens = tokenizeTwig(text);
-    ({ blocks, assignments, matchOnly } = parseTwig(text));
+    ({ blocks, assignments } = parseTwig(text));
   } else if (JS) {
     tokens = tokenizeJs(text);
     ({ blocks, assignments } = parse(tokens));
@@ -2365,7 +2364,7 @@ function parse(tk) {
         }
         inner.tags.push(end);
         inner.end = end.b;
-        if (inner.tags[0].startLine !== end.endLine) blocks.push(inner);
+        blocks.push(inner);
       }
       if (block.kind === 'match') arms.pop();
       const next = code[i + 1];
@@ -2376,7 +2375,7 @@ function parse(tk) {
       block.tags.push({ a: x.a, b: x.b, endLine: line(x.a), startLine: line(x.a), hl: [[x.a, x.b]], cond: null });
       block.end = x.b;
       if (block.kind === 'namespace') { namespaces.push(block); continue; } // braced namespace: no arc of its own
-      if (block.tags[0].startLine !== line(x.a)) blocks.push(block); // single-line blocks get no arc
+      blocks.push(block);
       continue;
     }
     if (x.s === ';' && pending && pending.tag.cond === null && pending.block.kind === 'scope') pending = null; // abstract method
@@ -2391,7 +2390,7 @@ function parse(tk) {
     block.tags.push(placeholder(contentEnd));
     block.end = contentEnd;
     block.openEnd = true;
-    if (block.tags[0].startLine !== line(contentEnd)) blocks.push(block);
+    blocks.push(block);
   }
   // classes: an arc only with more than one class in the file, or inside a braced namespace
   const classes = blocks.filter(b => b.kind === 'class');
@@ -2539,14 +2538,10 @@ function parseTwig(t) {
     }
   });
 
-  const blocks = [], assignments = [], matchOnly = [];
+  const blocks = [], assignments = [];
   const tagOf = (tg, cond, isElse) => ({ a: tg.a, b: tg.b, endLine: lineOfOffset(tg.a), startLine: lineOfOffset(tg.a), hl: [[tg.a, tg.b]], cond, isElse });
   const placeholder = o => ({ a: o, b: o, endLine: lineOfOffset(o), startLine: lineOfOffset(o), hl: [], cond: null, placeholder: true });
-  // a block on one line gets no arc: only its tags match (the IDE doesn't match Twig tags itself)
-  const add = block => {
-    if (block.tags[0].startLine !== block.tags[block.tags.length - 1].endLine) blocks.push(block);
-    else if (!block.openStart && !block.openEnd) matchOnly.push(block.tags.flatMap(tg => tg.hl));
-  };
+  const add = block => blocks.push(block);
   // end of the last content (non-blank text) before offset o
   const contentBefore = o => { let j = o; while (j > 0 && /\s/.test(t[j - 1])) j--; return j; };
   // first content in [from, to), or -1
@@ -2623,7 +2618,7 @@ function parseTwig(t) {
     b.through = b.also = b.always = null;
   }
   nest(blocks);
-  return { blocks, assignments, matchOnly };
+  return { blocks, assignments };
 }
 
 /**
@@ -3047,6 +3042,7 @@ function render() {
     }
     return [...(exitAt(b) ? [{ trig: exitAt(b), shows: [...b.hl, ...exitKw(b)] }] : []), { trig: b.hl, shows: b.hl }];
   };
+  window.excludedRanges = excluded; // read by headless checks
   let matchedShows = null, bestRank = Infinity, best = Infinity;
   for (const b of blocks) {
     if (!byToken && !holds(b, caret)) continue;
@@ -3054,14 +3050,6 @@ function render() {
       if (caret < ma || caret > mb) continue;
       const rank = !byToken ? 0 : ma < caret && caret < mb ? 0 : mb === caret ? 1 : 2;
       if (rank < bestRank || (rank === bestRank && mb - ma < best)) { matchedShows = rule.shows; bestRank = rank; best = mb - ma; }
-    }
-  }
-  for (const group of matchOnly) {
-    if (!byToken && (caret < group[0][0] || caret > group[group.length - 1][1])) continue;
-    for (const [ma, mb] of group) {
-      if (caret < ma || caret > mb) continue;
-      const rank = !byToken ? 0 : ma < caret && caret < mb ? 0 : mb === caret ? 1 : 2;
-      if (rank < bestRank || (rank === bestRank && mb - ma < best)) { matchedShows = group; bestRank = rank; best = mb - ma; }
     }
   }
   window.matchedShows = matchedShows; // read by headless checks
@@ -4159,6 +4147,7 @@ function render() {
     const rank = s => s === 'act' ? 3 : s === 'inf' ? 2 : s === 'def' ? 1 : 0;
 
     for (const b of blocks) {
+      if (oneLine(b)) continue; // no arc on one line (blocks inside it are on that line too)
       if (fanMode()) {
         // one arc per case: the switch / match draws the fan (drawFan), its cases / arms block draws nothing
         if (b.kind === 'cases' || b.kind === 'arms') continue;
@@ -4614,6 +4603,7 @@ function render() {
   ctx.font = font;
   ctx.strokeStyle = T.fold; ctx.lineWidth = 1;
   for (const b of blocks) {
+    if (oneLine(b)) continue; // no fold markers on one line, as in the IDE
     const first = b.tags[0].startLine, last = b.tags[b.tags.length - 1].endLine;
     for (const [l, up] of [[first, false], [last, true]]) {
       if (up ? b.openEnd : b.openStart) continue;
