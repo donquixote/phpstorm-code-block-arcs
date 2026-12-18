@@ -73,6 +73,8 @@ so that the IDE shows no inspection problems in them, and how to check that), `s
   the user, for each such file, whether to copy the edit into the prototype's sample or to overwrite the file
   (`--overwrite <file>`).
 - A new sample in the prototype needs an entry in `FILES` in the script. The script stops with a message otherwise.
+- Do not push commits or tags. The agent runs isolated in a container (yolobox) and cannot push; the user pushes.
+  When there is something to push, name it, e.g. "`git push origin main v0.5.1`".
 
 ## Open questions (next session)
 
