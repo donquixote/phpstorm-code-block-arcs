@@ -96,9 +96,17 @@ below the attributes gets the shape of the attributes. Values:
   and overlap the neighbouring leaf a little. Each side is one cubic Bézier curve. The sides meet at 120°. A sharper
   tip would make the sides bend back and forth, because a leaf is wider than it is high.
 - `flower leaves, round (half ellipse)`: the same, with a round top instead of a tip.
-- `bumps (sides start along the arc)` (user): the sides start tangential to the curve, rise and meet in a round top,
-  so the row of bumps is a wavy line. The user first called them pimples.
+- `bumps (sides start along the arc)` (user): the sides start tangential to the curve and rise to a flat top, so that
+  a bump does not look like a triangle (user). The top is a straight line of 0.4 of the base's width at the full
+  height. Each side is one cubic Bézier curve, an S from the end of the base (along the curve) to the end of the top
+  (level), so the sides join the top smoothly. The user first called them pimples. A round top was tried first: it
+  looked too much like the triangles.
 - `triangles, as on the body`.
+
+Cost: a leaf or bump is two cubic Bézier curves (and a line) added to the path that already holds all triangles, and
+filled with it; its control points come from the samples along the outline, which the triangles need anyway. In the
+plugin that would be `Path2D.curveTo` instead of `lineTo`: a little more work for the antialiased fill, nothing that
+grows with the file.
 
 Which outline pieces get this shape: `leafOp` in `drawCurves` marks the ops of a run, and `flattenRuns` passes the mark
 on to every point. A drawn branch is a parameter list if the next drawn branch is its body (`tg[k + 1].head`), and

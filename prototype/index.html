@@ -3583,7 +3583,7 @@ function render() {
              * start along the same normal and bend apart, so they don't overlap, where triangles would.
              * Pointed: the sides meet at an angle; round: a smooth top, close to a half ellipse.
              * Bumps (user): a variant whose sides start along the curve instead (its tangent at the ends of the
-             * base), rise and meet in a round top, so the row of bumps is a wavy line.
+             * base), rise and end in a flat top.
              */
             const tx = ux * w / 2, ty = uy * w / 2;
             const ax = px + nx * off - tx, ay = py + ny * off - ty, bx = px + nx * off + tx, by = py + ny * off + ty;
@@ -3598,11 +3598,15 @@ function render() {
             const up = ray * (pointed ? 0.55 : K), v = (pointed ? 0.55 : K) / Math.cos(tip);
             const cx = Math.cos(tip) * v, cy = Math.sin(tip) * v; // in half widths (tx, ty are w / 2 long)
             if (S.teethLeaves === LEAVES_BUMPS) {
-              // each side an S: along the curve, up, and level at the top; controls half a half-width out
-              const h = 0.5 * w / 2;
+              // a flat top (user), so that a bump doesn't look like a triangle: a straight plateau of 0.4 of the
+              // width at the full height. Each side one cubic Bézier, an S from the base end (along the curve) to
+              // the plateau's end (level), with handles of half the distance across.
+              const p = 0.2 * w, h = 0.5 * (w / 2 - p);
+              const sx = ex - ux * p, sy = ey - uy * p, qx = ex + ux * p, qy = ey + uy * p;
               triangles.moveTo(ax, ay);
-              triangles.bezierCurveTo(ax + n0.tx * h, ay + n0.ty * h, ex - ux * h, ey - uy * h, ex, ey);
-              triangles.bezierCurveTo(ex + ux * h, ey + uy * h, bx - n1.tx * h, by - n1.ty * h, bx, by);
+              triangles.bezierCurveTo(ax + n0.tx * h, ay + n0.ty * h, sx - ux * h, sy - uy * h, sx, sy);
+              triangles.lineTo(qx, qy);
+              triangles.bezierCurveTo(qx + ux * h, qy + uy * h, bx - n1.tx * h, by - n1.ty * h, bx, by);
               triangles.closePath();
               continue;
             }
