@@ -13,3 +13,18 @@ Ideas that have not been started.
   parameter list that is much longer than the body, and with a body that is just `{}`.
 - **One drawing for `switch` / `match`:** remove one of the two drawings, see `switch-match.md`.
 - **From Twig Arcs:** a keyboard action to jump between matching tags or keywords.
+- **Evaluated case values in `switch` / `match`** (user idea, not to be built for now): the values of the cases or
+  arms up to the one that matches are evaluated, and all later ones are not. Values can have side effects, so with the
+  caret on `5 => 3` in the following code, `print 'x'` and `print 'y'` would stay normal. `print 'z'`, `default` and
+  all results other than `3` would be greyed out. Today every value of an excluded case or arm is greyed, see "Greying
+  of cases" in `switch-match.md`.
+
+  ```php
+  match (5) {
+    print 'x' => 1,
+    print 'y' => 2,
+    5 => 3,
+    print 'z' => 4,
+    default => 5,
+  };
+  ```
