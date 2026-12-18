@@ -84,6 +84,27 @@ How they are placed:
   closed and still replaces the line: smaller teeth, and more of them, like at the back of a jaw. Floating triangles
   keep their spacing.
 
+Teeth on the arc of a parameter list over several lines, or of attributes on their own lines (user): with triangles,
+the select `teethLeaves`, "Teeth (triangles): on the arc of a parameter list or of attributes", gives them another
+shape. The base and the height stay those of the triangle, and the arc's body keeps its triangles. The counter arc
+below the attributes gets the shape of the attributes. Values:
+
+- `flower leaves, pointed` (default): the two sides start perpendicular to the curve at the ends of the base, then
+  bend towards each other and meet at the tip like an arch. Perpendicular to the curve means its normal at the end of
+  the base, not the tooth's normal. On the concave side of a counter arc, two neighbouring leaves then start along the
+  same line and bend apart, so they do not overlap, where triangles would. On a convex curve the sides spread outwards
+  and overlap the neighbouring leaf a little. Each side is one cubic Bézier curve. The sides meet at 120°. A sharper
+  tip would make the sides bend back and forth, because a leaf is wider than it is high.
+- `flower leaves, round (half ellipse)`: the same, with a round top instead of a tip.
+- `bumps (sides start along the arc)` (user): the sides start tangential to the curve, rise and meet in a round top,
+  so the row of bumps is a wavy line. The user first called them pimples.
+- `triangles, as on the body`.
+
+Which outline pieces get this shape: `leafOp` in `drawCurves` marks the ops of a run, and `flattenRuns` passes the mark
+on to every point. A drawn branch is a parameter list if the next drawn branch is its body (`tg[k + 1].head`), and
+attributes if it is the first branch of a declaration with its own attribute arc (`b.attrSplit`). This also applies to
+the inward teeth of a class with attributes.
+
 Class arcs (user): the checkbox `classTeeth`, "Class arcs: the same teeth, pointing inward (right)", off by default in
 the prototype. It puts the same teeth on the right side of the class's arc, pointing at the class's members, with the
 opacity and color of class arcs (`classAlpha`, `classColorMode`). With triangles that replace the line, the class's

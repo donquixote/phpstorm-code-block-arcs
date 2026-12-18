@@ -1625,6 +1625,9 @@ const LOOP_AS_NC = 'single line (as other non-conditional blocks)', LOOP_DOUBLE 
 // parallel dotted line, as short rays pointing outward, or as triangles (like a shark's). Room for them is reserved
 // (teethExtent).
 const TEETH_NONE = 'none', TEETH_DOTS = 'dots', TEETH_RAYS = 'rays', TEETH_FADING = 'rays, fading', TEETH_TRIANGLES = 'triangles';
+// Triangle teeth on the arc of a parameter list or of attributes (S.teethLeaves): flower leaves, or the same triangles
+const LEAVES_POINTED = 'flower leaves, pointed', LEAVES_ROUND = 'flower leaves, round (half ellipse)',
+  LEAVES_BUMPS = 'bumps (sides start along the arc)', LEAVES_NONE = 'triangles, as on the body';
 // Switch / match (S.switchArcs): one arc per case group / arm (from its first case to its break), or one arc per case /
 // arm from the switch / match keyword to the case keyword (the arm's first value), all fanning out from the keyword's
 // line, nested (the arc to the last case outermost). S.switchOuter: the outer arc (keyword to "}") as the outermost
@@ -1707,6 +1710,7 @@ const DEFAULTS = {
   teethDot: 1.25,
   teethRay: 3,
   teethJaw: true,
+  teethLeaves: LEAVES_POINTED,
   classTeeth: false,
   glowFor: GLOW_OFF,
   scopeGlow: GLOW_ARC,
@@ -1785,6 +1789,7 @@ const CONTROLS = [
     ['teethDot', 'Teeth: dot size / ray width (px)', 'range', 0.5, 3, 0.25],
     ['teethRay', 'Teeth (rays, fading rays, triangles): length (px)', 'range', 1, 10, 0.5],
     ['teethJaw', 'Teeth (triangles): bases touch and replace the arc line', 'check'],
+    ['teethLeaves', 'Teeth (triangles): on the arc of a parameter list or of attributes', 'select', [LEAVES_POINTED, LEAVES_ROUND, LEAVES_BUMPS, LEAVES_NONE]],
     ['classTeeth', 'Class arcs: the same teeth, pointing inward (right)', 'check'],
     ['glowFor', 'Glow on the outside (left) of', 'select', [GLOW_OFF, GLOW_FUNCTIONS, GLOW_METHODS]],
     ['scopeGlow', 'Glow: color', 'select', [GLOW_ARC, GLOW_BG]],
@@ -3488,20 +3493,22 @@ function render() {
     const flattenRuns = runs => {
       const lines = [];
       let cur = null;
+      let leaf = false; // the op being traced belongs to a parameter list or attributes (op.leaf)
       const rec = {
-        // each point: [x, y, radius of the piece that ends there (Infinity for a straight piece), its center x, y]
-        moveTo(x, y) { cur = [[x, y, Infinity]]; lines.push(cur); },
-        lineTo(x, y) { if (!cur) this.moveTo(x, y); else cur.push([x, y, Infinity]); },
+        // each point: [x, y, radius of the piece that ends there (Infinity for a straight piece), its center x, y,
+        // leaf: the piece that ends there belongs to a parameter list or attributes]
+        moveTo(x, y) { cur = [[x, y, Infinity, 0, 0, leaf]]; lines.push(cur); },
+        lineTo(x, y) { if (!cur) this.moveTo(x, y); else cur.push([x, y, Infinity, 0, 0, leaf]); },
         arc(cx, cy, r, a0, a1, ccw) {
           this.lineTo(cx + r * Math.cos(a0), cy + r * Math.sin(a0));
           let d = a1 - a0;
           if (ccw) { while (d > 0) d -= 2 * Math.PI; } else { while (d < 0) d += 2 * Math.PI; }
           const steps = Math.max(2, Math.ceil(Math.abs(d) * r / 1.5));
-          for (let i = 1; i <= steps; i++) { const a = a0 + d * i / steps; cur.push([cx + r * Math.cos(a), cy + r * Math.sin(a), r, cx, cy]); }
+          for (let i = 1; i <= steps; i++) { const a = a0 + d * i / steps; cur.push([cx + r * Math.cos(a), cy + r * Math.sin(a), r, cx, cy, leaf]); }
         },
         closePath() {},
       };
-      for (const r of runs) { cur = null; r.ops.forEach((op, j) => op(j > 0, rec)); }
+      for (const r of runs) { cur = null; r.ops.forEach((op, j) => { leaf = !!op.leaf; op(j > 0, rec); }); }
       return lines;
     };
     // how far the teeth reach left of the curve (outer edge of the dots / rays)
@@ -3528,7 +3535,7 @@ function render() {
         const H = 0.5, samples = [];
         let walked = 0;
         for (let i = 1; i < line.length; i++) {
-          const [x0, y0] = line[i - 1], [x1, y1, radius, cx, cy] = line[i];
+          const [x0, y0] = line[i - 1], [x1, y1, radius, cx, cy, leaf] = line[i];
           const len = Math.hypot(x1 - x0, y1 - y0);
           if (len < 1e-6) continue;
           const sg = inward ? -1 : 1, nx = -sg * (y1 - y0) / len, ny = sg * (x1 - x0) / len; // left of the direction of travel (inward: right)
@@ -3538,7 +3545,7 @@ function render() {
             // (pointing towards the center), so long teeth don't look wrong in sharp curves
             const inside = radius < Infinity && (cx - px) * nx + (cy - py) * ny > 0;
             const max = Math.min(S.teethRay, radius * (inside ? 1 / 2 : 1));
-            samples.push({ px, py, nx, ny, tx: (x1 - x0) / len, ty: (y1 - y0) / len, ray: max });
+            samples.push({ px, py, nx, ny, tx: (x1 - x0) / len, ty: (y1 - y0) / len, ray: max, leaf, d: samples.length * H });
           }
           walked += len;
         }
@@ -3567,8 +3574,45 @@ function render() {
           for (let d = step / 2; d <= total; d += step) teeth.push({ ...at(d), w: width(d) });
         }
         // 3. draw
-        for (const { px, py, nx, ny, tx: ux, ty: uy, ray, w } of teeth) {
-          if (tri) { // base along the curve at the distance, tip pointing outward
+        for (const { px, py, nx, ny, tx: ux, ty: uy, ray, w, leaf, d } of teeth) {
+          if (tri && leaf && S.teethLeaves !== LEAVES_NONE) {
+            /*
+             * Flower leaf (user): the base and height of the triangle, but its sides start perpendicular to the curve
+             * at the ends of the base (the curve's normal there, not the tooth's), then bend towards each other and
+             * meet at the tip like an arch. On the concave side of a counter arc the neighbouring leaves' sides
+             * start along the same normal and bend apart, so they don't overlap, where triangles would.
+             * Pointed: the sides meet at an angle; round: a smooth top, close to a half ellipse.
+             * Bumps (user): a variant whose sides start along the curve instead (its tangent at the ends of the
+             * base), rise and meet in a round top, so the row of bumps is a wavy line.
+             */
+            const tx = ux * w / 2, ty = uy * w / 2;
+            const ax = px + nx * off - tx, ay = py + ny * off - ty, bx = px + nx * off + tx, by = py + ny * off + ty;
+            const n0 = at(d - w / 2), n1 = at(d + w / 2);
+            const ex = px + nx * (off + ray), ey = py + ny * (off + ray);
+            // Each side is one cubic Bézier: it leaves the base along the normal there (control point `up` away) and
+            // reaches the tip at the angle `tip` above the base's direction (control point `v` back from the tip).
+            // Round: tip 0°, the controls of a quarter ellipse. Pointed: tip 30°, so the sides meet at 120°; a
+            // sharper tip would make the sides bend back and forth (S-shaped), because the leaf is wider than high.
+            const K = 0.5523; // cubic Bézier approximation of a quarter circle / ellipse
+            const pointed = S.teethLeaves === LEAVES_POINTED, tip = pointed ? Math.PI / 6 : 0;
+            const up = ray * (pointed ? 0.55 : K), v = (pointed ? 0.55 : K) / Math.cos(tip);
+            const cx = Math.cos(tip) * v, cy = Math.sin(tip) * v; // in half widths (tx, ty are w / 2 long)
+            if (S.teethLeaves === LEAVES_BUMPS) {
+              // each side an S: along the curve, up, and level at the top; controls half a half-width out
+              const h = 0.5 * w / 2;
+              triangles.moveTo(ax, ay);
+              triangles.bezierCurveTo(ax + n0.tx * h, ay + n0.ty * h, ex - ux * h, ey - uy * h, ex, ey);
+              triangles.bezierCurveTo(ex + ux * h, ey + uy * h, bx - n1.tx * h, by - n1.ty * h, bx, by);
+              triangles.closePath();
+              continue;
+            }
+            triangles.moveTo(ax, ay);
+            triangles.bezierCurveTo(ax + n0.nx * up, ay + n0.ny * up,
+                                    ex - tx * cx - nx * cy * w / 2, ey - ty * cx - ny * cy * w / 2, ex, ey);
+            triangles.bezierCurveTo(ex + tx * cx - nx * cy * w / 2, ey + ty * cx - ny * cy * w / 2,
+                                    bx + n1.nx * up, by + n1.ny * up, bx, by);
+            triangles.closePath();
+          } else if (tri) { // base along the curve at the distance, tip pointing outward
             const tx = ux * w / 2, ty = uy * w / 2;
             const bx = px + nx * off, by = py + ny * off;
             triangles.moveTo(bx - tx, by - ty); triangles.lineTo(bx + tx, by + ty);
@@ -4629,9 +4673,12 @@ function render() {
         // the outline as runs: a branch continues the run of the one above if a counter arc joins them or they meet
         // The connectors (to the code) at a run's open ends are part of it, so the glow reaches the code there too.
         const runs = [];
-        let run = null, style = null, prevY = null, pendingBot = null;
+        let run = null, style = null, prevY = null, pendingBot = null, pendingK = null;
+        // drawn branch k is the arc of a parameter list (the next drawn branch is its body) or of attributes (the
+        // first branch of a declaration with a separate attribute arc): its teeth are leaves (S.teethLeaves)
+        const leafOp = (k, op) => { op.leaf = (tg[k + 1] && tg[k + 1].head) || (b.attrSplit && k === 0); return op; };
         const flush = () => {
-          if (run && pendingBot) { const [x0, x1, y] = pendingBot; run.ops.push((cont, g) => { g.lineTo(x0, y); g.lineTo(x1, y); }); run.x1 = Math.max(run.x1, x1); }
+          if (run && pendingBot) { const [x0, x1, y] = pendingBot; run.ops.push(leafOp(pendingK, (cont, g) => { g.lineTo(x0, y); g.lineTo(x1, y); })); run.x1 = Math.max(run.x1, x1); }
           pendingBot = null;
         };
         outlineParts.forEach((g, k) => {
@@ -4641,16 +4688,17 @@ function render() {
             flush();
             run = { ops: [], y0: joint ? prevY : g.yA, y1: g.yB, x0: Infinity, x1: -Infinity };
             runs.push(run);
-            if (g.topConn) { const [x0, x1, y] = g.topConn; run.ops.push((cont, c) => { c.moveTo(x1, y); c.lineTo(x0, y); }); run.x1 = Math.max(run.x1, x1); }
+            if (g.topConn) { const [x0, x1, y] = g.topConn; run.ops.push(leafOp(k, (cont, c) => { c.moveTo(x1, y); c.lineTo(x0, y); })); run.x1 = Math.max(run.x1, x1); }
           } else pendingBot = null; // continues the run on the same line: no connector out and back
-          if (joint) run.ops.push(joint);
-          run.ops.push((cont, c) => tracePieces(g.P, g.yA, g.yB, cont, c));
+          if (joint) run.ops.push(leafOp(k - 1, joint)); // a counter arc below attributes: leaves, like them
+          run.ops.push(leafOp(k, (cont, c) => tracePieces(g.P, g.yA, g.yB, cont, c)));
           for (const p of g.P) if (!p.h) {
             run.x0 = Math.min(run.x0, p.x !== undefined ? p.x : p.cx - p.r);
             run.x1 = Math.max(run.x1, (p.x !== undefined ? p.x : p.cx) + lh / 2); // + room for a counter arc
           }
           run.y1 = prevY = g.yB;
           pendingBot = g.botConn;
+          pendingK = k;
           style = style === null || style === st(k) ? st(k) : 'def';
         });
         flush();
