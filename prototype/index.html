@@ -1448,6 +1448,50 @@ function pick(array $options, bool $flag): array {
 }
 `,
 
+  'One line': `<?php
+
+// A block on one line gets no arc, but everything else works as for any other block. With the caret in a branch,
+// the other branches are greyed out. With the caret on a keyword or brace, the matching keywords and the exit points
+// are highlighted.
+
+function compare(int $a, int $b): int {
+  if ($a > $b) { return 1; } elseif ($a < $b) { return -1; } else { return 0; }
+}
+
+function first_negative(array $numbers): ?int {
+  foreach ($numbers as $n) { if ($n >= 0) { continue; } return $n; }
+  return NULL;
+}
+
+function count_down(int $n): void {
+  while ($n > 0) { print $n; $n--; }
+}
+
+function label(string $status): string {
+  return match ($status) { 'draft' => 'Draft', 'paid' => 'Paid', default => 'Other' };
+}
+
+function safe_divide(int $a, int $b): ?int {
+  try { return intdiv($a, $b); } catch (DivisionByZeroError) { return NULL; }
+}
+
+// The same condition on one line and over several lines: with the caret in "print 'big';", the else branch below is
+// greyed out too.
+function report(int $size): void {
+  if ($size > 10) { print 'big'; } else { print 'small'; }
+  if ($size > 10) {
+    print 'Large order.';
+  }
+  else {
+    print 'Small order.';
+  }
+}
+
+print compare(1, 2) . first_negative([1, -2]) . label('paid') . safe_divide(4, 2);
+count_down(3);
+report(12);
+`,
+
   'Twig: ternaries': `{# Ternaries get no arcs. With the caret in one branch, the other branch is greyed out. #}
 <div class="{{ node.isPromoted ? 'promoted' : 'regular' }}">
   {{ label is empty ? 'Untitled'|upper : label }}
@@ -1462,6 +1506,21 @@ function pick(array $options, bool $flag): array {
     <a href="{{ url }}">{{ count > 1 ? count ~ ' comments' : 'One comment' }}</a>
   {% endif %}
 </div>
+`,
+
+  'Twig: one line': `{# A block on one line gets no arc, but everything else works as for any other block. With the caret in a
+   branch, the other branches are greyed out. With the caret on a tag, the matching tags are highlighted. #}
+<p class="{% if compact %}small{% elseif wide %}wide{% else %}normal{% endif %}">
+  {% for tag in tags %}<span>{{ tag }}</span>{% else %}<em>No tags</em>{% endfor %}
+</p>
+{% if compact %}<hr>{% else %}<br>{% endif %}
+{# The same condition on one line and over several lines: with the caret in "<hr>", "Full view." is greyed out too. #}
+{% if compact %}
+  <p>Compact view.</p>
+{% else %}
+  <p>Full view.</p>
+{% endif %}
+{% block footer %}<footer>{{ year }}</footer>{% endblock %}
 `,
 
   'JavaScript: ternaries': `// Ternaries get no arcs. With the caret in one branch, the other branch is greyed out. A chain of ternaries
@@ -1484,6 +1543,23 @@ function describe(user, items) {
 
 // Uses everything above, so that the IDE doesn't mark it as unused.
 console.log(describe(null, []));
+`,
+
+  'JavaScript: one line': `// A block on one line gets no arc, but everything else works as for any other block. With the caret in a branch,
+// the other branches are greyed out. With the caret on a keyword or brace, the matching keywords and the exit points
+// are highlighted.
+
+function compare(a, b) { if (a > b) { return 1; } else if (a < b) { return -1; } else { return 0; } }
+
+function firstNegative(numbers) { for (const n of numbers) { if (n >= 0) { continue; } return n; } return null; }
+
+const twice = (x) => { console.log(x); return x * 2; };
+
+function countDown(n) { while (n > 0) { console.log(n); n--; } }
+
+// Uses everything above, so that the IDE doesn't mark it as unused.
+console.log(compare(1, 2), firstNegative([1, -2]), twice(3));
+countDown(3);
 `,
 };
 // Samples whose name starts with "Twig" are parsed as Twig templates, "JavaScript" as JavaScript / TypeScript, the

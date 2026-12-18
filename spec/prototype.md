@@ -40,6 +40,8 @@ them:
 - "JavaScript: nested classes": a class as a static field, a class in a method, and a mixin.
 - "Ternaries", "Twig: ternaries" and "JavaScript: ternaries": the greying of ternary branches, see
   `branches-and-states.prototype.md`.
+- "One line", "Twig: one line" and "JavaScript: one line": blocks on one line, which get no arc but greying, matching
+  keywords and exit points, see "The arcs" in `branches-and-states.md`.
 
 `prototype/export-examples.js` writes the samples to files in `examples/`, which is not tracked by git, so they can be
 opened in the IDE. Its comment explains how it treats files that were edited by hand. When to run it is in `AGENTS.md`.

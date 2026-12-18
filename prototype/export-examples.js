@@ -36,6 +36,9 @@ const FILES = {
   'JavaScript: loops': 'javascript/loops.js',
   'JavaScript: nested closures': 'javascript/nested-closures.js',
   'JavaScript: ternaries': 'javascript/ternaries.js',
+  'One line': 'php/one-line.php',
+  'Twig: one line': 'twig/one-line.html.twig',
+  'JavaScript: one line': 'javascript/one-line.js',
 };
 
 const PROTOTYPE = 'prototype/index.html';
